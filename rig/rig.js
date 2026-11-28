@@ -1449,36 +1449,50 @@
       ctx.restore();
     });
   }
-  // red wedges show where packs will come from (live during waves; next wave on the reward screen)
+  // red "INCOMING" lanes show where packs will come from (live during waves; the next wave on the reward screen)
+  const DANGER_RGB = INK_STYLE ? '201,52,42' : '255,72,72';
+  function dangerList() {
+    if (G.state === 'playing') return G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, live: true, boss: p.boss }));
+    if ((G.state === 'reward' || G.state === 'placing') && G.plan) return G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), live: false }));
+    return [];
+  }
   function drawDangerWedges() {
-    let list = [];
-    if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, pulse: true }));
-    else if ((G.state === 'reward' || G.state === 'placing') && G.plan) list = G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), pulse: false }));
-    list.forEach((w) => {
+    dangerList().forEach((w) => {
       const a = w.dir.ang;
-      const alpha = w.pulse ? 0.17 + Math.sin(G.t * 8) * 0.06 : 0.1;
-      const wg = ctx.createRadialGradient(0, 0, SLOT_R + 40, 0, 0, spawnR);
-      wg.addColorStop(0, INK_STYLE ? `rgba(201,67,58,${alpha * 0.4})` : `rgba(255,138,122,${alpha * 0.4})`);
-      wg.addColorStop(1, INK_STYLE ? `rgba(201,67,58,${alpha})` : `rgba(255,138,122,${alpha})`);
+      const half = 0.38;
+      const r0 = SLOT_R + 40;
+      const alpha = w.live ? 0.34 + Math.sin(G.t * 9) * 0.1 : 0.22;
+      const wg = ctx.createRadialGradient(0, 0, r0, 0, 0, spawnR);
+      wg.addColorStop(0, `rgba(${DANGER_RGB},${alpha * 0.35})`);
+      wg.addColorStop(1, `rgba(${DANGER_RGB},${alpha})`);
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (SLOT_R + 40), Math.sin(a) * (SLOT_R + 40));
-      ctx.arc(0, 0, spawnR, a - 0.38, a + 0.38);
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.arc(0, 0, spawnR, a - half, a + half);
       ctx.closePath();
       ctx.fillStyle = wg;
       ctx.fill();
+      // hazard-striped edges
+      ctx.save();
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.9 : 0.6})`;
+      ctx.lineWidth = w.live ? 4 : 3;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -G.t * 60;
+      [a - half, a + half].forEach((e) => { ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(e) * spawnR, Math.sin(e) * spawnR); ctx.stroke(); });
+      ctx.restore();
       // chevrons marching toward the rig
-      if (w.pulse) {
-        ctx.strokeStyle = INK_STYLE ? 'rgba(201,67,58,0.55)' : 'rgba(255,138,122,0.55)';
-        ctx.lineWidth = 4;
-        for (let k = 0; k < 4; k++) {
-          const r = SLOT_R + 90 + ((k * 90 - G.t * 80) % 360 + 360) % 360;
-          const cx = Math.cos(a) * r;
-          const cy = Math.sin(a) * r;
-          const px = -Math.sin(a) * 16;
-          const py = Math.cos(a) * 16;
-          ctx.beginPath(); ctx.moveTo(cx + px + Math.cos(a) * 12, cy + py + Math.sin(a) * 12); ctx.lineTo(cx, cy); ctx.lineTo(cx - px + Math.cos(a) * 12, cy - py + Math.sin(a) * 12); ctx.stroke();
-        }
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.85 : 0.5})`;
+      ctx.lineWidth = w.live ? 6 : 4;
+      ctx.lineCap = 'round';
+      const sp = w.live ? 140 : 45;
+      for (let k = 0; k < 5; k++) {
+        const r = SLOT_R + 80 + ((k * 80 - G.t * sp) % 400 + 400) % 400;
+        const cx = Math.cos(a) * r;
+        const cy = Math.sin(a) * r;
+        const px = -Math.sin(a) * 18;
+        const py = Math.cos(a) * 18;
+        ctx.beginPath(); ctx.moveTo(cx + px + Math.cos(a) * 14, cy + py + Math.sin(a) * 14); ctx.lineTo(cx, cy); ctx.lineTo(cx - px + Math.cos(a) * 14, cy - py + Math.sin(a) * 14); ctx.stroke();
       }
+      ctx.lineCap = 'butt';
     });
   }
   // each part's coverage: a short soft fan (shields: a shimmering energy arc)
@@ -1516,6 +1530,12 @@
       ctx.closePath();
       ctx.fillStyle = g;
       ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = p.type === 'frost' ? 'rgba(168,236,255,0.55)' : (INK_STYLE ? 'rgba(30,26,23,0.35)' : 'rgba(234,242,255,0.4)');
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+      ctx.restore();
     });
   }
   // annular sector helper (hull armour plates)
@@ -2375,24 +2395,46 @@
     });
   }
   function drawEdgeArrows() {
-    if (G.state !== 'playing') return;
+    let list = [];
+    if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ a: p.dir.ang, label: p.boss ? 'BOSS!' : 'INCOMING', big: p.boss }));
+    else if ((G.state === 'reward' || G.state === 'placing') && G.plan) {
+      G.plan.dirs.forEach((n) => {
+        const d = DIRS.find((q) => q.name === n);
+        const order = G.plan.pushes.map((p, k) => (p.dir.name === n ? (p.boss ? 'B' : String(k + 1)) : null)).filter(Boolean);
+        list.push({ a: d.ang, label: `NEXT ${order.join(' · ')}`, big: false, calm: true });
+      });
+    }
+    if (!list.length) return;
     const c = viewCenter();
-    G.plan.pushes.filter(incoming).forEach((p) => {
-      const a = p.dir.ang;
-      const dx = Math.cos(a);
-      const dy = Math.sin(a);
-      const m = 48;
+    const bottomPad = G.state === 'reward' ? 300 : (G.state === 'placing' ? 110 : 48);
+    list.forEach((w) => {
+      const dx = Math.cos(w.a);
+      const dy = Math.sin(w.a);
+      const m = 52;
       const tx = dx > 0 ? (W - m - c.x) / dx : dx < 0 ? (m - c.x) / dx : Infinity;
-      const ty = dy > 0 ? (H - m - c.y) / dy : dy < 0 ? (m - c.y) / dy : Infinity;
+      const ty = dy > 0 ? (H - bottomPad - c.y) / dy : dy < 0 ? (m + 40 - c.y) / dy : Infinity;
       const t = Math.min(tx, ty);
+      const x = c.x + dx * t;
+      const y = c.y + dy * t;
+      const pulse = w.calm ? 1 : 1 + Math.sin(G.t * 12) * 0.12;
       ctx.save();
-      ctx.translate(c.x + dx * t, c.y + dy * t);
-      ctx.globalAlpha = 0.75 + Math.sin(G.t * 10) * 0.25;
-      ctx.rotate(a + Math.PI);
-      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-8, -16); ctx.lineTo(-2, 0); ctx.lineTo(-8, 16); ctx.closePath();
-      ctx.fillStyle = p.boss ? P.danger : P.gold; ctx.fill();
-      ctx.strokeStyle = P.outline; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.translate(x, y);
+      ctx.scale(pulse * (w.big ? 1.3 : 1), pulse * (w.big ? 1.3 : 1));
+      ctx.rotate(w.a + Math.PI);
+      ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-9, -18); ctx.lineTo(-2, 0); ctx.lineTo(-9, 18); ctx.closePath();
+      ctx.fillStyle = `rgb(${DANGER_RGB})`; ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.restore();
+      // label sits just inside the arrow
+      const lx = x - dx * 42;
+      const ly = y - dy * 30;
+      ctx.font = '600 13px Fredoka, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(w.label).width + 14;
+      ctx.fillStyle = `rgba(${DANGER_RGB},0.92)`;
+      ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 11, tw, 22, 6); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(w.label, lx, ly + 1);
     });
   }
   function drawDial() {
