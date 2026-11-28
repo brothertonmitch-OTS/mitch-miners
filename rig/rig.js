@@ -47,7 +47,7 @@
   const PARTS = {
     cannon: { name: 'Cannon', sprite: 'tool:gear_turret', unlock: 0, arc: 1.05, range: 380, cd: 0.5, dmg: 13,
       short: 'Shoots the closest enemy in its cone. Good all-rounder.' },
-    shield: { name: 'Shield', sprite: 'icon:shield', unlock: 0, arc: Math.PI / 4, range: 150, cd: 2.0, dmg: 10,
+    shield: { name: 'Shield', sprite: 'icon:shield', unlock: 0, arc: Math.PI / 4, range: 150, cd: 2.6, dmg: 10,
       short: 'Blocks enemy shots from its direction and pushes off anything clinging there.' },
     repair: { name: 'Repair Bay', sprite: 'tool:repair_sentinel', unlock: 1, arc: 0, range: 0, cd: 2.5, dmg: 0,
       short: 'Slowly repairs your rig, even during waves.' },
@@ -58,20 +58,20 @@
     laser: { name: 'Laser', sprite: 'tool:laser_post', unlock: 4, arc: 0.6, range: 600, cd: 2.8, dmg: 48,
       short: 'Fires a beam through a whole line of enemies. Slow but huge.' },
     // blueprint parts: unlocked by playing (see BLUEPRINTS)
-    flak: { name: 'Flak Cannon', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0.9, range: 220, cd: 1.1, dmg: 7, pellets: 6,
+    flak: { name: 'Flak Cannon', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0.9, range: 280, cd: 1.1, dmg: 7, pellets: 6,
       short: 'Blasts a spray of pellets. Brutal up close.' },
     magnet: { name: 'Ore Magnet', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
       short: 'Doesn’t shoot. Kills drop extra ore, so Overdrive fills faster.' },
     frost: { name: 'Frost Vent', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.8, range: 210, cd: 0.3, dmg: 3,
       short: 'Sprays frost that slows everything in its cone.' },
-    drone: { name: 'Drone Bay', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 0.6, dmg: 8,
+    drone: { name: 'Drone Bay', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 0.5, dmg: 12,
       short: 'Launches a drone that circles the rig and shoots in any direction.' },
     saw: { name: 'Saw Arm', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: Math.PI / 4 + 0.15, range: 130, cd: 0.25, dmg: 7,
       short: 'A spinning blade that shreds anything close. Great against clingers.' },
-    quake: { name: 'Shockwave Emitter', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 3.0, dmg: 18,
+    quake: { name: 'Shockwave Emitter', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 2.6, dmg: 22,
       short: 'Slams the ground: hurts and shoves back everything near the rig, in every direction.' },
     booster: { name: 'Booster Coil', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
-      short: 'Doesn’t shoot. The two parts next to it fire 25% faster.' },
+      short: 'Doesn’t shoot. The two parts next to it fire 30% faster.' },
     rocket: { name: 'Rocket Pod', sprite: 'tool:gear_turret', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
       short: 'Fires homing rockets that chase enemies and explode.' }
   };
@@ -80,19 +80,19 @@
   // Level 3 = EVOLVED: a new named part with its own look and behaviour
   const EVO = {
     cannon: { name: 'Gatling Rig', short: 'Spins up a non-stop stream of bullets.', st: { dmg: 10, cd: 0.1, range: 430, arc: 1.2 } },
-    shield: { name: 'Bulwark', short: 'Bounces enemy shots back at them and shoves twice as hard.', st: { dmg: 30, cd: 1.2 } },
-    repair: { name: 'Nanoforge', short: 'Repairs the rig fast, even mid-fight.', st: { cd: 1.5 } },
+    shield: { name: 'Bulwark', short: 'Bounces enemy shots back at them and shoves twice as hard.', st: { dmg: 30, cd: 1.6 } },
+    repair: { name: 'Nanoforge', short: 'Repairs the rig fast, even mid-fight.', st: { cd: 1.2 } },
     mortar: { name: 'Carpet Bomber', short: 'Drops a line of 5 shells at once.', st: { dmg: 34, cd: 2.2, range: 600, arc: 1.4 } },
     zapper: { name: 'Storm Coil', short: 'Lightning jumps between up to 8 enemies.', st: { dmg: 17, cd: 0.7, range: 300, arc: 1.9 } },
     laser: { name: 'Sun Lance', short: 'A huge beam that sweeps across its whole cone.', st: { dmg: 80, cd: 2.4, range: 650, arc: 0.8 } },
-    flak: { name: 'Hailstorm', short: '12 pellets per blast that knock enemies back.', st: { dmg: 8, cd: 0.8, range: 260, arc: 1.1 } },
+    flak: { name: 'Hailstorm', short: '12 pellets per blast that knock enemies back.', st: { dmg: 9, cd: 0.8, range: 340, arc: 1.1 } },
     magnet: { name: 'Ore Siphon', short: 'Even more ore, ore repairs the hull, and Overdrive lasts 30% longer.', st: {} },
-    frost: { name: 'Cryo Storm', short: 'Nearly freezes enemies. Frozen ones shatter and hurt their friends.', st: { dmg: 6, arc: 1.3, range: 250 } },
-    drone: { name: 'Drone Hive', short: 'Three drones guard every side of the rig.', st: { dmg: 10, cd: 0.5 } },
-    saw: { name: 'Buzzsaw Ring', short: 'Twin giant blades with a much longer reach.', st: { dmg: 11, range: 175, arc: Math.PI / 4 + 0.35 } },
-    quake: { name: 'Seismic Hammer', short: 'A huge slam that stuns everything near the rig.', st: { dmg: 35, cd: 2.6 } },
-    booster: { name: 'Reactor Core', short: 'Neighbours fire 50% faster and hit 20% harder.', st: {} },
-    rocket: { name: 'Swarm Battery', short: 'Six rockets per volley.', st: { dmg: 18, cd: 1.4, range: 560 } }
+    frost: { name: 'Cryo Storm', short: 'Nearly freezes enemies. Frozen ones shatter and hurt their friends.', st: { dmg: 6, arc: 1.3, range: 280 } },
+    drone: { name: 'Drone Hive', short: 'Three drones guard every side of the rig.', st: { dmg: 14, cd: 0.4 } },
+    saw: { name: 'Buzzsaw Ring', short: 'Twin giant blades, and it hurls piercing saw discs at far enemies.', st: { dmg: 14, range: 175, arc: Math.PI / 4 + 0.35 } },
+    quake: { name: 'Seismic Hammer', short: 'A huge slam that reaches far and stuns everything it hits.', st: { dmg: 45, cd: 2.4 } },
+    booster: { name: 'Reactor Core', short: 'Neighbours fire 60% faster and hit 25% harder.', st: {} },
+    rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } }
   };
   const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
@@ -371,6 +371,8 @@
       const a = G.rig.angle + la;
       sparks(Math.cos(a) * SLOT_R, Math.sin(a) * SLOT_R, 6, P.cool);
       G.rings.push({ x: Math.cos(a) * (SLOT_R + 20), y: Math.sin(a) * (SLOT_R + 20), r: 8, maxR: 30, life: 0.2, max: 0.2, col: P.cool });
+      const soak = sh.lvl >= 3 ? 0.85 : 0.6 + (sh.lvl - 1) * 0.1;
+      damageHull(dmg * (1 - soak));
       if (sh.lvl >= 3) G.shots.push({ x: Math.cos(a) * (SLOT_R + 24), y: Math.sin(a) * (SLOT_R + 24), vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: 30, life: 1.1, r: 6 });
       SFX('deploy');
       return;
@@ -405,9 +407,9 @@
     G.slots.forEach((s, i) => {
       const p = s.part;
       if (!p || p.type !== 'booster') return;
-      const r = p.lvl >= 3 ? 1.5 : 1.25 + (p.lvl - 1) * 0.1;
-      const dm = p.lvl >= 3 ? 1.2 : 1;
-      [(i + 1) % 8, (i + 7) % 8].forEach((j) => { const q = G.slots[j].part; if (q && q.type !== 'booster') { q._br *= r; q._bd *= dm; } });
+      const r = p.lvl >= 3 ? 1.6 : 1.3 + (p.lvl - 1) * 0.1;
+      const dm = p.lvl >= 3 ? 1.25 : 1;
+      [(i + 1) % 8, (i + 7) % 8].forEach((j) => { const q = G.slots[j].part; if (q && q.type !== 'booster') { q._br += r - 1; q._bd += dm - 1; } });
     });
     G.slots.forEach((slot, i) => {
       const p = slot.part;
@@ -421,9 +423,23 @@
       aimTurret(p, pos, i, dt);
       p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
       if (p.type === 'magnet' || p.type === 'booster') return;
+      if (p.type === 'saw' && p.lvl >= 3) {
+        p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
+        if (p.discT <= 0) {
+          let tg = null;
+          let bd = 480;
+          G.enemies.forEach((e) => { if (e.hp > 0 && e.spawnT > 0.3) { const dd = Math.hypot(e.x - pos.x, e.y - pos.y); if (dd < bd && dd > 120 && Math.abs(angDiff(Math.atan2(e.y - pos.y, e.x - pos.x), pos.a)) < 1.3) { bd = dd; tg = e; } } });
+          p.discT = tg ? 0.65 : 0.2;
+          if (tg) {
+            const a = Math.atan2(tg.y - pos.y, tg.x - pos.x);
+            G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: 45 * (p._bd || 1) * (G.od.active > 0 ? G.od.dmg : 1), life: 1.0, r: 9, disc: true, pierce: 3, hit: new Set() });
+            SFX('dash');
+          }
+        }
+      }
       if (p.type === 'quake') {
         if (p.cd > 0) return;
-        const R = p.lvl >= 3 ? 290 : 210 + (p.lvl - 1) * 20;
+        const R = p.lvl >= 3 ? 380 : 230 + (p.lvl - 1) * 25;
         if (!G.enemies.some((e) => e.hp > 0 && Math.hypot(e.x, e.y) < R + e.d.r)) { p.cd = 0.2; return; }
         p.cd = st.cd;
         p.fireT = 0.4;
@@ -555,7 +571,7 @@
         });
         if (n && Math.random() < 0.15) SFX('dash');
       } else if (p.type === 'rocket') {
-        const n = p.lvl >= 3 ? 6 : 1 + p.lvl;
+        const n = p.lvl >= 3 ? 5 : 1 + p.lvl;
         for (let k = 0; k < n; k++) G.rockets.push({ x: pos.x, y: pos.y, a: ta + (k - (n - 1) / 2) * 0.28, sp: 160, tgt, dmg: st.dmg, aoe: d.aoe, life: 2.4 });
         G.fx.push({ x: pos.x + Math.cos(ta) * 18, y: pos.y + Math.sin(ta) * 18, vx: 0, vy: 0, life: 0.1, max: 0.1, kind: 'flash', size: 24 });
         SFX('shotgun');
@@ -568,7 +584,7 @@
           const near = e.latched && Math.abs(angDiff(e.la, slot.ang)) <= Math.PI / 4 + 0.05;
           if (!near && (Math.hypot(dx, dy) > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc)) return;
           e.slowT = 1.0;
-          e.slowAmt = evo ? 0.7 : (p.lvl === 2 ? 0.55 : 0.45);
+          e.slowAmt = evo ? 0.62 : (p.lvl === 2 ? 0.55 : 0.45);
           e.frozen = evo;
           hitEnemy(e, st.dmg);
         });
@@ -618,7 +634,7 @@
       dr.cd -= dt * rate;
       if (dr.cd > 0) return;
       let best = null;
-      let bd = 280;
+      let bd = 330;
       G.enemies.forEach((e) => { if (e.hp > 0 && e.spawnT > 0.3) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < bd) { bd = d; best = e; } } });
       if (!best) { dr.cd = 0.15; return; }
       dr.cd = st.cd;
@@ -787,9 +803,11 @@
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       for (const e of G.enemies) {
         if (e.hp > 0 && (e.x - s.x) ** 2 + (e.y - s.y) ** 2 < (e.d.r + s.r) ** 2) {
+          if (s.hit) { if (s.hit.has(e.id)) continue; s.hit.add(e.id); }
           hitEnemy(e, s.dmg);
           if (s.knock && !e.latched && !e.d.boss) { const ka = Math.atan2(e.y, e.x); e.x += Math.cos(ka) * s.knock; e.y += Math.sin(ka) * s.knock; }
           sparks(s.x, s.y, 3, P.shot);
+          if (s.pierce > 0) { s.pierce--; continue; }
           s.life = 0;
           break;
         }
@@ -1949,6 +1967,7 @@
     }
   }
   function drawRockets() {
+    G.shots.forEach((s) => { if (s.disc) drawSawBlade(s.x, s.y, 9, G.t * 30, P.gold); });
     if (!G.rockets || !G.rockets.length) return;
     G.rockets.forEach((r) => {
       ctx.save();
@@ -2313,6 +2332,7 @@
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     G.shots.forEach((s) => {
+      if (s.disc) return;
       const sp = Math.hypot(s.vx, s.vy);
       const tx = s.x - (s.vx / sp) * 22;
       const ty = s.y - (s.vy / sp) * 22;
