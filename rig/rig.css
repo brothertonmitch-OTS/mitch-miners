@@ -166,12 +166,12 @@ h1 span { color: var(--accent); }
 @media (max-width: 620px) { .hud-left { min-width: 160px; } .hint { font-size: 0.8rem; } .banner { font-size: 1rem; } }
 
 /* Rig picker */
-.rig-list { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0 6px; }
+.rig-list { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 6px; }
 .rig-chip {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 7px; cursor: pointer; font: inherit; color: var(--line);
   background: color-mix(in srgb, var(--bg) 35%, transparent); border: 2px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px;
 }
-.rig-chip img { width: 44px; height: 44px; }
+.rig-chip img { width: 40px; height: 40px; }
 .rig-chip b { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 0.8rem; line-height: 1.1; text-align: center; }
 .rig-chip span { font-size: 0.66rem; color: var(--soft); line-height: 1.15; text-align: center; }
 .rig-chip.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -198,3 +198,7 @@ h1 span { color: var(--accent); }
 .end-unlocks { margin: -6px 0 16px; }
 .unlock-line { font-family: Fredoka, sans-serif; font-weight: 500; color: var(--accent); margin-top: 4px; }
 @media (max-width: 520px) { .rig-list { grid-template-columns: repeat(3, 1fr); } }
+
+.reward-next b { color: var(--line); font-weight: 500; }
+.reward-next span { display: inline-block; min-width: 1.6em; text-align: center; font-family: Fredoka, sans-serif; font-weight: 600; color: var(--accent); }
+.reward-next .boss-dir { color: var(--danger); }
