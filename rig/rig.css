@@ -24,7 +24,7 @@ html.art-ink {
   --grid: repeating-linear-gradient(-50deg, rgba(30, 26, 23, 0.12) 0 1.5px, transparent 1.5px 7px);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--line); font-family: Lexend, system-ui, sans-serif; font-weight: 400; -webkit-user-select: none; user-select: none; touch-action: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--line); font-family: var(--fb); font-weight: 400; -webkit-user-select: none; user-select: none; touch-action: none; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 .hidden { display: none !important; }
 
@@ -39,7 +39,7 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 10px 16px 9px 14px / 14px 9px 16px 10px; }
 
 .btn {
-  font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1rem; letter-spacing: 0.03em;
+  font-family: var(--fh); font-weight: 600; font-size: 1rem; letter-spacing: 0.03em;
   color: var(--line); background: transparent; border: 2px solid var(--line); border-radius: 8px;
   padding: 10px 18px; cursor: pointer; box-shadow: 3px 3px 0 var(--shadow); touch-action: manipulation;
 }
@@ -52,15 +52,15 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .hud-left { position: absolute; top: 14px; left: 14px; padding: 10px 14px; min-width: 220px; }
-.hud-wave { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.15rem; letter-spacing: 0.05em; }
+.hud-wave { font-family: var(--fh); font-weight: 600; font-size: 1.15rem; letter-spacing: 0.05em; }
 .hud-bar { height: 9px; margin-top: 6px; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
 #hud-wave-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
 .hud-right { position: absolute; top: 14px; right: 14px; display: flex; gap: 10px; align-items: center; pointer-events: auto; }
-.hud-scrap { padding: 8px 14px; font-family: Fredoka, sans-serif; font-size: 1.15rem; display: flex; gap: 8px; align-items: center; }
+.hud-scrap { padding: 8px 14px; font-family: var(--fh); font-size: 1.15rem; display: flex; gap: 8px; align-items: center; }
 .scrap-ico { width: 18px; height: 18px; display: inline-block; border: 2px solid var(--accent); transform: rotate(45deg); border-radius: 3px; }
 .banner {
   position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 10px 22px;
-  font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.2rem; letter-spacing: 0.06em; white-space: nowrap;
+  font-family: var(--fh); font-weight: 600; font-size: 1.2rem; letter-spacing: 0.06em; white-space: nowrap;
   background: var(--panel); border: 2px solid var(--line); border-radius: 8px; box-shadow: 4px 4px 0 var(--shadow);
   animation: pop 0.35s ease-out;
 }
@@ -73,7 +73,7 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 #reward { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 16px; pointer-events: none; }
 .reward-panel { width: min(900px, 100%); padding: 16px 18px; pointer-events: auto; animation: rise 0.3s ease-out; }
 @keyframes rise { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
-.reward-title { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.5rem; margin: 2px 0 10px; }
+.reward-title { font-family: var(--fh); font-weight: 600; font-size: 1.5rem; margin: 2px 0 10px; }
 .reward-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .reward-card {
   position: relative; display: flex; gap: 12px; align-items: center; text-align: left; cursor: pointer;
@@ -84,9 +84,9 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 .reward-card:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
 .reward-card .ico { width: 64px; height: 64px; flex: 0 0 auto; }
 .reward-card .ico svg { width: 100%; height: 100%; }
-.reward-card .nm { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.1rem; }
+.reward-card .nm { font-family: var(--fh); font-weight: 600; font-size: 1.1rem; }
 .reward-card .ds { color: var(--soft); font-size: 0.88rem; line-height: 1.35; margin-top: 2px; }
-.reward-card .tag { position: absolute; top: -10px; right: 10px; font-family: Fredoka, sans-serif; font-size: 0.75rem; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); }
+.reward-card .tag { position: absolute; top: -10px; right: 10px; font-family: var(--fh); font-size: 0.75rem; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); }
 .reward-card .tag.up { background: var(--good); }
 .reward-next { color: var(--soft); font-size: 0.88rem; margin-top: 10px; }
 .reward-cards .reward-card { flex-direction: column; text-align: center; padding-top: 16px; }
@@ -102,7 +102,7 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 .place-ico { width: 48px; height: 48px; flex: 0 0 auto; }
 .place-ico svg { width: 100%; height: 100%; }
 .place-text { flex: 1; display: flex; flex-direction: column; font-size: 0.92rem; color: var(--soft); }
-.place-text b { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.05rem; color: var(--line); }
+.place-text b { font-family: var(--fh); font-weight: 600; font-size: 1.05rem; color: var(--line); }
 
 /* Coach tip */
 .coach {
@@ -118,8 +118,8 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .card { width: min(620px, 100%); padding: 26px 28px; }
 .small-card { width: min(380px, 100%); text-align: center; }
-.kicker { font-family: Fredoka, sans-serif; font-size: 0.85rem; letter-spacing: 0.14em; color: var(--soft); }
-h1 { font-family: Fredoka, sans-serif; font-weight: 600; font-size: clamp(2.2rem, 7vw, 3.4rem); margin: 4px 0 8px; letter-spacing: 0.04em; line-height: 1; }
+.kicker { font-family: var(--fh); font-size: 0.85rem; letter-spacing: 0.14em; color: var(--soft); }
+h1 { font-family: var(--fh); font-weight: 600; font-size: clamp(2.2rem, 7vw, 3.4rem); margin: 4px 0 8px; letter-spacing: 0.04em; line-height: 1; }
 h1 span { color: var(--accent); }
 .lead { color: var(--line); line-height: 1.5; margin: 0 0 12px; }
 .how { margin: 0 0 18px; padding-left: 22px; color: var(--soft); line-height: 1.5; font-size: 0.95rem; }
@@ -130,7 +130,7 @@ h1 span { color: var(--accent); }
 .foot a { color: var(--soft); }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0 18px; }
 .stats div { border: 1.5px solid color-mix(in srgb, var(--line) 40%, transparent); border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; color: var(--soft); }
-.stats b { display: block; font-family: Fredoka, sans-serif; font-size: 1.35rem; color: var(--line); font-weight: 600; }
+.stats b { display: block; font-family: var(--fh); font-size: 1.35rem; color: var(--line); font-weight: 600; }
 .hud-speed { margin-top: 5px; font-size: 0.8rem; color: var(--soft); }
 .reward-card .ico img, .place-ico img { width: 100%; height: 100%; display: block; }
 .reward-card .path { margin-top: 5px; font-size: 0.8rem; color: var(--accent); line-height: 1.3; }
@@ -148,12 +148,12 @@ h1 span { color: var(--accent); }
 .features { display: grid; gap: 8px; margin-bottom: 18px; }
 .feature { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border: 1.5px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--bg) 35%, transparent); }
 .feature img { width: 50px; height: 50px; flex: none; }
-.feature b { display: block; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.02rem; }
+.feature b { display: block; font-family: var(--fh); font-weight: 600; font-size: 1.02rem; }
 .feature span { display: block; color: var(--soft); font-size: 0.86rem; line-height: 1.35; }
 .title-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .btn.start { font-size: 1.35rem; padding: 14px 34px; }
 .best { margin-left: auto; text-align: right; font-size: 0.8rem; color: var(--soft); line-height: 1.2; }
-.best b { display: block; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.25rem; color: var(--line); }
+.best b { display: block; font-family: var(--fh); font-weight: 600; font-size: 1.25rem; color: var(--line); }
 .evo-shelf { margin: 18px 0 14px; }
 .evo-list { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
 .evo { text-align: center; font-size: 0.68rem; line-height: 1.15; color: var(--soft); }
@@ -172,7 +172,7 @@ h1 span { color: var(--accent); }
   background: color-mix(in srgb, var(--bg) 35%, transparent); border: 2px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px;
 }
 .rig-chip img { width: 40px; height: 40px; }
-.rig-chip b { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 0.8rem; line-height: 1.1; text-align: center; }
+.rig-chip b { font-family: var(--fh); font-weight: 600; font-size: 0.8rem; line-height: 1.1; text-align: center; }
 .rig-chip span { font-size: 0.66rem; color: var(--soft); line-height: 1.15; text-align: center; }
 .rig-chip.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .rig-chip.locked { cursor: default; }
@@ -180,7 +180,7 @@ h1 span { color: var(--accent); }
 .rig-blurb { margin: 2px 0 14px; font-size: 0.88rem; color: var(--soft); line-height: 1.4; min-height: 2.4em; }
 .rig-blurb b { color: var(--line); font-weight: 500; }
 .how-box { margin: 14px 0 0; }
-.how-box summary { cursor: pointer; font-family: Fredoka, sans-serif; font-weight: 600; color: var(--soft); letter-spacing: 0.04em; }
+.how-box summary { cursor: pointer; font-family: var(--fh); font-weight: 600; color: var(--soft); letter-spacing: 0.04em; }
 .how-box .features { margin: 10px 0 0; }
 .evo-list { grid-template-columns: repeat(5, 1fr) !important; }
 .evo.locked span { font-size: 0.62rem; }
@@ -191,21 +191,21 @@ h1 span { color: var(--accent); }
   border-color: var(--accent) !important; animation: slide-in 0.35s ease-out; pointer-events: none;
 }
 .toast img { width: 48px; height: 48px; flex: none; }
-.toast small { display: block; font-family: Fredoka, sans-serif; letter-spacing: 0.12em; color: var(--accent); font-size: 0.72rem; }
-.toast b { display: block; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.05rem; }
+.toast small { display: block; font-family: var(--fh); letter-spacing: 0.12em; color: var(--accent); font-size: 0.72rem; }
+.toast b { display: block; font-family: var(--fh); font-weight: 600; font-size: 1.05rem; }
 .toast span { display: block; font-size: 0.8rem; color: var(--soft); }
 @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .end-unlocks { margin: -6px 0 16px; }
-.unlock-line { font-family: Fredoka, sans-serif; font-weight: 500; color: var(--accent); margin-top: 4px; }
+.unlock-line { font-family: var(--fh); font-weight: 500; color: var(--accent); margin-top: 4px; }
 @media (max-width: 520px) { .rig-list { grid-template-columns: repeat(3, 1fr); } }
 
 .reward-next b { color: var(--line); font-weight: 500; }
-.reward-next span { display: inline-block; min-width: 1.6em; text-align: center; font-family: Fredoka, sans-serif; font-weight: 600; color: var(--accent); }
+.reward-next span { display: inline-block; min-width: 1.6em; text-align: center; font-family: var(--fh); font-weight: 600; color: var(--accent); }
 .reward-next .boss-dir { color: var(--danger); }
 
 /* Difficulty picker */
 .hz-list { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 6px; }
-.hz-chip { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1rem; padding: 7px 0; cursor: pointer; color: var(--line);
+.hz-chip { font-family: var(--fh); font-weight: 600; font-size: 1rem; padding: 7px 0; cursor: pointer; color: var(--line);
   background: color-mix(in srgb, var(--bg) 35%, transparent); border: 2px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 9px; }
 .hz-chip.on { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
 .hz-chip.locked { opacity: 0.35; cursor: default; }
@@ -216,11 +216,32 @@ h1 span { color: var(--accent); }
 .ws-list { display: grid; gap: 8px; margin: 6px 0 18px; }
 .ws-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--bg) 30%, transparent); }
 .ws-info { flex: 1; }
-.ws-info b { display: block; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.05rem; }
+.ws-info b { display: block; font-family: var(--fh); font-weight: 600; font-size: 1.05rem; }
 .ws-info span { display: block; color: var(--soft); font-size: 0.85rem; }
 .ws-info i { font-style: normal; color: var(--accent); letter-spacing: 2px; }
 #workshop .card { max-height: calc(100vh - 32px); overflow-y: auto; }
 /* Reward reroll + end scrap */
 .reward-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .end-scrap { margin: -4px 0 14px; color: var(--soft); font-size: 0.9rem; }
-.end-scrap b { font-family: Fredoka, sans-serif; font-size: 1.5rem; color: var(--accent); margin-right: 4px; }
+.end-scrap b { font-family: var(--fh); font-size: 1.5rem; color: var(--accent); margin-right: 4px; }
+
+/* Fonts: Big Shoulders Stencil (industrial crate stencil) for headings and numbers,
+   Shantell Sans (hand-lettered marker, very readable) for body text */
+:root { --fh: 'Big Shoulders Stencil Display', 'Arial Narrow', sans-serif; --fb: 'Shantell Sans', system-ui, sans-serif; }
+.btn { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.07em; }
+.btn.big { font-size: 1.4rem; }
+.btn.small { font-size: 1.02rem; }
+.btn.start { font-size: 1.6rem; }
+h1 { font-weight: 800; letter-spacing: 0.05em; }
+.logo { font-size: clamp(3.8rem, 11vw, 5.8rem); }
+.kicker { font-weight: 700; letter-spacing: 0.16em; font-size: 0.95rem; }
+.hud-wave { font-size: 1.4rem; font-weight: 800; }
+.banner { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.08em; }
+.reward-title { font-size: 1.8rem; font-weight: 800; }
+.reward-card .nm, .feature b, .ws-info b, .place-text b { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.03em; }
+.rig-chip b { font-size: 0.95rem; }
+.hz-chip { font-size: 1.15rem; font-weight: 800; }
+.stats b { font-size: 1.6rem; font-weight: 800; }
+.how-box summary { font-size: 1.1rem; }
+.reward-next span { font-size: 1.1rem; }
+.toast b { font-size: 1.25rem; }

@@ -1484,7 +1484,7 @@
         g.beginPath(); g.moveTo(-R, y); g.lineTo(R, y); g.stroke();
       }
       g.fillStyle = 'rgba(234,242,255,0.4)';
-      g.font = '500 11px Lexend, sans-serif';
+      g.font = "500 11px 'Shantell Sans', sans-serif";
       [[230, 'R 230 · CRATER'], [420, 'R 420'], [620, 'R 620']].forEach(([r, t]) => {
         g.setLineDash([10, 8]); g.strokeStyle = 'rgba(234,242,255,0.12)';
         g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.setLineDash([]);
@@ -2207,19 +2207,19 @@
     if (od.active > 0) {
       ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(0, 0, o.r - 20, -Math.PI / 2, -Math.PI / 2 + TAU * (od.active / od.max)); ctx.stroke();
-      ctx.fillStyle = OD_COL[od.tier]; ctx.font = '600 11px Fredoka, sans-serif';
+      ctx.fillStyle = OD_COL[od.tier]; ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif";
       ctx.fillText(OD[od.tier].short, 0, -6);
-      ctx.fillStyle = fg; ctx.font = '600 16px Fredoka, sans-serif';
+      ctx.fillStyle = fg; ctx.font = "700 19px 'Big Shoulders Stencil Display', sans-serif";
       ctx.fillText(`${Math.ceil(od.active)}s`, 0, 10);
     } else if (tier) {
-      ctx.fillStyle = OD_COL[tier]; ctx.font = '600 12px Fredoka, sans-serif';
+      ctx.fillStyle = OD_COL[tier]; ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif";
       ctx.fillText(OD[tier].short, 0, -6);
-      ctx.fillStyle = fg; ctx.font = '600 11px Fredoka, sans-serif';
+      ctx.fillStyle = fg; ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif";
       ctx.fillText(tier < 3 ? 'TAP · or save' : 'TAP!', 0, 10);
     } else {
-      ctx.fillStyle = fg; ctx.globalAlpha = 0.75; ctx.font = '600 10px Fredoka, sans-serif';
+      ctx.fillStyle = fg; ctx.globalAlpha = 0.75; ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif";
       ctx.fillText('OVERDRIVE', 0, -6);
-      ctx.font = '500 10px Lexend, sans-serif';
+      ctx.font = "500 10px 'Shantell Sans', sans-serif";
       ctx.fillText(`ore ${od.charge}/${odT(1)}`, 0, 9);
       ctx.globalAlpha = 1;
     }
@@ -2262,7 +2262,7 @@
       ctx.setLineDash([3, 4]);
       ctx.strokeStyle = act ? P.gold : P.soft; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      if (act) { ctx.fillStyle = P.gold; ctx.font = '600 18px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, 1); }
+      if (act) { ctx.fillStyle = P.gold; ctx.font = "700 21px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, 1); }
       ctx.restore();
       return;
     }
@@ -2276,7 +2276,7 @@
     if (p.lvl >= 3) drawStar(0, -26, 6.5);
     else for (let k = 0; k < p.lvl; k++) { ctx.beginPath(); ctx.arc(-3 * (p.lvl - 1) + k * 6, -24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
     if (act) {
-      ctx.font = '600 11px Fredoka, sans-serif'; ctx.textAlign = 'center';
+      ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = P.outline;
       const label = act === 'upgrade' ? (p.lvl === 2 ? '★ EVOLVE' : 'UPGRADE') : 'REPLACE';
       ctx.strokeText(label, 0, 38); ctx.fillStyle = act === 'upgrade' ? P.good : P.gold; ctx.fillText(label, 0, 38);
@@ -2465,7 +2465,7 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     G.texts.forEach((t) => {
       ctx.globalAlpha = clamp((t.life / t.max) * 2, 0, 1);
-      ctx.font = `600 ${t.size}px Fredoka, sans-serif`;
+      ctx.font = `700 ${t.size + 3}px 'Big Shoulders Stencil Display', sans-serif`;
       ctx.lineWidth = 4; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
       ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y);
       ctx.globalAlpha = 1;
@@ -2505,7 +2505,7 @@
       // label sits just inside the arrow
       const lx = x - dx * 42;
       const ly = y - dy * 30;
-      ctx.font = '600 13px Fredoka, sans-serif';
+      ctx.font = "700 16px 'Big Shoulders Stencil Display', sans-serif";
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const tw = ctx.measureText(w.label).width + 14;
       ctx.fillStyle = `rgba(${DANGER_RGB},0.92)`;
@@ -2535,7 +2535,7 @@
     const a = G.rig.angle - Math.PI / 2;
     ctx.beginPath(); ctx.arc(Math.cos(a) * (d.r - 22), Math.sin(a) * (d.r - 22), 9, 0, TAU); ctx.fillStyle = P.gold; ctx.fill();
     ctx.strokeStyle = INK_STYLE ? '#1E1A17' : '#0B2547'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = fg; ctx.font = '600 12px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = fg; ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('TURN', 0, 2);
     if (G.tut && G.tut.step === 1) { ctx.strokeStyle = P.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, d.r + 8 + Math.sin(G.t * 6) * 4, 0, TAU); ctx.stroke(); }
     ctx.restore();
@@ -2549,7 +2549,7 @@
     ctx.fillStyle = INK_STYLE ? 'rgba(58,42,34,0.92)' : 'rgba(18,54,101,0.92)';
     ctx.fillRect(x - 10, y - 24, w + 20, 46);
     ctx.strokeStyle = P.danger; ctx.lineWidth = 2; ctx.strokeRect(x - 10, y - 24, w + 20, 46);
-    ctx.fillStyle = P.danger; ctx.font = '600 13px Fredoka, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = P.danger; ctx.font = "700 16px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillText(b.d.name, x, y - 7);
     ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, w, 10);
     ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * (b.hp / b.maxHp), 10);
