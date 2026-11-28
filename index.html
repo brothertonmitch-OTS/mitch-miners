@@ -44,7 +44,7 @@
   <div id="reward" class="hidden">
     <div class="reward-panel panel">
       <div class="kicker" id="reward-kicker">WAVE 1 CLEARED</div>
-      <div class="reward-title">Pick a new part</div>
+      <div class="reward-head"><div class="reward-title">Pick a new part</div><button id="btn-reroll" class="btn small hidden">Reroll</button></div>
       <div id="reward-cards" class="reward-cards"></div>
       <div class="reward-next" id="reward-next"></div>
     </div>
@@ -73,8 +73,13 @@
       <div id="rig-list" class="rig-list"></div>
       <p id="rig-blurb" class="rig-blurb"></p>
 
+      <div class="kicker">DIFFICULTY</div>
+      <div id="hz-list" class="hz-list"></div>
+      <p id="hz-desc" class="rig-blurb"></p>
+
       <div class="title-row">
         <button id="btn-start" class="btn primary start">▶ Start run</button>
+        <button id="btn-workshop" class="btn">Workshop · <span id="scrap-n">0</span> scrap</button>
         <div class="best" id="title-best"></div>
       </div>
 
@@ -110,11 +115,21 @@
       <div class="kicker" id="end-kicker">RUN OVER</div>
       <h1 id="end-title">RIG DESTROYED</h1>
       <div class="stats" id="end-stats"></div>
+      <div id="end-scrap" class="end-scrap"></div>
       <div id="end-unlocks" class="end-unlocks"></div>
       <div class="title-actions">
         <button id="btn-again" class="btn primary big">Play again</button>
         <button id="btn-menu" class="btn">Change rig</button>
       </div>
+    </div>
+  </div>
+  <div id="workshop" class="overlay hidden">
+    <div class="card panel">
+      <div class="kicker">WORKSHOP</div>
+      <h1>UPGRADES</h1>
+      <p class="lead">Scrap: <b id="ws-scrap">0</b>. You earn it by playing runs; harder difficulties pay more. Upgrades last forever.</p>
+      <div id="ws-list" class="ws-list"></div>
+      <div class="title-actions"><button id="btn-ws-close" class="btn primary big">Done</button></div>
     </div>
   </div>
   <div id="pause" class="overlay hidden">

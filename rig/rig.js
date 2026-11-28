@@ -107,12 +107,48 @@
     navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2], 'cannon', 'cannon', 'cannon'], how: 'Get 10 Perfect Reads in one run', blurb: 'Front cannon starts at Lv 2, and Perfect Reads give double ore.' }
   };
   const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'golden'];
+  // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
+  const HAZ = [
+    { name: 'Normal', desc: 'The standard dig.' },
+    { name: 'Hazard 1', desc: 'Enemies have 12% more health.', hp: 1.12 },
+    { name: 'Hazard 2', desc: 'Enemies are 8% faster and warnings come later.', spd: 1.08, warn: 0.3 },
+    { name: 'Hazard 3', desc: 'Elite enemies appear: double health, gold glow, triple ore.', elite: 0.1 },
+    { name: 'Hazard 4', desc: 'The crew patches the hull less between waves.', heal: -0.12 },
+    { name: 'Hazard 5', desc: 'Bosses have 25% more health.', boss: 1.25 }
+  ];
+  function hazardMods(level) {
+    const m = { hp: 1, spd: 1, warn: 0, elite: 0, heal: 0, boss: 1, level };
+    for (let k = 1; k <= level; k++) {
+      const h = HAZ[k];
+      if (h.hp) m.hp *= h.hp;
+      if (h.spd) m.spd *= h.spd;
+      if (h.warn) m.warn += h.warn;
+      if (h.elite) m.elite = Math.max(m.elite, h.elite);
+      if (h.heal) m.heal += h.heal;
+      if (h.boss) m.boss *= h.boss;
+    }
+    return m;
+  }
+  // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
+  const WORKSHOP = [
+    { id: 'hull', name: 'Reinforced Hull', per: '+25 max hull', costs: [40, 80, 140] },
+    { id: 'ore', name: 'Ore Pouch', per: 'start each run with +10 ore', costs: [40, 80, 140] },
+    { id: 'reroll', name: 'Reroll Tokens', per: '+1 part reroll per run', costs: [60, 120, 200] },
+    { id: 'patch', name: 'Quick Patch', per: '+4% hull repair between waves', costs: [40, 80, 140] },
+    { id: 'cap', name: 'Overdrive Capacitor', per: 'Overdrive lasts 8% longer', costs: [50, 100, 160] },
+    { id: 'sense', name: 'Scrap Sense', per: '+15% scrap from runs', costs: [30, 70, 120] }
+  ];
   function loadSave() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem('rig_save') || 'null'); } catch (e) { /* fresh */ }
     s = s || {};
     s.bp = s.bp || [];
     s.kills = s.kills || 0;
+    s.hz = s.hz || 0;
+    s.hzWin = s.hzWin || {};
+    s.hazard = Math.min(s.hazard || 0, s.hz);
+    s.scrap = s.scrap || 0;
+    s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
@@ -209,11 +245,12 @@
     START_OPEN.forEach((i, k) => { const s = def.start[k]; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
     G = {
       state: 'playing', wave: 0, t: 0,
-      rig: { angle: 0, vel: 0, hp: def.hp, maxHp: def.hp, drill: 0, hurtT: 0 },
+      rig: { angle: 0, vel: 0, hp: def.hp + sv.ws.hull * 25, maxHp: def.hp + sv.ws.hull * 25, drill: 0, hurtT: 0 },
+      hz: hazardMods(sv.hazard), ws: sv.ws, rerolls: sv.ws.reroll,
       rigId: sv.choice, rigDef: def, newUnlocks: [],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      od: { charge: 0, active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      od: { charge: sv.ws.ore * 10, active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
   }
@@ -271,7 +308,7 @@
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
   }
   // warnings get shorter each wave: knowing the script lets you turn early
-  const warnLead = () => Math.max(0.9, 2.2 - G.wave * 0.25);
+  const warnLead = () => Math.max(0.6, 2.2 - G.wave * 0.25 - G.hz.warn);
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECT READ: the gold notch (front) already faces a pack as it arrives
   function checkRead(p) {
@@ -313,10 +350,11 @@
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
-    const hpMul = d.boss ? 1 : 1 + (G.wave - 1) * 0.1;
+    const elite = !d.boss && Math.random() < G.hz.elite;
+    const hpMul = (d.boss ? G.hz.boss : (1 + (G.wave - 1) * 0.1) * G.hz.hp) * (elite ? 2 : 1);
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
-    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]),
+    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd, elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     G.enemies.push(e);
@@ -881,7 +919,7 @@
   function odTier() { let t = 0; for (let k = 1; k <= 3; k++) if (G.od.charge >= odT(k)) t = k; return t; }
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   function dropOre(e) {
-    let n = e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1);
+    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 3 : 1);
     let bonus = 0;
     G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5; });
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
@@ -931,7 +969,7 @@
     const tier = odTier();
     if (!tier) { SFX('click'); return false; }
     const o = OD[tier];
-    const dur = o.dur * (hasSiphon() ? 1.3 : 1);
+    const dur = o.dur * (hasSiphon() ? 1.3 : 1) * (1 + G.ws.cap * 0.08);
     Object.assign(G.od, { charge: 0, active: dur, max: dur, tier, rate: o.rate, dmg: o.dmg, name: o.name });
     if (o.heal) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * o.heal);
     for (let k = 0; k < tier; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 300 + k * 160, life: 0.5 + k * 0.15, max: 0.5 + k * 0.15, col: OD_COL[tier] });
@@ -1089,7 +1127,7 @@
     SFX('waveClear');
     if (G.wave >= WAVES) { endRun(true); return; }
     // the crew patches the hull between waves
-    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * (G.rigDef.heal || 0.3));
+    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.3) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
     if (G.wave >= 4) unlock('rig', 'bastion');
     if (G.wave >= 5) unlock('bp', 'rocket');
@@ -1111,7 +1149,17 @@
     if (won) unlock('rig', 'golden');
     const svk = loadSave();
     svk.kills += G.kills;
+    const hzl = G.hz.level;
+    const scrap = Math.round((cleared * 10 + G.kills / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15));
+    svk.scrap += scrap;
+    let hzNote = '';
+    if (won) {
+      svk.hzWin[G.rigId] = Math.max(svk.hzWin[G.rigId] === undefined ? -1 : svk.hzWin[G.rigId], hzl);
+      if (hzl + 1 < HAZ.length && svk.hz < hzl + 1) { svk.hz = hzl + 1; hzNote = `${HAZ[hzl + 1].name} unlocked`; G.newUnlocks.push(`Difficulty: ${HAZ[hzl + 1].name}`); }
+    }
     writeSave(svk);
+    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''} · spend it in the Workshop</span>`;
+    if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const parts = G.slots.filter((s) => s.part).length;
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
@@ -1139,6 +1187,8 @@
   function openReward() {
     G.state = 'reward';
     G.offer = offerFor(G.wave);
+    $('btn-reroll').classList.toggle('hidden', !G.rerolls);
+    $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
     $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} script</b> (same every run): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
@@ -2251,6 +2301,13 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
+      if (e.elite) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        glow(0, 0, d.r * 1.9, '255,200,70', 0.45 + Math.sin(G.t * 6 + e.id) * 0.12);
+        ctx.restore();
+        ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, d.r * 1.15, 0, TAU); ctx.stroke();
+      }
       if (d.boss) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         const bg = ctx.createRadialGradient(0, 0, d.r * 0.5, 0, 0, d.r * 2.2);
@@ -2650,12 +2707,51 @@
     demoRig.rig.maxHp = def.hp;
     demoRig.rig.hp = def.hp;
   }
+  function renderHazards() {
+    const sv = loadSave();
+    $('hz-list').innerHTML = HAZ.map((h, k) => {
+      const open = k <= sv.hz;
+      return `<button class="hz-chip${open ? '' : ' locked'}${sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'N' : `H${k}`}</button>`;
+    }).join('');
+    const cur = HAZ[sv.hazard];
+    $('hz-desc').innerHTML = sv.hazard ? `<b>${cur.name}:</b> ${HAZ.slice(1, sv.hazard + 1).map((h) => h.desc).join(' ')} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
+      : `<b>Normal.</b> ${sv.hz ? '' : 'Win a run to unlock Hazard 1.'}`;
+    $('hz-list').querySelectorAll('.hz-chip:not(.locked)').forEach((el) => {
+      el.onclick = () => { const s = loadSave(); s.hazard = +el.dataset.hz; writeSave(s); SFX('click'); renderHazards(); };
+    });
+    $('scrap-n').textContent = sv.scrap;
+  }
+  function renderWorkshop() {
+    const sv = loadSave();
+    $('ws-scrap').textContent = sv.scrap;
+    $('ws-list').innerHTML = WORKSHOP.map((w) => {
+      const lvl = sv.ws[w.id];
+      const max = lvl >= w.costs.length;
+      const cost = max ? 0 : w.costs[lvl];
+      return `<div class="ws-row"><div class="ws-info"><b>${w.name}</b><span>${w.per} per level</span><i>${'●'.repeat(lvl)}${'○'.repeat(w.costs.length - lvl)}</i></div>
+        <button class="btn small${max ? '' : ' primary'}" data-ws="${w.id}" ${max || sv.scrap < cost ? 'disabled' : ''}>${max ? 'MAX' : `Buy · ${cost}`}</button></div>`;
+    }).join('');
+    $('ws-list').querySelectorAll('[data-ws]').forEach((el) => {
+      el.onclick = () => {
+        const s = loadSave();
+        const w = WORKSHOP.find((q) => q.id === el.dataset.ws);
+        const lvl = s.ws[w.id];
+        if (lvl >= w.costs.length || s.scrap < w.costs[lvl]) return;
+        s.scrap -= w.costs[lvl];
+        s.ws[w.id]++;
+        writeSave(s);
+        SFX('buy');
+        renderWorkshop();
+        renderHazards();
+      };
+    });
+  }
   function renderRigPicker() {
     const sv = loadSave();
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
-      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}" ${got ? '' : 'disabled'}><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '???'}</b><span>${got ? `${r.hp} hull` : r.how}</span></button>`;
+      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}" ${got ? '' : 'disabled'}><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '???'}</b><span>${got ? `${r.hp} hull` : r.how}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
     $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}`;
@@ -2666,6 +2762,7 @@
   }
   function renderTitleMeta() {
     renderRigPicker();
+    renderHazards();
     const svp = loadSave();
     const partIds = Object.keys(PARTS);
     $('bp-count').textContent = `${partIds.filter((k) => !PARTS[k].bp || svp.bp.includes(k)).length} / ${partIds.length}`;
@@ -2694,7 +2791,7 @@
   function syncHud() {
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = `WAVE ${G.wave} / ${WAVES}`;
-    $('hud-speed').textContent = `Enemy speed ${Math.round(SPD_MUL[G.wave] * 100)}%`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(SPD_MUL[G.wave] * G.hz.spd * 100)}%${G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
@@ -2778,6 +2875,9 @@
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
+  $('btn-workshop').onclick = () => { SFX('click'); renderWorkshop(); $('workshop').classList.remove('hidden'); };
+  $('btn-ws-close').onclick = () => { SFX('click'); $('workshop').classList.add('hidden'); renderTitleMeta(); };
+  $('btn-reroll').onclick = () => { if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
 
   // ---- Loop -------------------------------------------------------------------------------------------------
   let last = performance.now();
@@ -2793,5 +2893,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS };
+  window.RIG = { get G() { return G; }, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS };
 })();

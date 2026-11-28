@@ -202,3 +202,25 @@ h1 span { color: var(--accent); }
 .reward-next b { color: var(--line); font-weight: 500; }
 .reward-next span { display: inline-block; min-width: 1.6em; text-align: center; font-family: Fredoka, sans-serif; font-weight: 600; color: var(--accent); }
 .reward-next .boss-dir { color: var(--danger); }
+
+/* Difficulty picker */
+.hz-list { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 6px; }
+.hz-chip { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1rem; padding: 7px 0; cursor: pointer; color: var(--line);
+  background: color-mix(in srgb, var(--bg) 35%, transparent); border: 2px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 9px; }
+.hz-chip.on { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
+.hz-chip.locked { opacity: 0.35; cursor: default; }
+.hz-bonus { color: var(--accent); white-space: nowrap; }
+.rig-chip { position: relative; }
+.rig-chip .stars { position: absolute; top: 2px; right: 4px; font-style: normal; font-size: 0.62rem; color: var(--accent); letter-spacing: -1px; }
+/* Workshop */
+.ws-list { display: grid; gap: 8px; margin: 6px 0 18px; }
+.ws-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--bg) 30%, transparent); }
+.ws-info { flex: 1; }
+.ws-info b { display: block; font-family: Fredoka, sans-serif; font-weight: 600; font-size: 1.05rem; }
+.ws-info span { display: block; color: var(--soft); font-size: 0.85rem; }
+.ws-info i { font-style: normal; color: var(--accent); letter-spacing: 2px; }
+#workshop .card { max-height: calc(100vh - 32px); overflow-y: auto; }
+/* Reward reroll + end scrap */
+.reward-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.end-scrap { margin: -4px 0 14px; color: var(--soft); font-size: 0.9rem; }
+.end-scrap b { font-family: Fredoka, sans-serif; font-size: 1.5rem; color: var(--accent); margin-right: 4px; }
