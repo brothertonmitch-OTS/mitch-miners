@@ -317,7 +317,11 @@
     { id: 'reroll', name: 'Reroll Tokens', per: '+1 part reroll per run', costs: [60, 120, 200] },
     { id: 'patch', name: 'Quick Patch', per: '+4% hull repair between waves', costs: [40, 80, 140] },
     { id: 'cap', name: 'Overdrive Capacitor', per: 'Overdrive lasts 8% longer', costs: [50, 100, 160] },
-    { id: 'sense', name: 'Scrap Sense', per: '+15% scrap from runs', costs: [30, 70, 120] }
+    { id: 'sense', name: 'Scrap Sense', per: '+15% scrap from runs', costs: [30, 70, 120] },
+    { id: 'field', name: 'Field Kit', per: '+1 field defense spot', costs: [120, 240] },
+    { id: 'pulse', name: 'Pulse Capacitor', per: 'Repulse recharges 10% faster', costs: [80, 160, 260] },
+    { id: 'insight', name: 'Perk Insight', per: 'choose from 4 boss perks instead of 3', costs: [300] },
+    { id: 'lawyer', name: 'Contract Lawyer', per: '+25% contract payouts', costs: [100, 200] }
   ];
   function loadSave() {
     let s = null;
@@ -332,7 +336,7 @@
     s.sites = s.sites || ['quarry'];
     s.site = SITES[s.site] && s.sites.includes(s.site) ? s.site : 'quarry';
     s.fieldPlaced = s.fieldPlaced || 0;
-    s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0 }, s.ws || {});
+    s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0, field: 0, pulse: 0, insight: 0, lawyer: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
     s.best = s.best || {};
     s.xp = s.xp || 0;
@@ -614,7 +618,7 @@
     if (G.pulseCd > 0) { SFX('click'); return false; }
     const mk2 = hasPerk('pulse2');
     const pr = PULSE_R * (mk2 ? 1.3 : 1);
-    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1);
+    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1) * (1 - 0.1 * (G.ws.pulse || 0));
     let hits = 0;
     G.pulseMax = G.pulseCd;
     G.enemies.forEach((e) => {
@@ -662,13 +666,13 @@
     G.scoreMul = G.contractSave.scoreMul;
     G.contract = null;
     if (!success) return;
-    const m = G.rigDef.contracts || 1;
+    const m = (G.rigDef.contracts || 1) * (1 + 0.25 * (G.ws.lawyer || 0));
     G.contractsDone = (G.contractsDone || 0) + 1;
     if (loadSave().contractsDone + G.contractsDone >= 5) unlock('rig', 'contractor');
-    if (c === 'swarm') G.bonusPick = m;
-    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + 30 * m); addScore(500 * m); }
+    if (c === 'swarm') G.bonusPick = Math.round(m);
+    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + Math.round(30 * m)); addScore(500 * m); }
     if (c === 'rush') addScore(300 * m);
-    if (c === 'clean') { G.rerolls += m; addScore(800 * m); }
+    if (c === 'clean') { G.rerolls += Math.round(m); addScore(800 * m); }
     addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
     SFX('buy');
   }
@@ -1131,7 +1135,7 @@
     });
   }
   // what tapping a spot in the field would do while placing a field defense
-  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0); }
+  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0) + (G.ws.field || 0); }
   function fieldTarget(wx, wy) {
     let near = null;
     let nd = 40;
@@ -1891,7 +1895,7 @@
     const R = G.rng || Math.random;
     const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k));
     const offer = [];
-    while (offer.length < 3 && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+    while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
     $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
