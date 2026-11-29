@@ -1327,10 +1327,10 @@
           e.x += ux * 330 * slowMul * dt; e.y += uy * 330 * slowMul * dt;
           if (Math.random() < 0.4) smoke(e.x, e.y, 1);
         }
-      } else if (d.stop && dist <= d.stop) {
+      } else if (d.stop && dist <= stopFor(e)) {
         e.x += -uy * 10 * dt; e.y += ux * 10 * dt;
         // shoved in too close by the crowd: back off to firing range (never sit inside the rig's guns)
-        if (dist < d.stop - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
+        if (dist < stopFor(e) - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
         e.atkT -= dt * slowMul;
         if (e.atkT <= 0) { rangedAttack(e, ang); if (e.enraged && !G.chill) e.atkT *= 0.7; }
       } else {
@@ -1393,6 +1393,15 @@
       }
     }
     G.enemies = G.enemies.filter((e) => e.hp > 0);
+  }
+  // Safety net against stalemates: once every pack has arrived and the wave drags on,
+  // ranged enemies creep in, so even a short-range build can always finish the wave.
+  function stopFor(e) {
+    const d = e.d;
+    if (d.boss || !G.plan) return d.stop;
+    const lastT = G.plan.pushes.length ? G.plan.pushes[G.plan.pushes.length - 1].t : 0;
+    const late = G.plan.pushes.every((p) => p.done) ? Math.max(0, G.waveT - lastT - 8) : 0;
+    return Math.max(SLOT_R + 70, d.stop - late * 14);
   }
   function rangedAttack(e, ang) {
     const d = e.d;
@@ -1804,7 +1813,10 @@
       G.enemies.forEach((e) => { if (e.hp > 0) { const d = Math.hypot(e.x, e.y) - (e.d.boss ? 120 : 0); if (d < bd) { bd = d; dir = Math.atan2(e.y, e.x); } } });
     }
     if (dir === null) return;
-    const want = dir + Math.PI / 2;
+    // face the threat with the longest-reaching weapon (not just the gold notch)
+    let best = null;
+    G.slots.forEach((sl) => { const p = sl.part; if (!p || ['magnet', 'booster', 'repair', 'shield'].includes(p.type)) return; const r = stats(p).range || 0; if (!best || r > best.r) best = { r, ang: sl.ang }; });
+    const want = best ? dir - best.ang : dir + Math.PI / 2;
     if (Math.abs(angDiff(want, G.rig.angle)) > 0.06) G.rig.target = want;
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
