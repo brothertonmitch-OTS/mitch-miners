@@ -1133,7 +1133,7 @@
       const ore = Math.min(15, G.combo / 5);
       G.od.charge = Math.min(odT(3), G.od.charge + ore);
       addScore(G.combo * 4);
-      banner(`COMBO ×${G.combo}! +${ore} ore`, 'good');
+      addText(0, -HULL_R - 70, `×${G.combo}  +${ore} ore`, P.gold, 18);
       SFX('crit');
     }
   }
@@ -3427,7 +3427,7 @@
     const after = odTier();
     if (after > before && !(G.od.active > 0)) {
       SFX('ultReady');
-      if (G.state === 'playing') banner(after < 3 ? `${OD[after].name} READY` : 'MELTDOWN READY', 'good');
+      if (G.state === 'playing' && after === 3) banner('MELTDOWN READY', 'good');
       if (!odTaught) {
         odTaught = true;
         try { localStorage.setItem('rig_od_taught', '1'); } catch (e) { /* fine */ }
@@ -4013,7 +4013,8 @@
     $('btn-pass').classList.toggle('hidden', !!G.tut);
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
-    $('reward-next').innerHTML = `<b>Next</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
+    // the rig aims itself, so the next wave's direction order isn't shown as text (the edge arrows number the packs)
+    $('reward-next').innerHTML = next.boss ? '<span class="boss-dir">BOSS NEXT</span>' : '';
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
       if (isMod(type)) {
@@ -4064,7 +4065,7 @@
     });
     renderContract();
     showUI();
-    if (G.tut && G.wave === 1) coach('<b>Pick a part.</b>', 0);
+    if (G.tut && G.wave === 1) hideCoach();
   }
   function beginPlacing(type) {
     G.state = 'placing';
@@ -4089,7 +4090,7 @@
       : hasEmpty ? 'Tap a glowing slot.'
       : hasMatch ? 'Tap a match to upgrade.' : 'Full: tap a part to replace it.';
     showUI();
-    if (G.tut && G.wave === 1) coach('Tap a <b>glowing slot</b>.', 0);
+    if (G.tut && G.wave === 1) hideCoach();
   }
   // what happens if the current part is placed on slot i
   function placeAction(i) {
@@ -6208,11 +6209,11 @@
     drawDrops();
     drawRig();
     drawSkill();
-    drawRhythm();
     drawDrones();
     drawEffects();
     drawRockets();
     drawArenaFog();
+    drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
     ctx.restore();
     drawDarkness();
     drawMotes();
