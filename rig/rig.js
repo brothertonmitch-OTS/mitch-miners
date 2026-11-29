@@ -642,6 +642,7 @@
     e.flash = 0.12;
     if (!e.latched && !e.d.boss) { const ka = Math.atan2(e.y, e.x); e.kx = Math.cos(ka) * 4; e.ky = Math.sin(ka) * 4; }
     damageNumber(e, final, crit);
+    if (e.d.boss && !e.enraged && e.hp > 0 && e.hp < e.maxHp * 0.5) enrage(e);
     if (e.hp <= 0) killEnemy(e);
   }
   function addScore(n) { G.score += Math.round(n * G.scoreMul); }
@@ -659,6 +660,19 @@
       banner(`COMBO ×${G.combo}! +${ore} ore`, 'good');
       SFX('crit');
     }
+  }
+  // boss phase 2: at half health it gets faster, attacks more often and calls escorts
+  function enrage(e) {
+    e.enraged = true;
+    e.spd *= G.chill ? 1.1 : 1.3;
+    G.shake = Math.max(G.shake, 10);
+    G.zoomPunch = Math.max(G.zoomPunch || 0, 0.04);
+    G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: e.d.r * 4, life: 0.5, max: 0.5, col: P.danger });
+    banner(`⚠ ${e.d.name} IS ENRAGED!`, 'danger');
+    SFX('bossWarn');
+    const ang = Math.atan2(e.y, e.x);
+    const esc = ROSTER[Math.min(G.wave, WAVES)];
+    if (!G.chill) for (let k = 0; k < 3 + Math.floor(G.wave / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
   function killEnemy(e) {
     G.kills++;
@@ -1168,7 +1182,7 @@
       const d = e.d;
       // Iron Dreadnought: lobs a barrage of shells at the hull every few seconds, even while clinging
       if (d.barrage && e.spawnT > 1.5 && (e.barT = (e.barT === undefined ? 3 : e.barT) - dt * slowMul) <= 0) {
-        e.barT = 5.5;
+        e.barT = e.enraged ? 3.6 : 5.5;
         const base = angDiff(Math.atan2(e.y, e.x), rig.angle);
         for (let k = -1; k <= 1; k++) {
           const la = base + k * 0.55;
@@ -1246,7 +1260,7 @@
         // shoved in too close by the crowd: back off to firing range (never sit inside the rig's guns)
         if (dist < d.stop - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
         e.atkT -= dt * slowMul;
-        if (e.atkT <= 0) rangedAttack(e, ang);
+        if (e.atkT <= 0) { rangedAttack(e, ang); if (e.enraged && !G.chill) e.atkT *= 0.7; }
       } else {
         const spd = e.spd * slowMul * (e.spawnT < 0.4 ? 0.4 : 1) * (dist > 480 ? (d.boss ? 1.6 : 2) : 1);
         e.x += ux * spd * dt; e.y += uy * spd * dt;
@@ -3295,7 +3309,7 @@
       if (d.boss) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         const bg = ctx.createRadialGradient(0, 0, d.r * 0.5, 0, 0, d.r * 2.2);
-        bg.addColorStop(0, `rgba(255,110,90,${0.25 + Math.sin(G.t * 5) * 0.1})`); bg.addColorStop(1, 'rgba(255,110,90,0)');
+        bg.addColorStop(0, e.enraged ? `rgba(255,60,40,${0.5 + Math.sin(G.t * 12) * 0.2})` : `rgba(255,110,90,${0.25 + Math.sin(G.t * 5) * 0.1})`); bg.addColorStop(1, 'rgba(255,110,90,0)');
         ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, 0, d.r * 2.2, 0, TAU); ctx.fill(); ctx.restore();
       }
       const rise = Math.min(1, e.spawnT * 3);
