@@ -373,7 +373,7 @@
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
-      perks: [], endless: false, paid: { cleared: 0, kills: 0 },
+      perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
@@ -512,14 +512,30 @@
     if (e.hp <= 0) killEnemy(e);
   }
   function addScore(n) { G.score += Math.round(n * G.scoreMul); }
+  // COMBO: kills less than 1.6s apart chain up. The chain multiplies kill score (up to ×2) and pays ore at milestones.
+  function bumpCombo() {
+    G.combo = G.comboT > 0 ? G.combo + 1 : 1;
+    G.comboT = 1.6;
+    G.comboPop = 1;
+    G.bestCombo = Math.max(G.bestCombo, G.combo);
+    if (G.combo % 25 === 0) {
+      const ore = Math.min(15, G.combo / 5);
+      G.od.charge = Math.min(odT(3), G.od.charge + ore);
+      addScore(G.combo * 4);
+      banner(`COMBO ×${G.combo}! +${ore} ore`, 'good');
+      SFX('crit');
+    }
+  }
   function killEnemy(e) {
     G.kills++;
+    bumpCombo();
+    if (e.d.boss) G.hitStop = 0.22; else if (e.elite) G.hitStop = Math.max(G.hitStop, 0.04);
     if (hasPerk('drill')) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 1);
     if (hasPerk('chain') && !e.d.boss) {
       G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 60, life: 0.25, max: 0.25, col: P.gold });
       G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + G.wave * 2); });
     }
-    addScore(e.d.boss ? 500 : e.elite ? 30 : 10);
+    addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(50, G.combo) / 50));
     if (e.d.boss) G.bossKills++;
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
@@ -553,6 +569,7 @@
     G.dmgBy = G.dmgBy || {};
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
+    if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
     G.rig.hurtT = 0.2;
     G.dmgTaken += dmg;
@@ -1340,6 +1357,7 @@
     G.fx.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'flash', size: 160 + tier * 80 });
     if (o.nuke) {
       G.slowT = 0.9;
+      G.hitStop = 0.12;
       G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, o.nuke, true); fire(e.x, e.y, 18); } });
     }
     G.shake = Math.max(G.shake, 6 + tier * 4);
@@ -1424,6 +1442,10 @@
   const keys = {};
   function update(dt) {
     if (!G) return;
+    // hit-stop: the whole fight freezes for a beat on big moments
+    if (G.hitStop > 0) { G.hitStop -= dt; return; }
+    if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
+    G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 4);
     const rig = G.rig;
     if (G.slowT > 0) { G.slowT -= dt; dt *= 0.3; }
     G.t += dt;
@@ -1612,7 +1634,7 @@
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
-    $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Evolutions', G.evolved || (best >= 3 ? 1 : 0)]]
+    $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`]]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
     setTimeout(showUI, won ? 400 : 1100);
   }
@@ -3206,6 +3228,30 @@
     if (G.tut && G.tut.step === 1) { ctx.strokeStyle = P.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, d.r + 8 + Math.sin(G.t * 6) * 4, 0, TAU); ctx.stroke(); }
     ctx.restore();
   }
+  function drawCombo() {
+    if (!G || G.combo < 5 || !G.comboT) return;
+    const c = viewCenter();
+    const x = c.x;
+    const y = Math.max(70, c.y - 190 * S);
+    const k = G.combo;
+    const pop = 1 + G.comboPop * 0.25;
+    const fade = Math.min(1, G.comboT / 0.4);
+    const col = k >= 50 ? '#FF6A4A' : k >= 25 ? '#FF9A3C' : '#FFD66B';
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(x, y);
+    ctx.scale(pop, pop);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${k >= 25 ? 34 : 28}px 'Big Shoulders Stencil Display', sans-serif`;
+    ctx.lineWidth = 6; ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
+    ctx.strokeText(`×${k} COMBO`, 0, 0);
+    ctx.fillStyle = col; ctx.fillText(`×${k} COMBO`, 0, 0);
+    // timer bar: keep killing before it runs out
+    const w = 90;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-w / 2, 20, w, 4);
+    ctx.fillStyle = col; ctx.fillRect(-w / 2, 20, w * (G.comboT / 1.6), 4);
+    ctx.restore();
+  }
   function drawBossBar() {
     const b = G.bossBar;
     if (!b || b.hp <= 0) return;
@@ -3286,6 +3332,7 @@
     drawLighting();
     drawEdgeArrows();
     drawBossBar();
+    if (G.state === 'playing') drawCombo();
     drawDial();
     drawOverdrive();
   }
