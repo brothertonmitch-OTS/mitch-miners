@@ -3672,9 +3672,10 @@
   function drawBossBar() {
     const b = G.bossBar;
     if (!b || b.hp <= 0) return;
-    const w = Math.min(520, W - 300);
+    const narrow = W < 640;
+    const w = narrow ? W - 40 : Math.min(520, W - 300);
     const x = (W - w) / 2;
-    const y = H - 52;
+    const y = narrow ? H - 172 : H - 52; // phones: above the Overdrive button and the dial
     ctx.fillStyle = INK_STYLE ? 'rgba(58,42,34,0.92)' : 'rgba(18,54,101,0.92)';
     ctx.fillRect(x - 10, y - 24, w + 20, 46);
     ctx.strokeStyle = P.danger; ctx.lineWidth = 2; ctx.strokeRect(x - 10, y - 24, w + 20, 46);
