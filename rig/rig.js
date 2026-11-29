@@ -1745,11 +1745,14 @@
 
   // ---- Main update ------------------------------------------------------------------------------------------
   const keys = {};
+  // Effects: 'calm' turns off hit-stop and camera punch and softens shake (also the default with reduced motion)
+  let calmFx = false;
+  try { const v = localStorage.getItem('rig_fx'); calmFx = v ? v === 'calm' : !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { /* full */ }
   function update(dt) {
     if (!G || (G.state === 'playing' && !G.plan)) return; // a run that hasn't started its first wave yet
     if (G.bossIntro) { G.bossIntro.t -= dt; if (G.bossIntro.t <= 0) G.bossIntro = null; }
     // hit-stop: the whole fight freezes for a beat on big moments
-    if (G.hitStop > 0) { G.hitStop -= dt; return; }
+    if (G.hitStop > 0) { G.hitStop -= dt; if (!calmFx) return; }
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
     G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 4);
     const rig = G.rig;
@@ -3974,8 +3977,8 @@
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
-    const sh = G.shake;
-    const zp = 1 + (G.zoomPunch || 0);
+    const sh = G.shake * (calmFx ? 0.25 : 1);
+    const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
     ctx.save();
     ctx.translate(c.x + rand(-sh, sh) * 0.5, c.y + rand(-sh, sh) * 0.5);
     ctx.scale(S * zp, S * zp);
@@ -4459,6 +4462,9 @@
     } catch (e) { /* cancelled or blocked */ }
   };
   $('btn-art').textContent = `Art: ${INK_STYLE ? 'Ink & Grit' : 'Blueprint'}`;
+  const syncFxBtn = () => { $('btn-fx').textContent = `Effects: ${calmFx ? 'Calm' : 'Full'}`; };
+  syncFxBtn();
+  $('btn-fx').onclick = () => { calmFx = !calmFx; try { localStorage.setItem('rig_fx', calmFx ? 'calm' : 'full'); } catch (e) { /* fine */ } SFX('click'); syncFxBtn(); };
   $('btn-sound').onclick = () => {
     try {
       const A = window.MM.Audio;
