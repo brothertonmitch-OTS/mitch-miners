@@ -275,7 +275,12 @@
     twist: 'Pitch dark. Only your lights show the way.',
     ink: { ground: '#4A4038', ground2: '#3A322C', groundL: '#5A4E44', rock: '#3A3430', rockD: '#211D1A', rockL: '#5E5550', crystal: '#7FE0C8', crystalD: '#3A9C84' },
     bp: { ground: '#14284A', ground2: '#0F1F3A', groundL: '#1C3459', rock: '#18305A', rockD: '#0C1830', rockL: '#2A4878', crystal: '#9FF5E0' } };
-  const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal', 'shaft'];
+  SITES.gold = { name: 'Gold Rush', seed: 5000, native: 'shellback', oreMul: 2, hp: 1.25, goldDust: true, bosses: ['boss_brood', 'boss_storm'], how: 'Reach wave 10',
+    twist: 'Double ore, but tougher enemies.',
+    ink: { ground: '#D9B872', ground2: '#C4A15C', groundL: '#E8CD8E', rock: '#A88A55', rockD: '#7A6238', rockL: '#CDB080', crystal: '#F2C230', crystalD: '#B98614' },
+    bp: { ground: '#6A4513', ground2: '#56380F', groundL: '#80561C', rock: '#74501E', rockD: '#47300E', rockL: '#9C7434', crystal: '#FFD66B' } };
+  const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal', 'shaft', 'gold'];
+  const DAILY_SITES = ['quarry', 'frost', 'magma', 'crystal', 'shaft']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
@@ -489,7 +494,7 @@
     let h = 7;
     for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const r = seeded(h);
-    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: SITE_ORDER[Math.floor(r() * SITE_ORDER.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
+    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: DAILY_SITES[Math.floor(r() * DAILY_SITES.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
   }
   // Weekly Gauntlet: one seeded run per week (Monday to Sunday) on Hazard 3 with TWO twists stacked
   function weekKey(d = new Date()) { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return `W${todayKey(m)}`; }
@@ -498,7 +503,7 @@
     for (const c of key) h = (h * 37 + c.charCodeAt(0)) >>> 0;
     const r = seeded(h);
     const rig = RIG_ORDER[Math.floor(r() * RIG_ORDER.length)];
-    const site = SITE_ORDER[Math.floor(r() * SITE_ORDER.length)];
+    const site = DAILY_SITES[Math.floor(r() * DAILY_SITES.length)];
     const i1 = Math.floor(r() * DAILY_MODS.length);
     let i2 = Math.floor(r() * (DAILY_MODS.length - 1));
     if (i2 >= i1) i2++;
@@ -1115,7 +1120,7 @@
     const d = ENEMIES[type];
     const elite = !d.boss && !d.crate && !d.loot && !d.egg && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
     const deep = Math.max(0, G.wave - WAVES);
-    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp * (G.chill || d.crate || d.egg ? 1 : CHALLENGE.hp + CHALLENGE.ramp * Math.min(1, (G.wave - 1) / (WAVES - 1)));
+    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * (G.site.hp || 1) * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp * (G.chill || d.crate || d.egg ? 1 : CHALLENGE.hp + CHALLENGE.ramp * Math.min(1, (G.wave - 1) / (WAVES - 1)));
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
     const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
@@ -3947,6 +3952,7 @@
     if (G.wave >= 2) unlock('bp', 'flak');
     if (G.wave >= 6) unlock('rig', 'bastion');
     if (G.wave >= 6) unlock('site', 'frost');
+    if (G.wave >= 10) unlock('site', 'gold');
     if (G.wave >= 10) unlock('bp', 'rocket');
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
@@ -4616,7 +4622,7 @@
       rock(g, x, y, 20 + rnd() * 34, (rnd() * 1e9) | 0);
       if (rnd() < 0.6) rock(g, x + (rnd() - 0.5) * 60, y + 18 + rnd() * 16, 8 + rnd() * 12, (rnd() * 1e9) | 0);
     }
-    for (let i = 0; i < (site.gems ? 46 : 12); i++) {
+    for (let i = 0; i < (site.gems ? 46 : site.goldDust ? 34 : 12); i++) {
       const a = rnd() * TAU;
       const r = (site.gems ? 200 : 260) + rnd() * (R - 300);
       crystal(g, Math.cos(a) * r, Math.sin(a) * r, (site.gems ? 0.9 : 0.8) + rnd() * (site.gems ? 1.1 : 0.7), rnd);
@@ -6565,7 +6571,7 @@
   }
   function drawMotes() {
     const site = SITES[siteNow] || SITES.quarry;
-    const kind = site.snow ? 'snow' : site.lava ? 'ember' : site.gems ? 'gem' : 'dust';
+    const kind = site.snow ? 'snow' : site.lava ? 'ember' : site.gems ? 'gem' : site.goldDust ? 'goldd' : 'dust';
     const n = Math.round((kind === 'snow' ? 110 : kind === 'dust' ? 45 : 60) * Math.min(1.4, (W * H) / (1280 * 800)));
     while (motes.length < n) motes.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.9, ph: Math.random() * TAU });
     motes.length = n;
@@ -6586,7 +6592,7 @@
       const r = (kind === 'snow' ? 1.3 : 1) * (0.8 + m.z * 1.6);
       if (kind === 'snow') ctx.fillStyle = `rgba(255,255,255,${0.35 + m.z * 0.35})`;
       else if (kind === 'ember') { const fl = 0.5 + 0.5 * Math.sin(t * 6 + m.ph * 3); ctx.fillStyle = `rgba(255,${120 + fl * 80 | 0},50,${0.35 + fl * 0.45})`; }
-      else if (kind === 'gem') { const tw = Math.max(0, Math.sin(t * 2.2 + m.ph * 5)); ctx.fillStyle = `rgba(255,190,255,${tw * 0.8})`; if (tw > 0.85) { ctx.fillRect(m.x - r * 2.5, m.y - 0.5, r * 5, 1); ctx.fillRect(m.x - 0.5, m.y - r * 2.5, 1, r * 5); } }
+      else if (kind === 'gem' || kind === 'goldd') { const tw = Math.max(0, Math.sin(t * 2.2 + m.ph * 5)); ctx.fillStyle = kind === 'gem' ? `rgba(255,190,255,${tw * 0.8})` : `rgba(255,214,107,${tw * 0.85})`; if (tw > 0.85) { ctx.fillRect(m.x - r * 2.5, m.y - 0.5, r * 5, 1); ctx.fillRect(m.x - 0.5, m.y - r * 2.5, 1, r * 5); } }
       else ctx.fillStyle = INK_STYLE ? `rgba(90,70,50,${0.12 + m.z * 0.12})` : `rgba(234,242,255,${0.1 + m.z * 0.14})`;
       ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.fill();
     }
@@ -6935,7 +6941,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29q';
+  const NEWS_VER = '2026-11-29r';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6945,9 +6951,10 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>New enemy: Shellback.</b> Tap its crystal shell to crack it.</li>
+      <ul><li><b>New dig site: Gold Rush.</b> Double ore, tougher enemies. Reach wave 10.</li>
+      <li><b>New enemy: Shellback.</b> Tap its crystal shell to crack it.</li>
       <li><b>☄ Meteor Shower:</b> a new wave event. Tap a landing ring!</li>
-      <li><b>Prettier:</b> a gold sweep when a wave is clear.</li></ul>`;
+</ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
