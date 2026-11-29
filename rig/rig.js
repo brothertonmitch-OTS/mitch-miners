@@ -3796,6 +3796,38 @@
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
+  let gameSpeed = 1;
+  try { gameSpeed = localStorage.getItem('rig_speed') === '2' ? 2 : 1; } catch (e) { /* 1x */ }
+  function syncSpeedBtn() { $('btn-speed').textContent = gameSpeed === 2 ? '2× ⏩' : '1×'; $('btn-speed').classList.toggle('on', gameSpeed === 2); }
+  syncSpeedBtn();
+  $('btn-speed').onclick = () => { gameSpeed = gameSpeed === 2 ? 1 : 2; try { localStorage.setItem('rig_speed', String(gameSpeed)); } catch (e) { /* fine */ } SFX('click'); syncSpeedBtn(); };
+  // Share: a short spoiler-free summary (great for comparing Daily Digs)
+  function shareText() {
+    const won = G.state === 'won';
+    const head = G.daily ? `Mitch's Miners · Daily Dig ${G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    const n = Math.max(WAVES, G.wave);
+    let row = '';
+    for (let w = 1; w <= n; w++) {
+      const boss = w === 3 || w === WAVES || (w > WAVES && w % 3 === 0);
+      const cleared = won ? w <= WAVES : w < G.wave;
+      row += cleared ? (boss ? '👑' : '🟩') : (w === G.wave && !won ? '💥' : '⬛');
+      if (w === WAVES && n > WAVES) row += ' ∞ ';
+    }
+    const extra = [`Combo ×${G.bestCombo || 0}`, `Reads ${G.reads || 0}`];
+    if (G.daily) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
+    return `${head}\n${G.score.toLocaleString()} pts · ${won ? 'Victory!' : G.endless ? `Endless wave ${G.wave}` : `Wave ${G.wave}`}\n${row}\n${extra.join(' · ')}\nhttps://brothertonmitch-ots.github.io/mitch-miners/`;
+  }
+  $('btn-share').onclick = async () => {
+    if (!G) return;
+    const text = shareText();
+    SFX('click');
+    try {
+      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) { await navigator.share({ text }); return; }
+      await navigator.clipboard.writeText(text);
+      $('btn-share').textContent = 'Copied ✓';
+      setTimeout(() => { $('btn-share').textContent = 'Share'; }, 1800);
+    } catch (e) { /* cancelled or blocked */ }
+  };
   $('btn-art').textContent = `Art: ${INK_STYLE ? 'Ink & Grit' : 'Blueprint'}`;
   $('btn-sound').onclick = () => {
     try {
@@ -3826,7 +3858,11 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') update(dt);
+    if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {
+      update(dt);
+      // 2× speed runs the simulation twice per frame (same physics, just faster)
+      if (gameSpeed === 2 && G && G.state === 'playing') update(dt);
+    }
     render();
     requestAnimationFrame(frame);
   }
@@ -3835,5 +3871,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
