@@ -725,6 +725,7 @@
     let r = 1;
     if (isRig('overclocker') && (odTier() >= 1 || G.od.active > 0)) r *= 1.15;
     if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
+    if (G.surgeT > 0) r *= 1.4;
     G.idRate = r;
     G.slots.forEach((s, i) => { if (s.part) s.part._spot = isRig('navigator') && (i === 0 || i === 1 || i === 7); });
   }
@@ -822,6 +823,7 @@
     if (G.contract) startContract();
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
+    startDrops();
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -1969,6 +1971,144 @@
   function odT(k) { return Math.round(OD_TIERS[k] * ((G && G.rigDef && G.rigDef.odMul) || 1)); }
   function odTier() { let t = 0; for (let k = 1; k <= 3; k++) if (G.od.charge >= odT(k)) t = k; return t; }
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
+  // ---- Salvage drops: glowing pickups pop up during waves, tap them before they fade for a bonus.
+  // Grabbing several in a row builds a grab streak. The rare Scrap Shower rains coins to tap as fast as you can.
+  const DROPS = {
+    surge: { name: 'SURGE', txt: 'parts fire 40% faster', col: '#FFE070', rgb: '255,224,112', w: 3 },
+    strike: { name: 'AIRSTRIKE', txt: '', col: '#FF8A5A', rgb: '255,138,90', w: 3 },
+    freeze: { name: 'FREEZE', txt: 'everything stops', col: '#A8ECFF', rgb: '168,236,255', w: 2 },
+    repair: { name: 'REPAIR', txt: '+12% hull', col: '#8FE3A8', rgb: '143,227,168', w: 2 },
+    ore: { name: 'ORE', txt: '+20 ore', col: '#F7A8FF', rgb: '247,168,255', w: 3 },
+    slowmo: { name: 'SLOW-MO', txt: '', col: '#C9B8FF', rgb: '201,184,255', w: 1 },
+    jackpot: { name: 'JACKPOT', txt: '+1500 and +10 combo', col: '#FFD66B', rgb: '255,214,107', w: 0.6 }
+  };
+  const SHOWER_N = 8;
+  const dropR = () => 21 * wtx();
+  function pickDrop() {
+    const tot = Object.values(DROPS).reduce((a, d) => a + d.w, 0);
+    let r = Math.random() * tot;
+    for (const k of Object.keys(DROPS)) { r -= DROPS[k].w; if (r <= 0) return k; }
+    return 'ore';
+  }
+  function spawnDrop(type, coin) {
+    const a = rand(0, TAU);
+    const r = coin ? rand(140, 320) : rand(170, 310);
+    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : 3.4) * (G.chill ? 1.4 : 1);
+    G.drops.push({ type, coin: !!coin, x: Math.cos(a) * r, y: Math.sin(a) * r, t: 0, life, ph: rand(0, TAU) });
+  }
+  function startDrops() {
+    G.drops = [];
+    G.dropT = rand(4, 7);
+    G.shower = null;
+    G.showerAt = G.wave >= 2 && !G.tut && Math.random() < 0.3 ? rand(6, Math.max(7, G.plan.len * 0.6)) : null;
+  }
+  function updateDrops(dt) {
+    if (G.tut) return;
+    G.surgeT = Math.max(0, (G.surgeT || 0) - dt);
+    G.drops.forEach((d) => { d.t += dt; });
+    G.drops = G.drops.filter((d) => {
+      if (d.t < d.life) return true;
+      sparks(d.x, d.y, 4, d.coin ? P.gold : DROPS[d.type].col);
+      return false;
+    });
+    G.dropT -= dt;
+    if (G.dropT <= 0) {
+      G.dropT = G.chill ? rand(6, 9) : rand(7, 11);
+      if (G.drops.filter((d) => !d.coin).length < 2) {
+        spawnDrop(pickDrop());
+        SFX('ultReady');
+        teachOnce('rig_drop_taught', '<b>Tap the glowing pickup</b> before it fades for a bonus.');
+      }
+    }
+    // Scrap Shower: coins rain in one after another, catch as many as you can
+    if (G.showerAt && G.waveT >= G.showerAt) {
+      G.showerAt = null;
+      G.shower = { left: SHOWER_N, next: 0.4, caught: 0, done: false };
+      banner('SCRAP SHOWER! TAP THE COINS', 'good');
+      SFX('levelUp');
+    }
+    const sh = G.shower;
+    if (sh && !sh.done) {
+      if (sh.left > 0 && (sh.next -= dt) <= 0) { sh.left--; sh.next = 0.32; spawnDrop('coin', true); SFX('pickup'); }
+      if (sh.left === 0 && !G.drops.some((d) => d.coin)) {
+        sh.done = true;
+        if (sh.caught >= SHOWER_N) {
+          G.od.charge = Math.min(odT(3), G.od.charge + odT(1));
+          addScore(1500);
+          banner('PERFECT SHOWER! OVERDRIVE CHARGED', 'good');
+          G.zoomPunch = 0.05;
+          SFX('levelUp');
+        } else banner(`SHOWER ${sh.caught} / ${SHOWER_N}`, sh.caught >= SHOWER_N / 2 ? 'good' : '');
+      }
+    }
+  }
+  // tap test in screen space: generous radius so it's easy on phones
+  function dropAtScreen(sx, sy) {
+    let best = null;
+    let bd = Infinity;
+    (G.drops || []).forEach((d) => {
+      const p = toScreen(d.x, d.y);
+      const dd = Math.hypot(p.x - sx, p.y - sy);
+      if (dd < Math.max(34, dropR() * VS() + 16) && dd < bd) { bd = dd; best = d; }
+    });
+    return best;
+  }
+  function grabDrop(d) {
+    const i = G.drops.indexOf(d);
+    if (i < 0) return false;
+    G.drops.splice(i, 1);
+    G.grabStreak = G.t - (G.lastGrab || -99) < 7 ? (G.grabStreak || 0) + 1 : 1;
+    G.lastGrab = G.t;
+    G.grabs = (G.grabs || 0) + 1;
+    const k = Math.min(5, G.grabStreak);
+    G.rings.push({ x: d.x, y: d.y, r: 8, maxR: 60, life: 0.35, max: 0.35, col: d.coin ? P.gold : DROPS[d.type].col });
+    sparks(d.x, d.y, 12, d.coin ? P.gold : DROPS[d.type].col);
+    if (d.coin) {
+      G.shower.caught++;
+      G.od.charge = Math.min(odT(3), G.od.charge + 2);
+      addScore(60 * k);
+      addText(d.x, d.y - 22, `+${G.shower.caught}`, P.gold, 16);
+      SFX('pickup');
+      return true;
+    }
+    addScore(100 * k);
+    const D = DROPS[d.type];
+    const w = G.wave;
+    if (d.type === 'surge') G.surgeT = 5;
+    else if (d.type === 'repair') G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.12);
+    else if (d.type === 'ore') G.od.charge = Math.min(odT(3), G.od.charge + 20);
+    else if (d.type === 'slowmo') G.slowT = Math.max(G.slowT, 2.2);
+    else if (d.type === 'jackpot') { addScore(1500); G.combo += 10; G.comboT = G.rigDef.comboWin || 1.6; G.comboPop = 1; G.zoomPunch = 0.05; }
+    else if (d.type === 'freeze') {
+      G.enemies.forEach((e) => {
+        if (e.hp <= 0 || e.d.crate) return;
+        e.slowT = 2.5; e.slowAmt = e.d.boss ? 0.5 : 0.95; e.frozen = true;
+      });
+      for (let q = 0; q < 2; q++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 420 + q * 120, life: 0.5, max: 0.5, col: P.cool });
+    } else if (d.type === 'strike') {
+      // bombs land on the thickest cluster of enemies
+      let tgt = null;
+      let bn = -1;
+      G.enemies.forEach((e) => {
+        if (e.hp <= 0 || e.spawnT < 0.3) return;
+        const n = G.enemies.filter((o) => o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 110).length;
+        if (n > bn) { bn = n; tgt = e; }
+      });
+      const cx = tgt ? tgt.x : d.x;
+      const cy = tgt ? tgt.y : d.y;
+      for (let q = 0; q < 6; q++) {
+        const bx = cx + rand(-70, 70);
+        const by = cy + rand(-70, 70);
+        const life = 0.5 + q * 0.12;
+        G.marks.push({ x: bx, y: by, r: 62, life, max: life, col: P.danger,
+          onDone: () => { if (!G) return; boom(bx, by, 62); G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - bx, e.y - by) < 62 + e.d.r) hitEnemy(e, 50 + w * 14); }); G.shake = Math.max(G.shake, 5); SFX('explode'); } });
+      }
+    }
+    addText(d.x, d.y - 26, `${D.name}${G.grabStreak > 1 ? `  ×${G.grabStreak}` : ''}`, D.col, 17);
+    if (D.txt) addText(d.x, d.y - 8, D.txt, P.label, 12);
+    SFX(d.type === 'jackpot' ? 'levelUp' : 'buy');
+    return true;
+  }
   function dropOre(e) {
     let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1);
     const om = (G.site.oreMul || 1) * G.mods.ore;
@@ -2188,6 +2328,7 @@
         }
       });
       if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice. The rig keeps shooting either way, turning just helps.', 3.5); }
+      updateDrops(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
@@ -3885,6 +4026,49 @@
     iconCache.ore = c.toDataURL();
     return iconCache.ore;
   }
+  // pickups: a glowing badge with its own icon, a countdown ring, and a blink before it fades
+  function dropIcon(type, r) {
+    ctx.lineWidth = r * 0.16; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (type === 'surge') { ctx.moveTo(r * 0.15, -r * 0.6); ctx.lineTo(-r * 0.3, r * 0.08); ctx.lineTo(r * 0.05, r * 0.08); ctx.lineTo(-r * 0.15, r * 0.6); ctx.lineTo(r * 0.32, -r * 0.1); ctx.lineTo(-r * 0.02, -r * 0.1); ctx.closePath(); ctx.fill(); }
+    else if (type === 'strike') { for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; const rr = k % 2 ? r * 0.28 : r * 0.62; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+    else if (type === 'freeze') { for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI; ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); ctx.lineTo(-Math.cos(a) * r * 0.6, -Math.sin(a) * r * 0.6); } ctx.stroke(); }
+    else if (type === 'repair') { ctx.rect(-r * 0.14, -r * 0.55, r * 0.28, r * 1.1); ctx.rect(-r * 0.55, -r * 0.14, r * 1.1, r * 0.28); ctx.fill(); }
+    else if (type === 'ore') { ctx.moveTo(0, -r * 0.6); ctx.lineTo(r * 0.45, 0); ctx.lineTo(0, r * 0.6); ctx.lineTo(-r * 0.45, 0); ctx.closePath(); ctx.fill(); }
+    else if (type === 'slowmo') { ctx.arc(0, 0, r * 0.5, 0, TAU); ctx.moveTo(0, 0); ctx.lineTo(0, -r * 0.35); ctx.moveTo(0, 0); ctx.lineTo(r * 0.25, r * 0.1); ctx.stroke(); }
+    else { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU; const rr = k % 2 ? r * 0.27 : r * 0.62; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+  }
+  function drawDrops() {
+    if (!G.drops || !G.drops.length) return;
+    const R0 = dropR();
+    G.drops.forEach((d) => {
+      const left = d.life - d.t;
+      if (left < 0.8 && Math.sin(G.t * 28) < 0) return; // blink before it fades
+      const pop = d.t < 0.25 ? 0.4 + (d.t / 0.25) * 0.75 : 1 + Math.sin(G.t * 5 + d.ph) * 0.05;
+      const r = (d.coin ? R0 * 0.8 : R0) * Math.min(1.15, pop);
+      const col = d.coin ? P.gold : DROPS[d.type].col;
+      const rgb = d.coin ? '255,214,107' : DROPS[d.type].rgb;
+      const y = d.y + Math.sin(G.t * 3 + d.ph) * 3;
+      ctx.save();
+      ctx.translate(d.x, y);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, r * 2.4, rgb, 0.5 + Math.sin(G.t * 8 + d.ph) * 0.15); ctx.restore();
+      if (d.coin) {
+        ctx.scale(Math.max(0.25, Math.abs(Math.cos(G.t * 5 + d.ph))), 1);
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#F4C64E'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = P.outline; ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, TAU); ctx.strokeStyle = '#FFF1B8'; ctx.lineWidth = 2; ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = INK_STYLE ? '#2A2420' : '#0B2547'; ctx.fill();
+        ctx.lineWidth = 3.5; ctx.strokeStyle = col; ctx.stroke();
+        // countdown ring
+        ctx.beginPath(); ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, left / d.life));
+        ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.fillStyle = col; ctx.strokeStyle = col;
+        dropIcon(d.type, r);
+      }
+      ctx.restore();
+    });
+  }
   function drawOre() {
     if (!G.ore.length) return;
     ctx.save();
@@ -4641,6 +4825,7 @@
     drawGravWells();
     drawEnemies();
     drawOre();
+    drawDrops();
     drawRig();
     drawDrones();
     drawEffects();
@@ -5080,6 +5265,8 @@
     if (G.state !== 'playing') return;
     const od = odPos();
     if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10) { activateOverdrive(); return; }
+    const pick = dropAtScreen(ev.clientX, ev.clientY);
+    if (pick) { grabDrop(pick); return; }
     const d = dialPos();
     const onDial = Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < d.r + 10;
     const origin = onDial ? d : viewCenter();
@@ -5316,5 +5503,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
