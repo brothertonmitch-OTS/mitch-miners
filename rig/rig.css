@@ -401,3 +401,9 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 /* 10 rigs: two rows of five */
 .rig-list { grid-template-columns: repeat(5, 1fr); }
 @media (max-width: 640px) { .rig-list { grid-template-columns: repeat(5, 1fr); gap: 4px; } .rig-chip span { font-size: 0.6rem; } }
+
+/* Logo sheen: a slow glint sweeps across RIG */
+.logo span { background: linear-gradient(100deg, var(--accent) 0 42%, #FFF6D8 50%, var(--accent) 58% 100%); background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(4px 4px 0 var(--shadow)); animation: logo-sheen 5s 1s ease-in-out infinite; }
+@keyframes logo-sheen { 0%, 60% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .logo span { animation: none; } }

@@ -1463,7 +1463,7 @@
   function odTier() { let t = 0; for (let k = 1; k <= 3; k++) if (G.od.charge >= odT(k)) t = k; return t; }
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   function dropOre(e) {
-    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 3 : 1);
+    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1);
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
