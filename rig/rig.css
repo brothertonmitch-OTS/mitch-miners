@@ -407,3 +407,14 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
   -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(4px 4px 0 var(--shadow)); animation: logo-sheen 5s 1s ease-in-out infinite; }
 @keyframes logo-sheen { 0%, 60% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .logo span { animation: none; } }
+
+/* Records */
+.records { margin-top: 10px; }
+.rec-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.rec-grid div, .rec-sites div { border: 1.5px solid color-mix(in srgb, var(--line) 30%, transparent); border-radius: 8px; padding: 6px 8px; font-size: 0.72rem; color: var(--soft); }
+.rec-grid b { display: block; font-family: var(--fh); font-size: 1.1rem; color: var(--line); }
+.rec-sites { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+.rec-sites div { display: grid; grid-template-columns: 1fr auto; font-size: 0.8rem; }
+.rec-sites b { font-family: var(--fh); font-size: 1.05rem; color: var(--accent); }
+.rec-sites i { grid-column: 1 / -1; font-style: normal; letter-spacing: 2px; }
+@media (max-width: 640px) { .rec-grid { grid-template-columns: repeat(3, 1fr); } }

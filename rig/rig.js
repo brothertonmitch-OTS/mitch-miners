@@ -282,6 +282,7 @@
     s.best = s.best || {};
     s.xp = s.xp || 0;
     s.contractsDone = s.contractsDone || 0;
+    s.rec = Object.assign({ runs: 0, wins: 0, combo: 0, flawless: 0, goblins: 0, bossKills: 0, bestStreak: 0, time: 0 }, s.rec || {});
     s.medals = s.medals || {};
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
@@ -678,6 +679,7 @@
     if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DESTROYED!', 'good'); }
     if (e.d.tier === 1) unlock('bp', 'frost');
     if (e.d.loot) {
+      G.goblins = (G.goblins || 0) + 1;
       for (let k = 0; k < 14; k++) { const a = rand(0, TAU); const v = rand(80, 220); G.ore.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, rot: rand(0, TAU) }); }
       addScore(300);
       banner('💰 LOOT GOBLIN CAUGHT! +14 ore', 'good');
@@ -1813,6 +1815,17 @@
     if (G.endless) svk.endlessBest = Math.max(svk.endlessBest || 0, G.wave);
     svk.bestReads = Math.max(svk.bestReads, G.reads || 0);
     svk.contractsDone += G.contractsDone || 0;
+    const rc = svk.rec;
+    if (!G.paid.cleared) rc.runs++;
+    if (won) rc.wins++;
+    rc.combo = Math.max(rc.combo, G.bestCombo || 0);
+    // count only what happened since the last time this run was recorded (endless records twice)
+    const prevRec = G.recorded || { flawless: 0, goblins: 0, bossKills: 0, t: 0 };
+    rc.flawless += (G.flawless || 0) - prevRec.flawless;
+    rc.goblins += (G.goblins || 0) - prevRec.goblins;
+    rc.bossKills += (G.bossKills || 0) - prevRec.bossKills;
+    rc.time += Math.round(G.t - prevRec.t);
+    G.recorded = { flawless: G.flawless || 0, goblins: G.goblins || 0, bossKills: G.bossKills || 0, t: G.t };
     const hzl = G.hz.level;
     const scrap = Math.round(((cleared - G.paid.cleared) * 10 + (G.kills - G.paid.kills) / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
     svk.scrap += scrap;
@@ -1825,6 +1838,7 @@
       if (svk.daily.last !== G.daily.key) svk.daily.streak = svk.daily.last === yest ? svk.daily.streak + 1 : 1;
       svk.daily.last = G.daily.key;
       if (newBest) svk.daily.best[G.daily.key] = G.score;
+      svk.rec.bestStreak = Math.max(svk.rec.bestStreak, svk.daily.streak);
       const keys = Object.keys(svk.daily.best).sort();
       while (keys.length > 30) delete svk.daily.best[keys.shift()];
     } else if (newBest) svk.best[bkey] = G.score;
@@ -3886,8 +3900,20 @@
       <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, neighbour <b>links</b></li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
+  function renderRecords() {
+    const sv = loadSave();
+    const r = sv.rec;
+    const mins = Math.round(r.time / 60);
+    const bestOf = (site) => Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k]));
+    const cells = [['Runs', r.runs], ['Wins', r.wins], ['Enemies destroyed', sv.kills.toLocaleString()], ['Bosses destroyed', r.bossKills],
+      ['Best combo', `×${r.combo}`], ['Flawless waves', r.flawless], ['Goblins caught', r.goblins], ['Contracts done', sv.contractsDone],
+      ['Endless best', sv.endlessBest ? `wave ${sv.endlessBest}` : '-'], ['Best daily streak', r.bestStreak ? `${r.bestStreak} days` : '-'], ['Time digging', `${mins} min`], ['Pilot level', pilotLevel(sv.xp).lvl]];
+    $('records').innerHTML = `<div class="rec-grid">${cells.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
+      <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>`;
+  }
   function renderTitleMeta() {
     renderNews();
+    renderRecords();
     renderRigPicker();
     renderSites();
     renderMode();
