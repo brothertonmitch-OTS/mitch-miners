@@ -1904,6 +1904,10 @@
       if (G.site.vents) updateVents(dt);
       updateEnemies(dt);
       const hpPct = rig.hp / rig.maxHp;
+      if (hpPct < 0.25 && !G.lowWarned) {
+        G.lowWarned = true;
+        banner(odTier() >= 2 && !(G.od.active > 0) ? '⚠ HULL CRITICAL · Overdrive now: Supercharge repairs the hull!' : '⚠ HULL CRITICAL · turn your guns to the biggest threat', 'danger');
+      } else if (hpPct > 0.5) G.lowWarned = false;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
         const a = rand(0, TAU);
         smoke(Math.cos(a) * 40, Math.sin(a) * 40, 1);
