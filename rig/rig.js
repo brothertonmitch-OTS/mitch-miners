@@ -333,7 +333,12 @@
     { name: 'Brawler', desc: 'Parts hit 25% harder but reach 15% less far.', fx: { dmg: 1.25, range: 0.85 } },
     { name: 'Steady Rig', desc: 'Parts reach 15% further and fire 10% faster, enemies have 15% more health.', fx: { range: 1.15, rate: 1.1, hp: 1.15 } },
     { name: 'Thin Ranks', desc: 'One extra pack every wave, but each enemy is 25% weaker.', fx: { packs: 1, hp: 0.75 } },
-    { name: 'Reinforced', desc: '+30% hull, but 15% less ore.', fx: { hull: 1.3, ore: 0.85 } }
+    { name: 'Reinforced', desc: '+30% hull, but 15% less ore.', fx: { hull: 1.3, ore: 0.85 } },
+    // event seasons: one wave event turns up far more often
+    { name: 'Meteor Season', desc: '☄ Meteor Showers come often.', fx: { ev: 'meteor' } },
+    { name: 'Gold Fever', desc: '✦ Gold Veins come often.', fx: { ev: 'gold' } },
+    { name: 'Land of Giants', desc: '⬣ Giant waves come often.', fx: { ev: 'giants' } },
+    { name: 'Drum Season', desc: '♫ Rhythm Rushes come often.', fx: { ev: 'rush' } }
   ]);
   const HOT_DMG = 1.25;
   function rollRunDraw(sv) {
@@ -345,7 +350,7 @@
     G.banned = rp(pool.filter((k) => k !== G.hot && !start.has(k) && k !== 'cannon' && k !== 'shield'));
     const tw = rp(RUN_TWISTS);
     G.twist = tw;
-    Object.entries(tw.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll', 'packs'].includes(k)) G.mods[k] += v; else G.mods[k] *= v; });
+    Object.entries(tw.fx).forEach(([k, v]) => { if (k === 'ev') return; if (['elite', 'cards', 'freeReroll', 'packs'].includes(k)) G.mods[k] += v; else G.mods[k] *= v; });
     if (tw.fx.hull) { G.rig.maxHp = Math.round(G.rig.maxHp * tw.fx.hull); G.rig.hp = G.rig.maxHp; }
     if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
   }
@@ -1007,9 +1012,11 @@
     G.event = null;
     if (G.tut || G.plan.boss || G.wave < 2) return;
     const R = G.rng || Math.random;
-    if (R() >= (hasMod('map') ? 0.66 : 0.33) && !G.forceEv) return;
+    const season = G.twist && G.twist.fx.ev;
+    if (R() >= (hasMod('map') ? 0.66 : 0.33) + (season ? 0.27 : 0) && !G.forceEv) return;
     const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent);
-    G.event = G.lastEvent = G.forceEv || keys[Math.floor(R() * keys.length)];
+    const pick = season && R() < 0.75 ? season : keys[Math.floor(R() * keys.length)];
+    G.event = G.lastEvent = G.forceEv || pick;
     if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
     if (G.event === 'giants') G.plan.pushes.forEach((p) => { if (p.types.length > 1) p.types = p.types.filter((t, i) => i % 2 === 0); });
     if (G.event === 'rush') G.rhT = 3;
