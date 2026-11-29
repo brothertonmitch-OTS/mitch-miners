@@ -992,7 +992,8 @@
     gold: { name: 'GOLD VEIN', ico: '✦' },     // every kill drops double ore
     swarm: { name: 'SWARM', ico: '⁂' },        // extra Scrap Mites in every pack
     giants: { name: 'GIANTS', ico: '⬣' },      // half as many enemies, twice the size and health, double ore
-    rush: { name: 'RHYTHM RUSH', ico: '♫' }    // rhythm specials come twice as often
+    rush: { name: 'RHYTHM RUSH', ico: '♫' },   // rhythm specials come twice as often
+    meteor: { name: 'METEOR SHOWER', ico: '☄' } // meteors smash enemies; tap a landing ring for a bigger blast + ore
   };
   function rollEvent() {
     G.event = null;
@@ -1004,6 +1005,7 @@
     if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
     if (G.event === 'giants') G.plan.pushes.forEach((p) => { if (p.types.length > 1) p.types = p.types.filter((t, i) => i % 2 === 0); });
     if (G.event === 'rush') G.rhT = 3;
+    G.meteors = []; G.metT = 2;
   }
   function startWave() {
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
@@ -3372,6 +3374,80 @@
     SFX(perfect ? 'crit' : 'hit');
     return true;
   }
+  // ---- Meteor Shower (wave event) ----
+  const MET_FALL = 1.5; // seconds from the ring appearing to impact
+  function updateMeteors(dt) {
+    if (G.event === 'meteor') {
+      G.metT -= dt;
+      if (G.metT <= 0) {
+        G.metT = rand(1.3, 2.2);
+        const live = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && Math.hypot(e.x, e.y) < viewR * 0.7 && Math.hypot(e.x, e.y) > HULL_R + 60);
+        let x; let y;
+        if (live.length) { const e = live[Math.floor(Math.random() * live.length)]; x = e.x + rand(-30, 30); y = e.y + rand(-30, 30); }
+        else { const a = rand(0, TAU); const r = rand(200, 360); x = Math.cos(a) * r; y = Math.sin(a) * r; }
+        G.meteors.push({ x, y, t: MET_FALL, id: G.uid++ });
+        teachOnce('rig_meteor_taught', '<b>Tap a meteor ring</b> for a big blast.');
+      }
+    }
+    G.meteors.forEach((m) => { m.t -= dt; if (m.t <= 0 && !m.done) meteorImpact(m, false); });
+    G.meteors = G.meteors.filter((m) => !m.done);
+  }
+  function meteorImpact(m, tapped) {
+    m.done = true;
+    const R = tapped ? 135 : 95;
+    const dmg = rhythmDmg(tapped ? 1.6 : 1);
+    G.enemies.forEach((e) => { if (e.hp > 0 && !e.under && Math.hypot(e.x - m.x, e.y - m.y) < R + e.d.r) hitEnemy(e, dmg, tapped); });
+    G.fx.push({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'flash', size: R * 1.2 });
+    G.rings.push({ x: m.x, y: m.y, r: 10, maxR: R, life: 0.35, max: 0.35, col: tapped ? P.gold : '#FF9A3C' });
+    sparks(m.x, m.y, tapped ? 18 : 10, tapped ? P.gold : '#FF9A3C');
+    smoke(m.x, m.y, 4);
+    G.shake = Math.max(G.shake, tapped ? 7 : 4);
+    SFX(tapped ? 'crit' : 'hit');
+    if (tapped) {
+      G.od.charge = Math.min(odT(3), G.od.charge + 3);
+      addScore(50);
+      addText(m.x, m.y - 30, 'SMASH! +3 ore', P.gold, 17);
+      G.hitStop = Math.max(G.hitStop || 0, 0.05);
+    }
+  }
+  function meteorAtScreen(sx, sy) {
+    let best = null; let bd = Infinity;
+    (G.meteors || []).forEach((m) => {
+      if (m.done || m.t > MET_FALL - 0.25) return; // a short grace period so a brand-new ring can't be hit by accident
+      const p = toScreen(m.x, m.y); const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(48, 70 * VS()) && d < bd) { bd = d; best = m; }
+    });
+    return best;
+  }
+  function drawMeteors() {
+    const k = wtx();
+    G.meteors.forEach((m) => {
+      const u = 1 - m.t / MET_FALL; // 0 -> 1 as it falls
+      // landing ring: dashed and closing in, with a filling core
+      ctx.save();
+      ctx.strokeStyle = '#FF9A3C'; ctx.lineWidth = 2.5 * k; ctx.setLineDash([8 * k, 6 * k]); ctx.lineDashOffset = -G.t * 40;
+      ctx.globalAlpha = 0.5 + u * 0.5;
+      ctx.beginPath(); ctx.arc(m.x, m.y, 95 * (1.25 - u * 0.25), 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,154,60,0.16)'; ctx.beginPath(); ctx.arc(m.x, m.y, 95 * u, 0, TAU); ctx.fill();
+      ctx.restore();
+      if (G.state === 'playing' && m.t < MET_FALL - 0.25) tapCue(m.x, m.y, 30, P.gold, u > 0.55, false);
+      // the meteor streaks in from the top-right with a glowing tail
+      const far = (1 - u) * 620;
+      const hx = m.x + 0.53 * far; const hy = m.y - 0.85 * far;
+      const tl = 140;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(hx, hy, hx + 0.53 * tl, hy - 0.85 * tl);
+      g.addColorStop(0, 'rgba(255,220,140,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineWidth = 12 * k;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 0.53 * tl, hy - 0.85 * tl); ctx.stroke();
+      glow(hx, hy, 34 * k, '255,170,80', 0.7);
+      ctx.restore();
+      ctx.fillStyle = '#5C3A21'; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hx, hy, 11 * k, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFB060'; ctx.beginPath(); ctx.arc(hx - 3 * k, hy + 3 * k, 5 * k, 0, TAU); ctx.fill();
+    });
+  }
   function markAtScreen(sx, sy) {
     let best = null;
     let bd = Infinity;
@@ -3755,6 +3831,7 @@
       updateDrops(dt);
       updateSkill(dt);
       updateRhythm(dt);
+      if (G.event === 'meteor' || (G.meteors && G.meteors.length)) updateMeteors(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
@@ -3833,7 +3910,7 @@
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
-    G.event = null;
+    G.event = null; G.meteors = [];
     G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
     addScore(100 * G.wave);
@@ -6426,6 +6503,7 @@
     drawEffects();
     drawRockets();
     drawArenaFog();
+    if (G.meteors && G.meteors.length) drawMeteors();
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
     ctx.restore();
     drawDarkness();
@@ -6728,7 +6806,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29p';
+  const NEWS_VER = '2026-11-29q';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6739,7 +6817,7 @@
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
       <ul><li><b>New enemy: Shellback.</b> Tap its crystal shell to crack it.</li>
-      <li><b>Wave events:</b> ✦ Gold Vein, ⁂ Swarm, ⬣ Giants, ♫ Rhythm Rush.</li>
+      <li><b>☄ Meteor Shower:</b> a new wave event. Tap a landing ring!</li>
       <li><b>Prettier:</b> a gold sweep when a wave is clear.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
@@ -6892,6 +6970,8 @@
     if (pick) { grabDrop(pick); return; }
     const wk = weakAtScreen(ev.clientX, ev.clientY);
     if (wk) { hitWeak(wk); return; }
+    const mt = meteorAtScreen(ev.clientX, ev.clientY);
+    if (mt) { meteorImpact(mt, true); return; }
     const shb = shellAtScreen(ev.clientX, ev.clientY);
     if (shb) { crackShell(shb, true); return; }
     const mk = markAtScreen(ev.clientX, ev.clientY);
