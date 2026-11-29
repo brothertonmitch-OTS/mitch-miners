@@ -6137,9 +6137,10 @@
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
       if (!e.elite && !d.boss && !d.loot && !d.crate) { // a warm underglow so enemies pop off the line-art terrain (gold in a Gold Vein wave)
-        ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? 'multiply' : 'lighter';
         const gv = G.event === 'gold';
-        glow(0, 0, d.r * (gv ? 2 : 1.7) * (e.giant ? 1.35 : 1), gv ? '255,205,80' : INK_STYLE ? '200,80,60' : '255,95,75', gv ? 0.32 : INK_STYLE ? 0.22 : 0.2);
+        // Ink & Grit: multiply darkens, which hides gold on sand, so the Gold Vein glow paints normally there
+        ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? (gv ? 'source-over' : 'multiply') : 'lighter';
+        glow(0, 0, d.r * (gv ? 2 : 1.7) * (e.giant ? 1.35 : 1), gv ? (INK_STYLE ? '255,190,40' : '255,205,80') : INK_STYLE ? '200,80,60' : '255,95,75', gv ? (INK_STYLE ? 0.5 : 0.32) : INK_STYLE ? 0.22 : 0.2);
         ctx.restore();
       }
       if (e.elite || d.loot) {
