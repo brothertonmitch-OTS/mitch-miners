@@ -4552,7 +4552,7 @@
     const pk = G.perks.join(',') + (G.contract || '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
-      $('hud-perks').innerHTML = G.perks.map((k) => `<span title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
+      $('hud-perks').innerHTML = G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
@@ -4795,6 +4795,12 @@
   $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
+  $('hud-perks').addEventListener('pointerdown', (ev) => {
+    const k = ev.target && ev.target.dataset && ev.target.dataset.k;
+    if (!k || !PERKS[k]) return;
+    ev.stopPropagation();
+    coach(`<b>${PERKS[k].ico} ${PERKS[k].name}</b>: ${PERKS[k].desc}`, 4);
+  });
   $('btn-restart').onclick = () => { SFX('click'); const same = sameChallenge(); hideCoach(); newGame(same); startWave(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };

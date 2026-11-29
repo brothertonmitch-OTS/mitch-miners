@@ -550,3 +550,5 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .guide-row img { width: 38px; height: 38px; object-fit: contain; }
 .guide-row i { font-style: normal; font-size: 1.5rem; text-align: center; }
 .guide-row b { display: block; font-family: var(--fh); color: var(--line); font-size: 0.95rem; }
+
+.hud-perks span { pointer-events: auto; cursor: pointer; }
