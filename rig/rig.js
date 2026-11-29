@@ -391,10 +391,10 @@
     void_weaver: { hp: 55, spd: 44, dmg: 6, r: 17, kind: 'spit', stop: 300, drain: 6 },
     loot_goblin: { hp: 80, spd: 125, dmg: 0, r: 15, kind: 'runner', loot: true },
     supply_crate: { hp: 60, spd: 0, dmg: 0, r: 18, kind: 'crate', crate: true },
-    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR' },
-    boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT' },
-    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH' },
-    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD' }
+    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds into your hull and calls Scrap Mites. Repulse it off!' },
+    boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT', tip: 'Armoured. Drops shell barrages on red circles: kill it fast.' },
+    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH', tip: 'Fires fans of fireballs from range. Shields soak them.' },
+    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Keep turning!' }
   };
   // which sprite each enemy uses (most share their own name)
   const ENEMY_SPRITE = { boss_dreadnought: 'elite_dreadnought' };
@@ -725,7 +725,7 @@
       if (af === 'swift') e.spd *= 1.4;
     }
     G.enemies.push(e);
-    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.2, max: 2.2, name: d.name, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
+    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
   }
 
@@ -3875,6 +3875,12 @@
     ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
     ctx.strokeText(bi.name, 0, 0);
     ctx.fillStyle = '#FFFFFF'; ctx.fillText(bi.name, 0, 0);
+    if (bi.tip) {
+      ctx.font = `600 ${Math.round(Math.max(13, size * 0.32))}px 'Shantell Sans', sans-serif`;
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
+      ctx.strokeText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
+      ctx.fillStyle = '#FFD66B'; ctx.fillText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
+    }
     ctx.restore();
   }
   function drawCombo() {
