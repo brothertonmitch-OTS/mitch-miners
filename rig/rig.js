@@ -354,6 +354,7 @@
     s.feats = s.feats || [];
     s.mastery = s.mastery || {};
     s.pace = s.pace || {};
+    s.seen = s.seen || [];
     s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
@@ -410,6 +411,30 @@
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
     vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
     cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
+  // field guide text for every enemy (shown on the title once met)
+  const GUIDE = {
+    scrap_mite: ['Scrap Mite', 'Small and quick. Clings to the hull and chews.'],
+    geode_brute: ['Geode Brute', 'Slow and tough, with light armour.'],
+    acid_pod: ['Acid Pod', 'Stops at range and spits acid. Shields soak it.'],
+    bore_charger: ['Bore Charger', 'Flashes a red line, then dashes at the hull.'],
+    mortar_crab: ['Mortar Crab', 'Sits far out and lobs shells onto red circles.'],
+    shield_drone: ['Shield Drone', 'Very fast. Gets in close quickly.'],
+    laser_sentinel: ['Laser Sentinel', 'Shows a red line, then fires a beam from range.'],
+    vortex_wisp: ['Vortex Wisp', 'Zigzags across its lane to slip past narrow guns.'],
+    swarm_brooder: ['Swarm Brooder', 'Bursts into three Scrap Mites when destroyed.'],
+    shield_golem: ['Shield Golem', 'Enemies inside its bubble take 40% less damage. Kill it first.'],
+    quantum_stalker: ['Quantum Stalker', 'Marks a spot closer in, then teleports there.'],
+    cryo_beetle: ['Cryo Beetle', 'Frost Shelf. While clinging it freezes the hull, so turning is slower.'],
+    magma_slime: ['Magma Slime', 'Magma Vents. Splits into two fast Mini Cinders.'],
+    mini_cinder: ['Mini Cinder', 'Tiny and fast.'],
+    void_weaver: ['Void Weaver', 'Crystal Caverns. Its purple shots drain Overdrive ore.'],
+    loot_goblin: ['Loot Goblin', 'Circles the rig, then runs off. Catch it for a pile of ore.'],
+    supply_crate: ['Supply Drop', 'Shoot it open before it vanishes for a random reward.'],
+    boss_excavator: ['MK-IX Core Excavator', 'Boss. Grinds into the hull and calls Scrap Mites.'],
+    boss_dreadnought: ['Iron Dreadnought', 'Boss. Armoured, drops shell barrages.'],
+    boss_pyroclast: ['Pyroclast Matriarch', 'Boss. Fires fans of fireballs from range.'],
+    boss_quantum: ['Quantum Herald', 'Boss. Warps around the rig and fires twin beams.']
+  };
   const WAVES = 6;
   // enemies get clearly faster every wave
   const SPD_MUL = [1, 0.7, 0.85, 1.0, 1.15, 1.3, 1.45];
@@ -725,6 +750,8 @@
       if (af === 'swift') e.spd *= 1.4;
     }
     G.enemies.push(e);
+    G.seen = G.seen || {};
+    G.seen[type] = 1;
     if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
   }
@@ -2030,6 +2057,7 @@
     if (G.endless) svk.endlessBest = Math.max(svk.endlessBest || 0, G.wave);
     svk.bestReads = Math.max(svk.bestReads, G.reads || 0);
     svk.contractsDone += G.contractsDone || 0;
+    Object.keys(G.seen || {}).forEach((t) => { if (!svk.seen.includes(t)) svk.seen.push(t); });
     const rc = svk.rec;
     if (!G.paid.cleared) rc.runs++;
     if (won) rc.wins++;
@@ -4413,8 +4441,24 @@
     document.querySelector('.challenge-row').classList.toggle('hidden', !played);
     $('title-best').classList.toggle('hidden', !played);
   }
+  let guideTries = 0;
+  function renderGuide() {
+    const sv = loadSave();
+    let missing = false;
+    const met = Object.keys(GUIDE).filter((t) => sv.seen.includes(t));
+    const el = $('enemy-guide');
+    if (!met.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="how-k">ENEMIES YOU'VE MET · ${met.length} / ${Object.keys(GUIDE).length}</div><div class="guide-grid">${met.map((t) => {
+      let src = '';
+      try { const sp = window.MM.SVGs.getSprite('enemy:' + (ENEMY_SPRITE[t] || t)); if (sp && sp.ready) src = sp.canvas.toDataURL(); else if (t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
+      return `<div class="guide-row">${src ? `<img src="${src}" alt="">` : '<i>📦</i>'}<div><b>${GUIDE[t][0]}</b><span>${GUIDE[t][1]}</span></div></div>`;
+    }).join('')}</div>`;
+    // sprites bake lazily: try again shortly so the real pictures appear
+    if (missing && guideTries++ < 8) setTimeout(() => { if (!G) renderGuide(); }, 400);
+  }
   function renderTitleMeta() {
     revealTitle();
+    renderGuide();
     renderNews();
     renderRecords();
     renderRigPicker();
