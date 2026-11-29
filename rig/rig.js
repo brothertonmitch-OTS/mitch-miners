@@ -1804,8 +1804,8 @@
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
-    $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless waves', G.flawless || 0], ['Perks', G.perks.length ? G.perks.map((k) => PERKS[k].name).join(', ') : 'none']]
-      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
+    $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
+      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }
 
