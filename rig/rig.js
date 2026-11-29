@@ -2114,7 +2114,9 @@
       const links = owned.map((q) => ({ q, ln: linkOf(type, q.type) })).filter(({ ln }) => ln && !seen.has(ln.name) && seen.add(ln.name));
       // only for cards you'd place as a new part (an upgrade stays where it is)
       const linkHtml = lv ? '' : links.slice(0, 1).map(({ q, ln }) => `<div class="link">⛓ Next to your ${PARTS[q.type].name}: <b>${ln.name}</b> (${ln.txt})</div>`).join('');
-      return `<button class="reward-card${cls} dealt" data-i="${i}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
+      const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
+      const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
+      return `<button class="reward-card${cls} cat-${cat} dealt" data-i="${i}" data-cat="${catName}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
     }).join('');
     const dealId = (G.dealId = (G.dealId || 0) + 1);
     $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
