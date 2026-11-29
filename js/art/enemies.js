@@ -372,6 +372,18 @@
     L('M44 78 Q48 81 52 78', INK, 2.2)
   );
 
+  // Fuse Tick: a walking iron bomb on stubby legs, brass fuse cap on top (Salvage Rig animates the spark)
+  EN.fuse_tick = wrap(
+    legPair('M30 70 L20 74 L16 84', C.inkSoft, 3.2) + legPair('M36 78 L32 86 L34 92', C.inkSoft, 3.2) +
+    part(circ(48, 58, 29), C.panel, { sh: 'M66 36 Q80 50 74 70 Q66 86 48 87 Q72 72 66 36Z', shc: C.panelD, hl: 'M26 54 Q28 38 42 32 Q32 42 31 56Z' }) +
+    part('M20 60 Q48 70 76 60 L76 66 Q48 76 20 66Z', C.steelD, { w: 2.2 }) +
+    rivet(28, 64) + rivet(40, 68) + rivet(56, 68) + rivet(68, 64) +
+    part('M52 30 L60 22 L70 30 L62 38Z', C.hatY, { w: 2.4, sh: 'M65 26 L70 30 L62 38 L60 35Z', shc: C.hatYD }) +
+    L('M65 26 Q70 16 64 12 Q58 9 62 4', C.brownD, 2.6) +
+    eye(39, 52, 5.4, 3.6, { col: C.lavaL }) + eye(55, 52, 5.4, 3.6, { col: C.lavaL }) + brows('M31 43 L44 48 M63 43 L50 48', 3) +
+    L('M40 61 L44 58 L48 61 L52 58 L56 61', INK, 2.2)
+  );
+
   function wrap(inner) {
     return window.MM.Art.wrap(inner);
   }

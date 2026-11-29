@@ -583,6 +583,7 @@
     shellback: { hp: 80, spd: 32, dmg: 6, bite: 4, r: 21, kind: 'melee', shell: true },
     shield_golem: { hp: 140, spd: 30, dmg: 8, bite: 5, r: 24, kind: 'melee', armor: 2, aura: 120 },
     quantum_stalker: { hp: 60, spd: 46, dmg: 5, bite: 4, r: 17, kind: 'melee', blink: 150 },
+    fuse_tick: { hp: 70, spd: 50, dmg: 0, bite: 0, r: 19, kind: 'melee', bomb: 38 },
     // site natives (from wave 2 on their own dig site) and the rare Loot Goblin
     cryo_beetle: { hp: 50, spd: 48, dmg: 4, bite: 3, r: 16, kind: 'melee', freeze: true },
     magma_slime: { hp: 72, spd: 40, dmg: 6, bite: 4, r: 19, kind: 'melee', split: 2, splitInto: 'mini_cinder' },
@@ -609,7 +610,7 @@
     const sh = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp']);
     const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder', 'shellback']);
-    const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker']);
+    const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker', 'fuse_tick']);
     return rosterFrom(early, mid, late);
   }
   // 15 waves: a new enemy joins most waves (none on boss waves), and one late enemy sits the run out
@@ -636,7 +637,7 @@
   const BOSS_MUL = { 3: 1, 6: 1.6, 9: 1.1, 12: 1.55, 15: 1.3 };
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
-    vortex_wisp: 'Vortex Wisps (they zigzag)', shellback: 'Shellbacks (tap to crack their shells)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
+    vortex_wisp: 'Vortex Wisps (they zigzag)', shellback: 'Shellbacks (tap to crack their shells)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)', fuse_tick: 'Fuse Ticks (tap to set them off early)',
     cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
   // field guide text for every enemy (shown on the title once met)
   const GUIDE = {
@@ -652,6 +653,7 @@
     shellback: ['Shellback', 'Crystal shell blocks most damage. Tap it to crack it!'],
     shield_golem: ['Shield Golem', 'Enemies inside its bubble take 40% less damage. Kill it first.'],
     quantum_stalker: ['Quantum Stalker', 'Marks a spot closer in, then teleports there.'],
+    fuse_tick: ['Fuse Tick', 'A walking bomb. Tap it to blow it up on its friends!'],
     cryo_beetle: ['Cryo Beetle', 'Frost Shelf. Freezes the hull while clinging.'],
     magma_slime: ['Magma Slime', 'Magma Vents. Splits into two fast Mini Cinders.'],
     mini_cinder: ['Mini Cinder', 'Tiny and fast.'],
@@ -1192,6 +1194,35 @@
       G.shake = Math.max(G.shake, 5);
     }
   }
+  // Fuse Tick blast: hits everything nearby (other ticks go off too, so packs chain)
+  function tickBlast(e, R, k) {
+    G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.2, max: 0.2, kind: 'flash', size: R * 1.1 });
+    G.rings.push({ x: e.x, y: e.y, r: 8, maxR: R, life: 0.35, max: 0.35, col: '#FF9A4A' });
+    for (let q = 0; q < 6; q++) fire(e.x + rand(-R, R) * 0.3, e.y + rand(-R, R) * 0.3, rand(R * 0.18, R * 0.3));
+    burst(e.x, e.y, 10, GFX.metalL || P.line, 220);
+    smoke(e.x, e.y, 4);
+    decal(e.x, e.y, R * 0.6, 'scorch');
+    SFX('barrel');
+    if (k > 0) G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && !o.under && Math.hypot(o.x - e.x, o.y - e.y) < R + o.d.r) hitEnemy(o, rhythmDmg(k) * (o.d.boss ? 0.5 : 1)); });
+  }
+  function popTick(e) {
+    e.popped = true;
+    tickBlast(e, 150, 1.6);
+    addText(e.x, e.y - e.d.r - 18, 'BOOM!', '#FF9A4A', 20);
+    addScore(60);
+    G.shake = Math.max(G.shake, 7);
+    G.hitStop = Math.max(G.hitStop || 0, 0.05);
+    hitEnemy(e, e.hp + 999);
+  }
+  function tickAtScreen(sx, sy) {
+    let best = null; let bd = Infinity;
+    G.enemies.forEach((e) => {
+      if (!e.d.bomb || e.hp <= 0 || e.spawnT < 0.4) return;
+      const p = toScreen(e.x, e.y); const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(46, e.d.r * VS() + 24) && d < bd) { bd = d; best = e; }
+    });
+    return best;
+  }
   function shellAtScreen(sx, sy) {
     let best = null; let bd = Infinity;
     G.enemies.forEach((e) => {
@@ -1252,6 +1283,7 @@
       sparks(e.x, e.y, 8, P.gold);
     }
     if (e.d.boss) G.bossKills++;
+    if (e.d.bomb && !e.popped) { e.popped = true; tickBlast(e, 85, 0.6); }
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
     SFX(e.d.boss ? 'barrel' : 'explode');
@@ -2055,6 +2087,12 @@
       if (e.hp <= 0) continue;
       if (dist <= SLOT_R + d.r * 0.45 && (d.kind === 'melee' || d.kind === 'charge')) {
         const la = angDiff(ang, rig.angle);
+        if (d.bomb) { // a Fuse Tick reached the hull: it goes off
+          dmgSrc = 'bomb'; impactAt(la, d.bomb, false);
+          e.popped = true; tickBlast(e, 70, 0); e.hp = 0;
+          G.shake = Math.max(G.shake, 9);
+          continue;
+        }
         // only 3 can cling to each quarter of the hull; the rest crowd just outside
         const near = G.enemies.filter((o) => o.latched && o.hp > 0 && Math.abs(angDiff(o.la, la)) < Math.PI / 4).length;
         if (near >= 3 && !d.boss) {
@@ -6059,6 +6097,7 @@
       }
       ctx.restore();
       if (e.shell && rise >= 1) drawShell(e, size);
+      if (d.bomb && rise >= 1) drawFuse(e, size, face);
       if (e.slowT > 0) {
         ctx.fillStyle = `rgba(190,235,255,${e.frozen ? 0.4 : 0.22})`;
         ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 0.95, 0, TAU); ctx.fill();
@@ -6079,6 +6118,23 @@
         ctx.fillStyle = P.danger; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2 * (e.hp / e.maxHp), 4);
       }
     });
+  }
+  // Fuse Tick: a spark fizzing on the fuse, faster and hotter as it nears the hull
+  function drawFuse(e, size, face) {
+    const near = 1 - clamp((Math.hypot(e.x, e.y) - HULL_R) / 320, 0, 1);
+    const fx = e.x + (e.kx || 0) + face * (14 / 96) * size; const fy = e.y + (e.ky || 0) - (44 / 96) * size;
+    const fl = 0.7 + Math.sin(G.t * (18 + near * 30) + e.id) * 0.3;
+    const r = size * (0.07 + near * 0.05) * fl;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    glow(fx, fy, r * 4, '255,170,70', 0.5 + near * 0.4);
+    if (near > 0.5) glow(e.x, e.y, size * 0.55, '255,90,40', (near - 0.5) * (0.4 + Math.sin(G.t * 20) * 0.2));
+    ctx.fillStyle = '#FFF6D2';
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * 0.35 : r * 1.6; const aa = (k / 8) * TAU + G.t * 6; ctx[k ? 'lineTo' : 'moveTo'](fx + Math.cos(aa) * rr, fy + Math.sin(aa) * rr); }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    if (G.state === 'playing' && !(G.hitStop > 0) && Math.random() < 0.25 + near * 0.4) G.fx.push({ x: fx, y: fy, vx: rand(-60, 60), vy: rand(-90, -10), life: 0.2, max: 0.25, col: '#FFC860', size: 2, kind: 'spark' });
+    if (G.state === 'playing' && near > 0.15) tapCue(e.x, e.y, size * 0.45, '#FF9A4A', near > 0.5, near > 0.4);
   }
   // Shellback armour: a faceted crystal dome over the shell, with a tap ripple
   function drawShell(e, size) {
@@ -6836,7 +6892,8 @@
       phalanx: ['the Phalanx', 'Overdrive when its shield swings away.'],
       colossus: ['the Core Colossus', 'Save Overdrive for wave 15.'],
       herald: ['the Quantum Herald', 'Cover every side.'],
-      ram: ['Bore Chargers', 'Tap their gold targets.']
+      ram: ['Bore Chargers', 'Tap their gold targets.'],
+      bomb: ['Fuse Ticks', 'Tap them before they reach you.']
     }[top] || ['enemy attacks', 'Tap the gold targets.'];
     return `<div class="dmg-report"><b>Hurt most by ${info[0]}</b> · ${info[1]}</div>`;
   }
@@ -7016,7 +7073,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29r';
+  const NEWS_VER = '2026-11-29s';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7026,9 +7083,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>New dig site: Gold Rush.</b> Double ore, tougher enemies. Reach wave 10.</li>
-      <li><b>New enemy: Shellback.</b> Tap its crystal shell to crack it.</li>
-      <li><b>☄ Meteor Shower:</b> a new wave event. Tap a landing ring!</li>
+      <ul><li><b>New enemy: Fuse Tick.</b> A walking bomb. Tap it to blow up its friends.</li>
+      <li><b>Bosses go out with a bang.</b></li>
+      <li><b>New mod: Geode Shells.</b> Cracked shells explode.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
@@ -7185,6 +7242,8 @@
     if (mt) { meteorImpact(mt, true); return; }
     const shb = shellAtScreen(ev.clientX, ev.clientY);
     if (shb) { crackShell(shb, true); return; }
+    const tk = tickAtScreen(ev.clientX, ev.clientY);
+    if (tk) { popTick(tk); return; }
     const mk = markAtScreen(ev.clientX, ev.clientY);
     if (mk) { parry(mk); return; }
     const sh = shotAtScreen(ev.clientX, ev.clientY);
