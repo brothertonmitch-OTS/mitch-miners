@@ -1872,6 +1872,17 @@
     $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Chill mode)' : ''} · spend it in the Workshop</span>`;
     $('end-score').innerHTML = `<div class="kicker">${G.daily ? `DAILY DIG · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
+    // confetti for wins and new bests
+    const conf = $('confetti');
+    conf.innerHTML = '';
+    if (won || (newBest && prevBest > 0)) {
+      const cols = ['#FFD66B', '#FF9A3C', '#FF4F6A', '#8FE3A8', '#A8ECFF', '#F7A8FF'];
+      for (let k = 0; k < (won ? 70 : 36); k++) {
+        const el = document.createElement('i');
+        el.style.cssText = `left:${Math.random() * 100}%;background:${cols[k % cols.length]};animation-delay:${(Math.random() * 0.9).toFixed(2)}s;animation-duration:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--dx:${Math.round((Math.random() - 0.5) * 160)}px;--rot:${Math.round(Math.random() * 720 - 360)}deg;width:${6 + Math.random() * 6 | 0}px;height:${8 + Math.random() * 8 | 0}px`;
+        conf.appendChild(el);
+      }
+    }
     $('end-goals').innerHTML = renderGoals(loadSave());
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
