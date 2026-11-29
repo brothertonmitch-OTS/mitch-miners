@@ -604,7 +604,7 @@
     if (e.d.boss) for (let k = 0; k < 14; k++) fire(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(14, 26));
     decal(e.x, e.y, e.d.r * 1.3, 'splat');
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
-    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); banner('BOSS DESTROYED!', 'good'); }
+    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DESTROYED!', 'good'); }
     if (e.d.tier === 1) unlock('bp', 'frost');
     // Swarm Brooder bursts into mites
     if (e.d.split) {
@@ -1414,6 +1414,7 @@
     if (o.heal) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * o.heal);
     for (let k = 0; k < tier; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 300 + k * 160, life: 0.5 + k * 0.15, max: 0.5 + k * 0.15, col: OD_COL[tier] });
     G.fx.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'flash', size: 160 + tier * 80 });
+    G.zoomPunch = 0.03 + tier * 0.025;
     if (o.nuke) {
       G.slowT = 0.9;
       G.hitStop = 0.12;
@@ -1512,6 +1513,7 @@
     rig.drill += dt * (G.state === 'playing' ? (G.od.active > 0 ? 28 : 9) : 2);
     rig.hurtT = Math.max(0, rig.hurtT - dt);
     G.shake = Math.max(0, G.shake - dt * 30);
+    G.zoomPunch = Math.max(0, (G.zoomPunch || 0) - dt * 0.25);
     G.slots.forEach((s) => { s.unlockAnim = Math.max(0, s.unlockAnim - dt); if (s.part && s.part.evoT) s.part.evoT = Math.max(0, s.part.evoT - dt); });
     let kd = 0;
     if (keys.a || keys.arrowleft || keys.q) kd -= 1;
@@ -1917,6 +1919,7 @@
     addText(w.x, w.y - 38, `${evo.name.toUpperCase()}!`, P.gold, 19);
     G.evolved = (G.evolved || 0) + 1;
     p.evoT = 1.6;
+    G.zoomPunch = 0.07;
     setTimeout(() => { if (G) banner(`★ EVOLVED: ${evo.name.toUpperCase()} ★`, 'good'); }, 30);
     let foundN = 0;
     try {
@@ -3431,10 +3434,11 @@
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
     if (G.od && G.od.active > 0) {
-      const p = 0.2 + Math.sin(G.t * 12) * 0.06 + (G.od.tier - 1) * 0.06;
+      const p = (0.2 + Math.sin(G.t * 12) * 0.06 + (G.od.tier - 1) * 0.06) * Math.min(1, G.od.active / 0.6);
+      const rgb = ['', '255,214,107', '255,154,60', '255,79,106'][G.od.tier] || '255,150,40';
       const og = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6);
-      og.addColorStop(0, 'rgba(255,150,40,0)');
-      og.addColorStop(1, `rgba(255,150,40,${p})`);
+      og.addColorStop(0, `rgba(${rgb},0)`);
+      og.addColorStop(1, `rgba(${rgb},${p})`);
       ctx.fillStyle = og;
       ctx.fillRect(0, 0, W, H);
     }
@@ -3493,9 +3497,10 @@
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
     const sh = G.shake;
+    const zp = 1 + (G.zoomPunch || 0);
     ctx.save();
     ctx.translate(c.x + rand(-sh, sh) * 0.5, c.y + rand(-sh, sh) * 0.5);
-    ctx.scale(S, S);
+    ctx.scale(S * zp, S * zp);
     drawDecals();
     drawDangerWedges();
     drawVents();
