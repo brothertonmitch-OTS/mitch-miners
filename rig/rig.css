@@ -537,3 +537,6 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 @media (max-height: 700px) { .tagline { display: none; } .start-dock { padding-top: 8px; } .challenge-row { margin-top: 6px; } }
 
 .reward-hint { margin-top: 6px; font-size: 0.78rem; color: var(--soft); opacity: 0.8; }
+
+.dmg-report { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--line); border: 1.5px solid color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.dmg-report span { display: block; margin-top: 3px; color: var(--soft); }

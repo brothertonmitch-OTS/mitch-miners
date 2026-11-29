@@ -2122,7 +2122,7 @@
       }
     }
     const svg = loadSave();
-    $('end-goals').innerHTML = renderGoals(svg);
+    $('end-goals').innerHTML = (won ? '' : damageReport()) + renderGoals(svg);
     // struggling new player? offer Chill mode (once they've lost 2+ runs without a win)
     if (!won && !G.chill && !G.daily && !G.endless && svg.rec.wins === 0 && svg.rec.runs >= 2) {
       $('end-goals').innerHTML += `<div class="chill-tip"><span>Tough dig? <b>Chill mode</b> turns the rig for you and the enemies go easier. You still unlock parts and rigs.</span><button class="btn small" id="btn-try-chill">Try Chill</button></div>`;
@@ -4170,6 +4170,25 @@
     const icon = kind === 'bp' ? partIcon(id, 1) : partIcon(RIGS[id].icon[0], RIGS[id].icon[1]);
     toast(`<img src="${icon}" alt=""><div><small>UNLOCKED</small><b>${kind === 'bp' ? PARTS[id].name : RIGS[id].name}</b><span>${kind === 'bp' ? 'New part, offered from now on' : 'New rig, pick it on the title screen'}</span></div>`);
     SFX('buy');
+  }
+  // after a loss: what hurt the most, and one tip for it (so every death teaches something)
+  function damageReport() {
+    const by = G.dmgBy || {};
+    const groups = {};
+    Object.entries(by).forEach(([k, v]) => { const g = k.startsWith('chew:') ? 'chew' : k; groups[g] = (groups[g] || 0) + v; });
+    const total = Object.values(groups).reduce((a, b) => a + b, 0);
+    if (!total) return '';
+    const [top, val] = Object.entries(groups).sort((a, b) => b[1] - a[1])[0];
+    const info = {
+      chew: ['enemies clinging to the hull', 'Saws, Shields and Repulse (tap the rig) deal with clingers. Turn so your guns face packs before they arrive.'],
+      shot: ['enemy shots and spit', 'Shields soak shots from their side. Turn shielded sides toward shooters, and reach them with long-range parts.'],
+      mortar: ['Mortar Crab shells', 'Mortar Crabs sit far away: Lasers, Mortars and Rockets reach them. Shields soak the shells.'],
+      beam: ['Laser Sentinel beams', 'Sentinels warn with a red line before firing. Long-range parts kill them; Shields soak the beams.'],
+      barrage: ["the Dreadnought's barrages", 'Kill it fast: save Overdrive for the boss wave.'],
+      herald: ["the Quantum Herald's beams", 'It warps around the rig. Keep guns on every side, and save Overdrive for it.'],
+      ram: ['Bore Charger rams', 'Chargers flash a red line before they dash. Face them or put a Shield on that side.']
+    }[top] || ['enemy attacks', 'Turn toward packs early and keep upgrading your best parts.'];
+    return `<div class="dmg-report"><b>Most damage: ${info[0]}</b> (${Math.round((val / total) * 100)}%)<span>Tip: ${info[1]}</span></div>`;
   }
   // the closest locked goals, as progress bars: a reason for one more run
   function renderGoals(sv) {
