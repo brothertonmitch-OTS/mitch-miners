@@ -193,7 +193,7 @@
   // Chill mode: gentler enemies, longer warnings, more repair, and the rig turns itself. Half score, less scrap.
   const CHILL = { hp: 0.85 * 0.65, spd: 0.85, warn: -0.6, elite: 0, heal: 0.25, boss: 0.7, level: 0, chill: true };
   // run-wide modifiers (Daily Dig twists now, boss perks later all multiply these)
-  const baseMods = () => ({ dmg: 1, rate: 1, ore: 1, hull: 1, range: 1, spd: 1, hp: 1, elite: 0, cards: 0, freeReroll: 0 });
+  const baseMods = () => ({ dmg: 1, rate: 1, ore: 1, hull: 1, range: 1, spd: 1, hp: 1, elite: 0, cards: 0, freeReroll: 0, packs: 0 });
   // Daily Dig: one seeded run per day (same rig, site, twist and cards for everyone)
   const DAILY_MODS = [
     { name: 'Ore Rush', desc: 'Enemies drop 60% more ore.', fx: { ore: 1.6 } },
@@ -202,7 +202,12 @@
     { name: 'Overclocked', desc: 'Your parts fire 25% faster, but enemies are 15% faster.', fx: { rate: 1.25, spd: 1.15 } },
     { name: 'Heavy Metal', desc: 'Enemies have 40% more health, but you see an extra card every pick.', fx: { hp: 1.4, cards: 1 } },
     { name: 'Lucky Dig', desc: 'A free card reroll after every wave.', fx: { freeReroll: 1 } },
-    { name: 'Long Shot', desc: 'Every part reaches 25% further.', fx: { range: 1.25 } }
+    { name: 'Long Shot', desc: 'Every part reaches 25% further.', fx: { range: 1.25 } },
+    { name: 'Iron Hull', desc: '+50% hull, but parts fire 15% slower.', fx: { hull: 1.5, rate: 0.85 } },
+    { name: 'Sharpshooter', desc: 'Parts reach 30% further and hit 10% harder, but fire 10% slower.', fx: { range: 1.3, dmg: 1.1, rate: 0.9 } },
+    { name: 'Fragile Foes', desc: 'Enemies have 30% less health but move 20% faster.', fx: { hp: 0.7, spd: 1.2 } },
+    { name: 'Swarm Season', desc: 'An extra pack every wave, but enemies have 15% less health.', fx: { packs: 1, hp: 0.85 } },
+    { name: 'Hair Trigger Day', desc: 'Parts fire 35% faster, but the hull is 25% thinner.', fx: { rate: 1.35, hull: 0.75 } }
   ];
   // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
   const PAINTS = [
@@ -302,7 +307,7 @@
     const m1 = DAILY_MODS[i1];
     const m2 = DAILY_MODS[i2];
     const fx = {};
-    [m1, m2].forEach((m) => Object.entries(m.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll'].includes(k)) fx[k] = (fx[k] || 0) + v; else fx[k] = (fx[k] || 1) * v; }));
+    [m1, m2].forEach((m) => Object.entries(m.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll', 'packs'].includes(k)) fx[k] = (fx[k] || 0) + v; else fx[k] = (fx[k] || 1) * v; }));
     return { key, seed: h, rig, site, hz: 3, weekly: true, label: 'Weekly Gauntlet', mod: { name: `${m1.name} + ${m2.name}`, desc: `${m1.desc} ${m2.desc}`, fx } };
   }
   // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
@@ -522,7 +527,7 @@
     const prev = w > WAVES ? roster : rosterFor(w - 1);
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
-    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0);
+    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0);
     const gap = Math.max(2.0, 4.2 - w * 0.4);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
     // the direction sequence is the SAME every run, so players can learn it
