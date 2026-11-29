@@ -397,3 +397,7 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .news-head b { font-family: var(--fh); letter-spacing: 0.1em; color: var(--accent); }
 .news ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.86rem; line-height: 1.45; color: var(--soft); }
 .news li b { color: var(--line); font-weight: 600; }
+
+/* 10 rigs: two rows of five */
+.rig-list { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 640px) { .rig-list { grid-template-columns: repeat(5, 1fr); gap: 4px; } .rig-chip span { font-size: 0.6rem; } }

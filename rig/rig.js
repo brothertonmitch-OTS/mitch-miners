@@ -138,7 +138,10 @@
     navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 10 Perfect Reads in one run', blurb: 'Starts with a Lv 2 cannon, and Perfect Reads give double ore.' },
     trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'One cannon plus a Sentry and a Mine in the field. Field defenses hit 30% harder and you get 2 extra field spots.' }
   };
-  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'golden'];
+  RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'A contract is offered every wave, even the first, and every contract pays double.' };
+  RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 500, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'Starts with a Shockwave Emitter, and Repulse recharges almost twice as fast.' };
+  RIGS.daredevil = { name: 'Daredevil', icon: ['saw', 2], hp: 360, comboWin: 2.3, comboCap: 100, start: ['saw', null, 'cannon'], how: 'Reach a ×50 combo', blurb: 'Thin hull, but combos last longer and multiply kill score up to ×3.' };
+  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden'];
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
@@ -278,6 +281,7 @@
     s.rigs = s.rigs || ['prospector'];
     s.best = s.best || {};
     s.xp = s.xp || 0;
+    s.contractsDone = s.contractsDone || 0;
     s.medals = s.medals || {};
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
@@ -550,7 +554,8 @@
     if (G.pulseCd > 0) { SFX('click'); return false; }
     const mk2 = hasPerk('pulse2');
     const pr = PULSE_R * (mk2 ? 1.3 : 1);
-    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1);
+    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1);
+    let hits = 0;
     G.pulseMax = G.pulseCd;
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.d.loot) return;
@@ -562,7 +567,9 @@
       e.x = Math.cos(a) * (d + out); e.y = Math.sin(a) * (d + out);
       if (!e.d.boss) { e.state = 'stun'; e.stateT = 0.8; }
       hitEnemy(e, (15 + G.wave * 3) * (mk2 ? 2 : 1));
+      hits++;
     });
+    if (hits >= 6) unlock('rig', 'pulsar');
     for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: pr + k * 40, life: 0.35 + k * 0.1, max: 0.35 + k * 0.1, col: P.cool });
     sparks(0, 0, 18, P.cool);
     G.shake = Math.max(G.shake, 7);
@@ -595,10 +602,13 @@
     G.scoreMul = G.contractSave.scoreMul;
     G.contract = null;
     if (!success) return;
-    if (c === 'swarm') G.bonusPick = 1;
-    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + 30); addScore(500); }
-    if (c === 'rush') addScore(300);
-    if (c === 'clean') { G.rerolls++; addScore(800); }
+    const m = G.rigDef.contracts || 1;
+    G.contractsDone = (G.contractsDone || 0) + 1;
+    if (loadSave().contractsDone + G.contractsDone >= 5) unlock('rig', 'contractor');
+    if (c === 'swarm') G.bonusPick = m;
+    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + 30 * m); addScore(500 * m); }
+    if (c === 'rush') addScore(300 * m);
+    if (c === 'clean') { G.rerolls += m; addScore(800 * m); }
     addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
     SFX('buy');
   }
@@ -633,7 +643,8 @@
   // COMBO: kills less than 1.6s apart chain up. The chain multiplies kill score (up to ×2) and pays ore at milestones.
   function bumpCombo() {
     G.combo = G.comboT > 0 ? G.combo + 1 : 1;
-    G.comboT = 1.6;
+    G.comboT = G.rigDef.comboWin || 1.6;
+    if (G.combo >= 50) unlock('rig', 'daredevil');
     G.comboPop = 1;
     G.bestCombo = Math.max(G.bestCombo, G.combo);
     if (G.combo % 25 === 0) {
@@ -653,7 +664,7 @@
       G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 60, life: 0.25, max: 0.25, col: P.gold });
       G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + G.wave * 2); });
     }
-    addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(50, G.combo) / 50));
+    addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50));
     if (e.d.boss) G.bossKills++;
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
@@ -1726,7 +1737,7 @@
   }
   function betweenWaves(wasBoss) {
     G.contract = null;
-    G.contractOffer = G.wave >= 2 && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
+    G.contractOffer = (G.wave >= 2 || G.rigDef.contracts) && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
     // the crew patches the hull between waves
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
@@ -1801,6 +1812,7 @@
     svk.kills += G.kills - G.paid.kills;
     if (G.endless) svk.endlessBest = Math.max(svk.endlessBest || 0, G.wave);
     svk.bestReads = Math.max(svk.bestReads, G.reads || 0);
+    svk.contractsDone += G.contractsDone || 0;
     const hzl = G.hz.level;
     const scrap = Math.round(((cleared - G.paid.cleared) * 10 + (G.kills - G.paid.kills) / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
     svk.scrap += scrap;
@@ -3528,7 +3540,7 @@
     // timer bar: keep killing before it runs out
     const w = 90;
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-w / 2, 20, w, 4);
-    ctx.fillStyle = col; ctx.fillRect(-w / 2, 20, w * (G.comboT / 1.6), 4);
+    ctx.fillStyle = col; ctx.fillRect(-w / 2, 20, w * (G.comboT / (G.rigDef.comboWin || 1.6)), 4);
     ctx.restore();
   }
   function drawBossBar() {
@@ -3733,6 +3745,7 @@
     if (!sv.rigs.includes('bastion')) add('Bastion rig · clear wave 4', best, 4);
     if (!sv.bp.includes('rocket')) add('Rocket Pod · clear wave 5', best, 5);
     if (!sv.rigs.includes('golden')) add('Golden Rig · win a run', best, WAVES);
+    if (!sv.rigs.includes('contractor')) add('Contractor rig · complete 5 contracts', sv.contractsDone, 5);
     add('Evolutions found', evos, EVO_ORDER.length);
     const site = sv.site;
     const sm = sv.medals[site] || {};
