@@ -912,6 +912,11 @@
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECTS: every PERFECT tap (weak spot, parry, vent) counts. Navigator and some perks build on them.
   function perfectTap(x, y) {
+    if (x !== undefined) { // a gold starburst: PERFECT should look different from a plain hit
+      G.fx.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, kind: 'star', size: 58 });
+      G.rings.push({ x, y, r: 10, maxR: 96, life: 0.36, max: 0.36, col: P.gold });
+      if (!calmFx) for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU + rand(-0.15, 0.15); const v = rand(300, 460); G.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.26, max: 0.26, col: k % 2 ? '#FFFFFF' : P.gold, kind: 'spark' }); }
+    }
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
     resoBlast(1);
@@ -4462,7 +4467,7 @@
   // red "INCOMING" lanes show where packs will come from (live during waves; the next wave on the reward screen)
   const DANGER_RGB = INK_STYLE ? '201,52,42' : '255,72,72';
   function dangerList() {
-    if (G.state === 'playing') return G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, live: true, boss: p.boss }));
+    if (G.state === 'playing') return G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, live: true, boss: p.boss, fade: G.waveT < p.t ? 1 : clamp(1 - (G.waveT - p.t) / (p.types.length * 0.22 + 4), 0, 1) }));
     if ((G.state === 'reward' || G.state === 'placing') && G.plan) return G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), live: false }));
     return [];
   }
@@ -4471,7 +4476,10 @@
       const a = w.dir.ang;
       const half = 0.38;
       const r0 = SLOT_R + 40;
-      const alpha = w.live ? 0.17 + Math.sin(G.t * 9) * 0.05 : 0.1; // kept light so enemies inside the lane stay readable
+      // kept light so enemies inside the lane stay readable; once the pack has arrived the lane eases out
+      const fd = w.fade === undefined ? 1 : w.fade;
+      if (fd <= 0) return;
+      const alpha = (w.live ? 0.15 + Math.sin(G.t * 5) * 0.03 : 0.1) * fd;
       const wg = ctx.createRadialGradient(0, 0, r0, 0, 0, spawnR);
       wg.addColorStop(0, `rgba(${DANGER_RGB},${alpha * 0.35})`);
       wg.addColorStop(1, `rgba(${DANGER_RGB},${alpha})`);
@@ -4483,14 +4491,14 @@
       ctx.fill();
       // hazard-striped edges
       ctx.save();
-      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.9 : 0.6})`;
-      ctx.lineWidth = w.live ? 4 : 3;
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${(w.live ? 0.85 : 0.6) * fd})`;
+      ctx.lineWidth = w.live ? 3.5 : 3;
       ctx.setLineDash([14, 10]);
       ctx.lineDashOffset = -G.t * 60;
       [a - half, a + half].forEach((e) => { ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(e) * spawnR, Math.sin(e) * spawnR); ctx.stroke(); });
       ctx.restore();
       // chevrons marching toward the rig
-      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.55 : 0.35})`;
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${(w.live ? 0.5 : 0.35) * fd})`;
       ctx.lineWidth = w.live ? 4.5 : 3.5;
       ctx.lineCap = 'round';
       const sp = w.live ? 140 : 45;
@@ -5589,6 +5597,8 @@
     return outlineCache[key];
   }
   function drawEnemies() {
+    // phones zoom the world way out, so enemy art is drawn up to 30% bigger there (hit sizes don't change)
+    const vk = clamp(0.5 / VS(), 1, 1.3);
     G.enemies.forEach((e) => {
       const d = e.d;
       if (e.under) { // tunnelling: a rolling mound of dirt
@@ -5622,7 +5632,7 @@
         ctx.restore();
         e.blockT = Math.max(0, (e.blockT || 0) - 1 / 60);
       }
-      const size = d.r * (d.boss ? 2.8 : 3.15);
+      const size = d.r * (d.boss ? 2.8 : 3.15) * (d.boss ? 1 : vk);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
       const squash = 1 + walk * 0.06;
       const face = e.x > 0 ? -1 : 1; // they always head for the rig
@@ -5746,7 +5756,7 @@
     });
     // smoke and debris (normal blending)
     G.fx.forEach((f) => {
-      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost') return;
+      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost' || f.kind === 'star') return;
       const a = clamp(f.life / f.max, 0, 1);
       if (f.kind === 'smoke') {
         ctx.globalAlpha = a * 0.45;
@@ -5825,6 +5835,17 @@
         ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill();
       } else if (f.kind === 'frost') {
         glow(f.x, f.y, f.size * (2 - a), '190,235,255', a * 0.45);
+      } else if (f.kind === 'star') { // four-point twinkle that swells and fades
+        const u = 1 - a;
+        const r = f.size * (0.5 + u * 0.9);
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(u * 0.8);
+        ctx.globalCompositeOperation = 'lighter';
+        glow(0, 0, r * 1.3, '255,214,107', a * 0.8);
+        ctx.fillStyle = `rgba(255,246,210,${a})`;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * 0.16 : r; const aa = (k / 8) * TAU; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
       } else if (f.kind === 'spark') {
         ctx.strokeStyle = f.col; ctx.globalAlpha = a; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x - f.vx * 0.04, f.y - f.vy * 0.04); ctx.stroke();
@@ -6074,7 +6095,7 @@
   // wide views see past the spawn ring: fade it into fog so enemies walk out of it instead of popping in
   function drawArenaFog() {
     if (viewR < spawnR - 80) return;
-    const r0 = spawnR - 110;
+    const r0 = Math.max(0, spawnR - 110);
     const r1 = spawnR + 10;
     const col = INK_STYLE ? '22,15,10' : '6,14,32';
     const g = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
@@ -6192,7 +6213,7 @@
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
-    ctx.save(); ctx.globalAlpha = INK_STYLE ? 0.3 : 0.45; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.globalAlpha = INK_STYLE ? 0.36 : 0.52; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
     const sh = G.shake * (calmFx ? 0.25 : 1);
     const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
     ctx.save();
