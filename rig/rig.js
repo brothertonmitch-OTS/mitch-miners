@@ -463,14 +463,14 @@
     s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
-    s.chill = !!s.chill;
+    s.chill = s.chill === undefined ? true : !!s.chill;
     s.daily = Object.assign({ last: '', streak: 0, best: {} }, s.daily || {});
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
   }
   function writeSave(s) { try { localStorage.setItem('rig_save', JSON.stringify(s)); } catch (e) { /* fine */ } }
   // Overdrive: ore fills a 3-step gauge. Spending it uses ALL of it, so waiting buys a bigger blast.
-  const OD_TIERS = [0, 40, 100, 180];
+  const OD_TIERS = [0, 40, 120, 300];
   const OD = [null,
     { name: 'OVERDRIVE', short: 'OVERDRIVE', dur: 4, rate: 2, dmg: 1 },
     { name: 'SUPERCHARGE', short: 'SUPER', dur: 7, rate: 2.6, dmg: 1.6, heal: 0.2 },
@@ -582,7 +582,10 @@
   const STAGE_MAX = 1 + (WAVES - 1) * STAGE_K;
   const stageOf = (w) => 1 + (Math.min(w, WAVES) - 1) * STAGE_K + Math.max(0, w - WAVES);
   const ST = () => stageOf((G && G.wave) || 1);
-  const PICK2_UNTIL = 3; // waves 2..4 give two picks, later waves one
+  const PICK2_UNTIL = 3; // waves 2..3 give two picks, later waves one
+  // Challenge (not Chill) is tougher across the board: the rig aims itself, so your taps have to carry it
+  // HP ramps from ×hp at wave 1 to ×(hp + ramp) at wave 15 (late waves are where an auto-aiming rig is strongest)
+  let CHALLENGE = { hp: 1.25, ramp: 1.0, dmg: 1.6 };
   // enemies get clearly faster every wave
   const SPD_MUL = [1].concat(Array.from({ length: WAVES }, (_, k) => +(0.7 + k * 0.055).toFixed(3)));
   const ROSTER = rosterFrom(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp'], ['mortar_crab', 'shield_drone', 'swarm_brooder'], ['laser_sentinel', 'shield_golem', 'quantum_stalker']);
@@ -827,6 +830,7 @@
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECT READ: the gold notch (front) already faces a pack as it arrives
   function checkRead(p) {
+    if (!(G.t - (G.manualT === undefined ? -99 : G.manualT) < 4)) return;
     const front = G.rig.angle - Math.PI / 2;
     if (Math.abs(angDiff(p.dir.ang, front)) > (hasPerk('longsight') ? 0.8 : 0.5)) { G.readStreak = 0; return; }
     if (hasPerk('lockon')) G.lockT = 4;
@@ -850,7 +854,7 @@
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
     refreshMix(false);
-    if (G.wave === 1 && G.twist) setTimeout(() => { if (G && G.state === 'playing') coach(runDrawHtml(), 7); }, 400);
+    if (G.wave === 1 && G.twist) { const g0 = G; setTimeout(() => { if (G === g0 && G.state === 'playing') coach(runDrawHtml(), 7); }, 400); }
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
     G.waveLen = G.plan.len;
@@ -861,6 +865,7 @@
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     startDrops();
+    startSkill();
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -957,7 +962,7 @@
     const d = ENEMIES[type];
     const elite = !d.boss && !d.crate && !d.loot && !d.egg && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
     const deep = Math.max(0, G.wave - WAVES);
-    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp;
+    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp * (G.chill || d.crate || d.egg ? 1 : CHALLENGE.hp + CHALLENGE.ramp * Math.min(1, (G.wave - 1) / (WAVES - 1)));
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
     const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
@@ -1101,6 +1106,7 @@
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
     dmg *= G.hz.dmg || 1;
+    if (!G.chill) dmg *= CHALLENGE.dmg;
     if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED: you took a hit', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
@@ -1120,6 +1126,13 @@
   }
   // a shot or bite lands on the hull at a local angle; a shield there blocks shots and halves bites
   function impactAt(la, dmg, isShot) {
+    if (G.barrier > 0) {
+      G.barrier--;
+      const a = G.rig.angle + la;
+      G.rings.push({ x: Math.cos(a) * (SLOT_R + 10), y: Math.sin(a) * (SLOT_R + 10), r: 8, maxR: 44, life: 0.3, max: 0.3, col: '#8FE3FF' });
+      SFX('deploy');
+      return;
+    }
     const sh = shieldAt(la);
     if (sh && isShot) {
       const a = G.rig.angle + la;
@@ -1189,7 +1202,7 @@
       const pos = slotWorld(i);
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
-      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
+      p.cd -= dt * heatRate(p) * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
       if (p.type === 'magnet' || p.type === 'booster') return;
       if (p.type === 'saw' && (p.lvl >= 3 || (p.lvl >= 2 && specVal('saw', 'disc')))) {
         p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
@@ -1690,7 +1703,7 @@
           const a = rig.angle + la;
           const mx = Math.cos(a) * SLOT_R;
           const my = Math.sin(a) * SLOT_R;
-          G.marks.push({ x: mx, y: my, r: 40, life: 1.4 + (k + 1) * 0.2, max: 1.4 + (k + 1) * 0.2, col: P.danger,
+          G.marks.push({ hit: e, x: mx, y: my, r: 40, life: 1.4 + (k + 1) * 0.2, max: 1.4 + (k + 1) * 0.2, col: P.danger,
             onDone: () => { if (!G) return; dmgSrc = 'barrage'; impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), 9, true); boom(mx, my, 40); } });
         }
       }
@@ -1887,6 +1900,7 @@
   }
   function rangedAttack(e, ang) {
     const d = e.d;
+    if (d.boss && G.weak) addWeak(e, G.chill ? 2.2 : 1.6);
     if (d.kind === 'spit') {
       e.atkT = 2.6;
       const a = ang + Math.PI;
@@ -1898,11 +1912,11 @@
       const a = G.rig.angle + la;
       const mx = Math.cos(a) * SLOT_R;
       const my = Math.sin(a) * SLOT_R;
-      G.marks.push({ x: mx, y: my, r: 40, life: 1.3, max: 1.3, col: P.danger,
+      G.marks.push({ hit: e, x: mx, y: my, r: 40, life: 1.3, max: 1.3, col: P.danger,
         onDone: () => { if (!G) return; dmgSrc = 'mortar'; impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), d.dmg, true); boom(mx, my, 40); } });
     } else if (d.kind === 'beam') {
       e.atkT = 3.6;
-      G.marks.push({ line: true, x: e.x, y: e.y, x2: Math.cos(ang) * SLOT_R, y2: Math.sin(ang) * SLOT_R, life: 1.0, max: 1.0, col: P.danger,
+      G.marks.push({ hit: e, line: true, x: e.x, y: e.y, x2: Math.cos(ang) * SLOT_R, y2: Math.sin(ang) * SLOT_R, life: 1.0, max: 1.0, col: P.danger,
         onDone: () => {
           if (!G || e.hp <= 0) return;
           G.beams.push({ x1: e.x, y1: e.y, x2: Math.cos(ang) * SLOT_R, y2: Math.sin(ang) * SLOT_R, life: 0.2, max: 0.2, w: 7, enemy: true });
@@ -1935,7 +1949,7 @@
       }
       [-0.22, 0.22].forEach((off, k) => {
         const ba = ang + off;
-        G.marks.push({ line: true, x: e.x, y: e.y, x2: Math.cos(ba) * SLOT_R, y2: Math.sin(ba) * SLOT_R, life: 1.0 + k * 0.25, max: 1.0 + k * 0.25, col: P.danger,
+        G.marks.push({ hit: e, line: true, x: e.x, y: e.y, x2: Math.cos(ba) * SLOT_R, y2: Math.sin(ba) * SLOT_R, life: 1.0 + k * 0.25, max: 1.0 + k * 0.25, col: P.danger,
           onDone: () => {
             if (!G || e.hp <= 0) return;
             G.beams.push({ x1: e.x, y1: e.y, x2: Math.cos(ba) * SLOT_R, y2: Math.sin(ba) * SLOT_R, life: 0.2, max: 0.2, w: 9, enemy: true });
@@ -2013,7 +2027,7 @@
       const mx = Math.cos(a) * SLOT_R;
       const my = Math.sin(a) * SLOT_R;
       const life = 1.25 + k * 0.18;
-      G.marks.push({ x: mx, y: my, r, life, max: life, col: P.danger,
+      G.marks.push({ hit: e, x: mx, y: my, r, life, max: life, col: P.danger,
         onDone: () => { if (!G) return; dmgSrc = e.d.kind === 'boss_colossus' ? 'colossus' : 'phalanx'; impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), e.d.dmg, true); boom(mx, my, r); } });
     });
   }
@@ -2026,7 +2040,7 @@
       const mx = Math.cos(a) * SLOT_R;
       const my = Math.sin(a) * SLOT_R;
       const life = (G.chill ? 1.2 : 0.95) + k * 0.22;
-      G.marks.push({ x: mx, y: my, r: 34, life, max: life, col: P.cool,
+      G.marks.push({ hit: e, x: mx, y: my, r: 34, life, max: life, col: P.cool,
         onDone: () => {
           if (!G || e.hp <= 0) return;
           G.beams.push({ x1: e.x, y1: e.y, x2: mx, y2: my, life: 0.18, max: 0.18, w: 6, enemy: true });
@@ -2140,23 +2154,41 @@
     strike: { name: 'AIRSTRIKE', txt: '', col: '#FF8A5A', rgb: '255,138,90', w: 3 },
     freeze: { name: 'FREEZE', txt: 'everything stops', col: '#A8ECFF', rgb: '168,236,255', w: 2 },
     repair: { name: 'REPAIR', txt: '+12% hull', col: '#8FE3A8', rgb: '143,227,168', w: 2 },
-    ore: { name: 'ORE', txt: '+20 ore', col: '#F7A8FF', rgb: '247,168,255', w: 3 },
+    ore: { name: 'ORE', txt: '+12 ore', col: '#F7A8FF', rgb: '247,168,255', w: 3 },
     slowmo: { name: 'SLOW-MO', txt: '', col: '#C9B8FF', rgb: '201,184,255', w: 1 },
-    jackpot: { name: 'JACKPOT', txt: '+1500 and +10 combo', col: '#FFD66B', rgb: '255,214,107', w: 0.6 }
+    jackpot: { name: 'JACKPOT', txt: '+1500 and +10 combo', col: '#FFD66B', rgb: '255,214,107', w: 0.6 },
+    barrier: { name: 'BARRIER', txt: 'blocks the next 4 hits', col: '#8FE3FF', rgb: '143,227,255', w: 2 },
+    chain: { name: 'CHAIN BOLT', txt: '', col: '#D8F6FF', rgb: '216,246,255', w: 2 },
+    coolant: { name: 'COOLANT', txt: 'parts vented and boosted', col: '#7FD8FF', rgb: '127,216,255', w: 1.5, noChill: true },
+    vault: { name: 'VAULT', txt: '+15 ore and a bonus', col: '#FFC24B', rgb: '255,194,75', w: 1, taps: 3 },
+    cache: { name: 'CACHE', txt: '+20 ore', col: '#FF9AE0', rgb: '255,154,224', w: 1, seq: 3 }
   };
   const SHOWER_N = 8;
   const dropR = () => 21 * wtx();
   function pickDrop() {
     const tot = Object.values(DROPS).reduce((a, d) => a + d.w, 0);
     let r = Math.random() * tot;
-    for (const k of Object.keys(DROPS)) { r -= DROPS[k].w; if (r <= 0) return k; }
+    for (const k of Object.keys(DROPS)) { r -= DROPS[k].w; if (r <= 0) return DROPS[k].noChill && G.chill ? 'ore' : k; }
     return 'ore';
   }
   function spawnDrop(type, coin) {
     const a = rand(0, TAU);
     const r = coin ? rand(140, 320) : rand(170, 310);
-    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : 3.4) * (G.chill ? 1.4 : 1);
-    G.drops.push({ type, coin: !!coin, x: Math.cos(a) * r, y: Math.sin(a) * r, t: 0, life, ph: rand(0, TAU) });
+    const D = DROPS[type] || {};
+    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * (G.chill ? 1.4 : 1);
+    if (D.seq) { // CACHE: three orbs, tap them in order 1, 2, 3
+      const grp = G.uid++;
+      for (let k = 0; k < D.seq; k++) {
+        const ak = a + (k - 1) * rand(0.35, 0.6);
+        const rk = r + rand(-50, 50);
+        G.drops.push({ type, grp, seq: k + 1, x: Math.cos(ak) * rk, y: Math.sin(ak) * rk, t: 0, life, ph: rand(0, TAU) });
+      }
+      return;
+    }
+    const d = { type, coin: !!coin, x: Math.cos(a) * r, y: Math.sin(a) * r, t: 0, life, ph: rand(0, TAU), taps: D.taps || 0 };
+    // some pickups drift round the rig, so you have to chase them
+    if (!coin && !D.taps && Math.random() < 0.35) { d.mv = (Math.random() < 0.5 ? -1 : 1) * rand(0.35, 0.6); d.life *= 1.15; }
+    G.drops.push(d);
   }
   function startDrops() {
     G.drops = [];
@@ -2167,7 +2199,11 @@
   function updateDrops(dt) {
     if (G.tut) return;
     G.surgeT = Math.max(0, (G.surgeT || 0) - dt);
-    G.drops.forEach((d) => { d.t += dt; });
+    G.drops.forEach((d) => {
+      d.t += dt;
+      d.hitT = Math.max(0, (d.hitT || 0) - dt);
+      if (d.mv) { const rr = Math.hypot(d.x, d.y); const aa = Math.atan2(d.y, d.x) + d.mv * dt; d.x = Math.cos(aa) * rr; d.y = Math.sin(aa) * rr; }
+    });
     G.drops = G.drops.filter((d) => {
       if (d.t < d.life) return true;
       sparks(d.x, d.y, 4, d.coin ? P.gold : DROPS[d.type].col);
@@ -2175,8 +2211,8 @@
     });
     G.dropT -= dt;
     if (G.dropT <= 0) {
-      G.dropT = G.chill ? rand(6, 9) : rand(7, 11);
-      if (G.drops.filter((d) => !d.coin).length < 2) {
+      G.dropT = G.chill ? rand(6, 9) : rand(5.5, 8.5);
+      if (G.drops.filter((d) => !d.coin && !d.seq).length < 2 && !G.drops.some((d) => d.seq)) {
         spawnDrop(pickDrop());
         SFX('ultReady');
         teachOnce('rig_drop_taught', '<b>Tap the glowing pickup</b> before it fades for a bonus.');
@@ -2216,8 +2252,17 @@
     return best;
   }
   function grabDrop(d) {
-    const i = G.drops.indexOf(d);
+    let i = G.drops.indexOf(d);
     if (i < 0) return false;
+    // VAULT: tap it a few times to crack it open
+    if (d.taps > 1) { d.taps--; d.hitT = 0.15; sparks(d.x, d.y, 6, DROPS[d.type].col); addText(d.x, d.y - 30, `${d.taps}`, DROPS[d.type].col, 16); SFX('hit'); return true; }
+    // CACHE: only the next number in order can be taken
+    if (d.seq) {
+      const grp = G.drops.filter((o) => o.grp === d.grp).sort((a, b) => a.seq - b.seq);
+      if (grp[0] !== d) { d.hitT = 0.25; SFX('click'); return true; }
+      if (grp.length > 1) { G.drops.splice(i, 1); sparks(d.x, d.y, 8, DROPS.cache.col); addText(d.x, d.y - 24, `${d.seq}`, DROPS.cache.col, 18); SFX('pickup'); return true; }
+    }
+    i = G.drops.indexOf(d);
     G.drops.splice(i, 1);
     G.grabStreak = G.t - (G.lastGrab || -99) < 7 ? (G.grabStreak || 0) + 1 : 1;
     G.lastGrab = G.t;
@@ -2236,18 +2281,42 @@
     addScore(100 * k);
     const D = DROPS[d.type];
     const w = G.wave;
-    if (d.type === 'surge') G.surgeT = 5;
-    else if (d.type === 'repair') G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.12);
-    else if (d.type === 'ore') G.od.charge = Math.min(odT(3), G.od.charge + 20);
-    else if (d.type === 'slowmo') G.slowT = Math.max(G.slowT, 2.2);
-    else if (d.type === 'jackpot') { addScore(1500); G.combo += 10; G.comboT = G.rigDef.comboWin || 1.6; G.comboPop = 1; G.zoomPunch = 0.05; }
-    else if (d.type === 'freeze') {
+    const grabEffect = (type, d, w) => {
+    if (type === 'surge') G.surgeT = 5;
+    else if (type === 'repair') G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.12);
+    else if (type === 'ore') G.od.charge = Math.min(odT(3), G.od.charge + 12);
+    else if (type === 'slowmo') G.slowT = Math.max(G.slowT, 2.2);
+    else if (type === 'barrier') G.barrier = 4;
+    else if (type === 'coolant') G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 4; } });
+    else if (type === 'cache') { G.od.charge = Math.min(odT(3), G.od.charge + 20); addScore(1000); }
+    else if (type === 'chain') {
+      let last = { x: d.x, y: d.y };
+      const hitSet = new Set();
+      for (let q = 0; q < 8; q++) {
+        let nx = null;
+        let bd = 420;
+        G.enemies.forEach((e) => { if (e.hp > 0 && !hitSet.has(e) && !e.under) { const dd = Math.hypot(e.x - last.x, e.y - last.y); if (dd < bd) { bd = dd; nx = e; } } });
+        if (!nx) break;
+        hitSet.add(nx);
+        G.beams.push({ x1: last.x, y1: last.y, x2: nx.x, y2: nx.y, life: 0.25, max: 0.25, w: 4 });
+        hitEnemy(nx, 60 + ST() * 14);
+        last = nx;
+      }
+      SFX('zap');
+    } else if (type === 'vault') {
+      G.od.charge = Math.min(odT(3), G.od.charge + 15);
+      const bonus = ['surge', 'strike', 'freeze', 'repair', 'barrier'][Math.floor(Math.random() * 5)];
+      addText(d.x, d.y - 44, `+ ${DROPS[bonus].name}`, DROPS[bonus].col, 15);
+      grabEffect(bonus, d, w);
+    }
+    else if (type === 'jackpot') { addScore(1500); G.combo += 10; G.comboT = G.rigDef.comboWin || 1.6; G.comboPop = 1; G.zoomPunch = 0.05; }
+    else if (type === 'freeze') {
       G.enemies.forEach((e) => {
         if (e.hp <= 0 || e.d.crate) return;
         e.slowT = 2.5; e.slowAmt = e.d.boss ? 0.5 : 0.95; e.frozen = true;
       });
       for (let q = 0; q < 2; q++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 420 + q * 120, life: 0.5, max: 0.5, col: P.cool });
-    } else if (d.type === 'strike') {
+    } else if (type === 'strike') {
       // bombs land on the thickest cluster of enemies
       let tgt = null;
       let bn = -1;
@@ -2266,13 +2335,256 @@
           onDone: () => { if (!G) return; boom(bx, by, 62); G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - bx, e.y - by) < 62 + e.d.r) hitEnemy(e, 50 + w * 14); }); G.shake = Math.max(G.shake, 5); SFX('explode'); } });
       }
     }
+    };
+    grabEffect(d.type, d, w);
     addText(d.x, d.y - 26, `${D.name}${G.grabStreak > 1 ? `  ×${G.grabStreak}` : ''}`, D.col, 17);
     if (D.txt) addText(d.x, d.y - 8, D.txt, P.label, 12);
     SFX(d.type === 'jackpot' ? 'levelUp' : 'buy');
     return true;
   }
+  // ---- Skill actions (tap during the run) ----------------------------------------------------------
+  // The rig turns itself; your hands are free for three things:
+  //  1. WEAK SPOTS: a gold reticle locks onto an enemy and shrinks. Tap it for a crit; tap when the rings meet for PERFECT.
+  //  2. PARRY: tap a red/blue warning circle (or the hull end of a beam line) just before it lands to block it.
+  //     Tapping in the last moment is PERFECT and reflects it at the shooter. Tap too early and that one can't be parried.
+  //  3. VENT: weapons heat up as they fire and slow down when overheated. Tap a hot part to vent it;
+  //     venting in the gold zone is PERFECT (a burst of fire rate). Chill mode has no heat.
+  // Skill (not kills) is now the main way to charge Overdrive.
+  const SK = {
+    weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)),
+    weakLife: () => (G.chill ? 1.9 : Math.max(1.0, 1.4 - ST() * 0.03)),
+    parryOpen: () => (G.chill ? 0.3 : 0.45), // fraction of the warning after which a tap parries
+    parryPerfect: () => (G.chill ? 0.68 : 0.8),
+    heatOn: () => !G.chill && !G.tut,
+    ventSweet: 0.62
+  };
+  const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav'];
+  function startSkill() {
+    G.weak = [];
+    G.weakT = 3;
+    G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 0; } });
+  }
+  function skillOre(n, x, y, label, col) {
+    const before = odTier();
+    G.od.charge = Math.min(odT(3), G.od.charge + n);
+    if (odTier() > before) SFX('ultReady');
+    if (label) addText(x, y - 24, label, col || P.gold, 16);
+  }
+  function addWeak(e, life) {
+    if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
+    const a = rand(0, TAU);
+    G.weak.push({ e, t: 0, life: life || SK.weakLife(), ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
+  }
+  function updateSkill(dt) {
+    if (G.tut || !G.weak) return;
+    // weak spots
+    G.weak.forEach((w) => { w.t += dt; });
+    G.weak = G.weak.filter((w) => {
+      if (w.e.hp > 0 && !w.e.under && w.t < w.life) return true;
+      if (w.e.hp > 0 && w.t >= w.life) G.weakStreak = 0;
+      return false;
+    });
+    G.weakT -= dt;
+    if (G.weakT <= 0) {
+      G.weakT = SK.weakEvery();
+      if (G.weak.length < 2) {
+        const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30);
+        if (pool.length) {
+          // prefer tougher enemies (they're worth it)
+          pool.sort((a, b) => b.hp - a.hp);
+          addWeak(pool[Math.floor(Math.random() * Math.min(pool.length, 4))]);
+          teachOnce('rig_weak_taught', '<b>Tap the gold target</b> on an enemy. Tap when the rings meet for PERFECT.');
+        }
+      }
+    }
+    if (!G.parryTold && G.marks.some((m) => m.hit && m.onDone)) {
+      G.parryTold = true;
+      teachOnce('rig_parry_taught', '<b>Tap a warning circle</b> just before it lands to block it. At the last moment it bounces back!');
+    }
+    // heat
+    const heatOn = SK.heatOn();
+    G.slots.forEach((s) => {
+      const p = s.part;
+      if (!p) return;
+      p.ventT = Math.max(0, (p.ventT || 0) - dt);
+      if (!heatOn || HEATLESS.includes(p.type)) { p.heat = 0; p.hot = false; return; }
+      if (p.fireT > (p._ft || 0) + 0.05) p.heat = Math.min(1, (p.heat || 0) + Math.max(0.035, stats(p).cd * 0.13) * (p.ventT > 0 ? 0.4 : 1));
+      p._ft = p.fireT;
+      p.heat = Math.max(0, (p.heat || 0) - dt * (p.hot ? 0.11 : 0.025));
+      if (!p.hot && p.heat >= 1) {
+        p.hot = true;
+        const w = slotWorld(G.slots.indexOf(s));
+        addText(w.x, w.y - 30, 'OVERHEAT', P.danger, 15);
+        smoke(w.x, w.y, 4);
+        SFX('hit');
+        teachOnce('rig_vent_taught', 'A part <b>overheated</b>. Tap a hot part to vent it. Vent in the <b>gold zone</b> for a boost.');
+      }
+      if (p.hot && p.heat <= 0.3) p.hot = false;
+    });
+  }
+  // fire-rate factor from heat (used where parts count down their cooldown)
+  const heatRate = (p) => (p.hot ? 0.4 : 1) * (p.ventT > 0 ? 1.5 : 1);
+  function weakAtScreen(sx, sy) {
+    let best = null;
+    let bd = Infinity;
+    (G.weak || []).forEach((w) => {
+      const p = toScreen(w.e.x + w.ox, w.e.y + w.oy);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(38, w.e.d.r * VS() + 18) && d < bd) { bd = d; best = w; }
+    });
+    return best;
+  }
+  function hitWeak(w) {
+    const i = G.weak.indexOf(w);
+    if (i < 0) return false;
+    G.weak.splice(i, 1);
+    const e = w.e;
+    const u = w.t / w.life;
+    const perfect = u >= 0.62;
+    G.weakStreak = (G.weakStreak || 0) + 1;
+    G.weakHits = (G.weakHits || 0) + 1;
+    const dmg = e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5));
+    const x = e.x + w.ox;
+    const y = e.y + w.oy;
+    G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
+    sparks(x, y, perfect ? 16 : 9, P.gold);
+    if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = perfect ? 0.8 : 0.4; }
+    hitEnemy(e, dmg, true);
+    addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
+    skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : 'CRIT!', P.gold);
+    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); G.perfects = (G.perfects || 0) + 1; }
+    SFX(perfect ? 'crit' : 'hit');
+    return true;
+  }
+  function markAtScreen(sx, sy) {
+    let best = null;
+    let bd = Infinity;
+    G.marks.forEach((m) => {
+      if (!m.hit || !m.onDone || m.fumbled) return;
+      const mx = m.line ? m.x2 : m.x;
+      const my = m.line ? m.y2 : m.y;
+      const p = toScreen(mx, my);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(40, (m.r || 30) * VS() + 16) && d < bd) { bd = d; best = m; }
+    });
+    return best;
+  }
+  function parry(m) {
+    const u = 1 - m.life / m.max;
+    const mx = m.line ? m.x2 : m.x;
+    const my = m.line ? m.y2 : m.y;
+    if (u < SK.parryOpen()) { // too early: this one can't be parried now
+      m.fumbled = true;
+      addText(mx, my - 18, 'TOO EARLY', P.danger, 14);
+      SFX('click');
+      return true;
+    }
+    const perfect = u >= SK.parryPerfect();
+    m.onDone = null;
+    m.life = 0;
+    G.parries = (G.parries || 0) + 1;
+    G.rings.push({ x: mx, y: my, r: 8, maxR: perfect ? 90 : 60, life: 0.35, max: 0.35, col: perfect ? P.gold : P.cool });
+    sparks(mx, my, 12, perfect ? P.gold : P.cool);
+    const src = m.hit;
+    if (perfect && src && src.hp > 0) {
+      G.beams.push({ x1: mx, y1: my, x2: src.x, y2: src.y, life: 0.2, max: 0.2, w: 7 });
+      hitEnemy(src, src.d.boss ? src.maxHp * 0.03 : Math.max(40, src.maxHp * 0.6), true);
+      G.perfects = (G.perfects || 0) + 1;
+    }
+    addScore(perfect ? 150 : 60);
+    skillOre(perfect ? 4 : 2, mx, my, perfect ? 'PERFECT PARRY!' : 'BLOCKED', perfect ? P.gold : P.cool);
+    SFX(perfect ? 'crit' : 'deploy');
+    return true;
+  }
+  function ventAt(i) {
+    const p = G.slots[i] && G.slots[i].part;
+    if (!p || !SK.heatOn() || HEATLESS.includes(p.type)) return false;
+    const w = slotWorld(i);
+    if (p.hot) { p.heat = 0; p.hot = false; addText(w.x, w.y - 26, 'VENTED', P.cool, 14); smoke(w.x, w.y, 5); SFX('deploy'); return true; }
+    if ((p.heat || 0) >= SK.ventSweet) {
+      p.heat = 0; p.ventT = 4;
+      G.perfects = (G.perfects || 0) + 1;
+      G.rings.push({ x: w.x, y: w.y, r: 8, maxR: 60, life: 0.35, max: 0.35, col: P.gold });
+      skillOre(1, w.x, w.y, 'PERFECT VENT!', P.gold);
+      addScore(80);
+      SFX('crit');
+      return true;
+    }
+    if ((p.heat || 0) > 0.2) { p.heat = Math.max(0, p.heat - 0.25); addText(w.x, w.y - 26, 'TOO SOON', P.soft, 13); SFX('click'); return true; }
+    return false;
+  }
+  function drawSkill() {
+    if (!G.weak) return;
+    if (G.barrier > 0) { // BARRIER pickup: a dashed bubble, one segment per hit left
+      ctx.save();
+      ctx.strokeStyle = '#8FE3FF'; ctx.lineWidth = 4; ctx.globalAlpha = 0.75;
+      for (let k = 0; k < G.barrier; k++) { const a0 = G.t * 0.8 + (k / 4) * TAU; ctx.beginPath(); ctx.arc(0, 0, SLOT_R + 38, a0, a0 + TAU / 4 - 0.25); ctx.stroke(); }
+      ctx.restore();
+    }
+    // weak-spot reticles: an outer ring closes in on the inner one; when they meet it's PERFECT
+    G.weak.forEach((w) => {
+      const e = w.e;
+      const x = e.x + w.ox;
+      const y = e.y + w.oy;
+      const u = w.t / w.life;
+      const r0 = Math.max(18, e.d.r * 0.85) * wtx();
+      const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / 0.62));
+      const hot = u >= 0.62;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(x, y, r0 * 2.2, '255,214,107', hot ? 0.55 : 0.3);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = hot ? '#FFFFFF' : P.gold; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0 * 0.4, y + Math.sin(a) * r0 * 0.4); ctx.lineTo(x + Math.cos(a) * r0 * 0.85, y + Math.sin(a) * r0 * 0.85); ctx.stroke(); }
+      if (!hot) { ctx.globalAlpha = 0.85; ctx.lineWidth = 2.5; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
+      ctx.restore();
+    });
+    // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
+    G.marks.forEach((m) => {
+      if (!m.hit || !m.onDone) return;
+      const u = 1 - m.life / m.max;
+      const mx = m.line ? m.x2 : m.x;
+      const my = m.line ? m.y2 : m.y;
+      const r = (m.r || 26) * 0.8;
+      ctx.save();
+      if (m.fumbled) { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(mx - r * 0.5, my - r * 0.5); ctx.lineTo(mx + r * 0.5, my + r * 0.5); ctx.moveTo(mx + r * 0.5, my - r * 0.5); ctx.lineTo(mx - r * 0.5, my + r * 0.5); ctx.stroke(); ctx.restore(); return; }
+      if (u >= SK.parryOpen()) {
+        const perfect = u >= SK.parryPerfect();
+        ctx.strokeStyle = perfect ? P.gold : '#FFFFFF';
+        ctx.lineWidth = perfect ? 4 : 2.5;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.stroke();
+        if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
+      }
+      ctx.restore();
+    });
+  }
+  // heat gauge around each weapon (drawn in slot space by drawSlot)
+  function drawHeat(p) {
+    if (!SK.heatOn() || HEATLESS.includes(p.type) || !(p.heat > 0.05 || p.hot)) return;
+    const R = 24;
+    const a0 = Math.PI * 0.75;
+    const span = Math.PI * 1.5;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,214,107,0.55)'; ctx.lineWidth = 6; // the gold vent zone
+    ctx.beginPath(); ctx.arc(0, 0, R, a0 + span * SK.ventSweet, a0 + span); ctx.stroke();
+    const h = p.hot ? 1 : p.heat;
+    ctx.strokeStyle = p.hot ? (Math.sin(G.t * 16) > 0 ? P.danger : '#FFFFFF') : h >= SK.ventSweet ? '#FFFFFF' : h > 0.4 ? '#FF9A3C' : '#8FE3A8';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span * h); ctx.stroke();
+    if (p.ventT > 0) { ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 30, '143,227,255', 0.3); }
+    ctx.restore();
+  }
   function dropOre(e) {
-    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1);
+    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1) * 0.5;
+    n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
@@ -2450,7 +2762,7 @@
     const fm = 1 / (1 + 0.45 * (G.frozenHull || 0)); // Cryo Beetles stiffen the turning
     if (kd) { rig.vel += kd * 9 * dt * fm; noteRotate(dt * 2); }
     if (kd || drag) { rig.target = null; G.manualT = G.t; }
-    if (G.chill && G.state === 'playing' && G.t - G.manualT > 1.6) autoTurn();
+    if (G.state === 'playing' && G.t - G.manualT > 1.6) autoTurn();
     if (!drag && rig.target != null) { // smooth turn toward a tapped direction
       const df = angDiff(rig.target, rig.angle);
       const step = clamp(df, -7 * dt * fm, 7 * dt * fm);
@@ -2491,6 +2803,7 @@
       });
       if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice. The rig keeps shooting either way, turning just helps.', 3.5); }
       updateDrops(dt);
+      updateSkill(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
@@ -4223,6 +4536,10 @@
     else if (type === 'repair') { ctx.rect(-r * 0.14, -r * 0.55, r * 0.28, r * 1.1); ctx.rect(-r * 0.55, -r * 0.14, r * 1.1, r * 0.28); ctx.fill(); }
     else if (type === 'ore') { ctx.moveTo(0, -r * 0.6); ctx.lineTo(r * 0.45, 0); ctx.lineTo(0, r * 0.6); ctx.lineTo(-r * 0.45, 0); ctx.closePath(); ctx.fill(); }
     else if (type === 'slowmo') { ctx.arc(0, 0, r * 0.5, 0, TAU); ctx.moveTo(0, 0); ctx.lineTo(0, -r * 0.35); ctx.moveTo(0, 0); ctx.lineTo(r * 0.25, r * 0.1); ctx.stroke(); }
+    else if (type === 'barrier') { ctx.arc(0, r * 0.25, r * 0.6, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.beginPath(); ctx.arc(0, r * 0.25, r * 0.3, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    else if (type === 'chain') { ctx.moveTo(-r * 0.5, -r * 0.45); ctx.lineTo(r * 0.1, -r * 0.1); ctx.lineTo(-r * 0.15, r * 0.1); ctx.lineTo(r * 0.5, r * 0.5); ctx.stroke(); }
+    else if (type === 'coolant') { ctx.moveTo(0, -r * 0.6); ctx.quadraticCurveTo(r * 0.5, 0, 0, r * 0.5); ctx.quadraticCurveTo(-r * 0.5, 0, 0, -r * 0.6); ctx.fill(); }
+    else if (type === 'vault') { ctx.rect(-r * 0.5, -r * 0.4, r, r * 0.8); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, TAU); ctx.fill(); }
     else { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU; const rr = k % 2 ? r * 0.27 : r * 0.62; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
   }
   function drawDrops() {
@@ -4237,7 +4554,7 @@
       const rgb = d.coin ? '255,214,107' : DROPS[d.type].rgb;
       const y = d.y + Math.sin(G.t * 3 + d.ph) * 3;
       ctx.save();
-      ctx.translate(d.x, y);
+      ctx.translate(d.x + (d.hitT > 0 ? Math.sin(G.t * 90) * 4 : 0), y);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, r * 2.4, rgb, 0.5 + Math.sin(G.t * 8 + d.ph) * 0.15); ctx.restore();
       if (d.coin) {
         ctx.scale(Math.max(0.25, Math.abs(Math.cos(G.t * 5 + d.ph))), 1);
@@ -4251,7 +4568,12 @@
         ctx.beginPath(); ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, left / d.life));
         ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1;
         ctx.fillStyle = col; ctx.strokeStyle = col;
-        dropIcon(d.type, r);
+        if (d.seq) {
+          const nextUp = G.drops.filter((o) => o.grp === d.grp).sort((a, b) => a.seq - b.seq)[0] === d;
+          ctx.font = `700 ${Math.round(r * 1.2)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.globalAlpha = nextUp ? 1 : 0.45; ctx.fillText(String(d.seq), 0, 1); ctx.globalAlpha = 1;
+        } else dropIcon(d.type, r);
+        if (d.taps > 1) for (let k = 0; k < d.taps; k++) { ctx.beginPath(); ctx.arc((k - (d.taps - 1) / 2) * 9, r + 12, 3, 0, TAU); ctx.fill(); }
       }
       ctx.restore();
     });
@@ -4386,6 +4708,7 @@
     ctx.rotate(p.dispA === null || p.dispA === undefined ? pos.a : p.dispA);
     drawTurretHead(p);
     ctx.restore();
+    if (G.state === 'playing' || G.state === 'paused') drawHeat(p);
     // level pips
     if (p.lvl >= 3) drawStar(0, -26, 6.5);
     else for (let k = 0; k < p.lvl; k++) { ctx.beginPath(); ctx.arc(-3 * (p.lvl - 1) + k * 6, -24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
@@ -5045,6 +5368,7 @@
     drawOre();
     drawDrops();
     drawRig();
+    drawSkill();
     drawDrones();
     drawEffects();
     drawRockets();
@@ -5333,7 +5657,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29f';
+  const NEWS_VER = '2026-11-29g';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -5343,9 +5667,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li>Runs are now <b>15 waves</b>, with a boss every 3.</li>
-      <li><b>5 new bosses</b>, and a final boss on wave 15.</li>
-      <li><b>4 outrigger slots</b> open late in the run: room for more guns.</li></ul>`;
+      <ul><li>The rig <b>aims itself</b>. Your job is to tap.</li>
+      <li>Tap <b>gold targets</b>, <b>warning circles</b> (parry!) and <b>hot guns</b> (vent).</li>
+      <li>New pickups: Vault, Cache, Barrier, Chain Bolt, Coolant. Chill is the easy mode.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -5488,6 +5812,12 @@
     if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10) { activateOverdrive(); return; }
     const pick = dropAtScreen(ev.clientX, ev.clientY);
     if (pick) { grabDrop(pick); return; }
+    const wk = weakAtScreen(ev.clientX, ev.clientY);
+    if (wk) { hitWeak(wk); return; }
+    const mk = markAtScreen(ev.clientX, ev.clientY);
+    if (mk) { parry(mk); return; }
+    const si = slotUnderScreen(ev.clientX, ev.clientY);
+    if (si >= 0 && ventAt(si)) return;
     const d = dialPos();
     const onDial = Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < d.r + 10;
     const origin = onDial ? d : viewCenter();
@@ -5527,7 +5857,7 @@
     if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350
       && Math.hypot(ev.clientX - viewCenter().x, ev.clientY - viewCenter().y) < (HULL_R + 8) * VS()) {
       repulse();
-    } else if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350) {
+    } else if (false) {
       const c = viewCenter();
       const a = Math.atan2(ev.clientY - c.y, ev.clientX - c.x);
       G.rig.target = a + Math.PI / 2;
@@ -5733,5 +6063,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
