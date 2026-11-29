@@ -714,9 +714,11 @@
   resize();
   let G = null;
   // in the reward screen the rig sits a little higher so the cards don't cover it
+  let rewardTop = 0;
   function viewCenter() {
     if (!G || G.state === 'title') return W >= 900 ? { x: W * 0.7, y: H / 2 } : { x: W / 2, y: H * 0.6 };
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
+    if (up && rewardTop > 0 && rewardTop < H / 2 + 150) return { x: W / 2, y: Math.max(H * 0.2, rewardTop / 2 + 12) };
     return { x: W / 2, y: H / 2 - up };
   }
   // in-world text keeps a readable size when the view is zoomed out (phones)
@@ -3671,9 +3673,16 @@
     clearTimeout(bannerTimer); $('hud-banner').classList.add('hidden');
     // during the reward / placing screens the bottom is busy, so tips sit at the top
     el.classList.toggle('top', !!G && (G.state === 'reward' || G.state === 'placing'));
+    stackCoach();
     void el.offsetWidth;
     clearTimeout(coachTimer);
     if (secs) coachTimer = setTimeout(() => el.classList.add('hidden'), secs * 1000);
+  }
+  // a tip at the top never sits on an unlock pop-up: it moves just below it
+  function stackCoach() {
+    const el = $('coach'); const t = $('toast');
+    if (el.classList.contains('top') && !t.classList.contains('hidden')) el.style.top = `${Math.round(t.getBoundingClientRect().bottom + 8)}px`;
+    else el.style.top = '';
   }
   function hideCoach() { clearTimeout(coachTimer); $('coach').classList.add('hidden'); }
   function finishTutorial() {
@@ -6077,8 +6086,8 @@
     const c = viewCenter();
     let bottomPad = G.state === 'reward' ? 300 : (G.state === 'placing' ? 110 : 48);
     if (G.state === 'reward') { // keep the arrows above the card panel (it is taller on phones)
-      const rp = document.querySelector('#reward:not(.hidden) .reward-panel');
-      if (rp) { const top = rp.getBoundingClientRect().top; if (top > 0 && top < H) bottomPad = clamp(H - top + 34, 120, H - c.y - 50); }
+      const top = rewardTop;
+      if (top > 0 && top < H) bottomPad = clamp(H - top + 34, 120, H - c.y - 50);
     }
     list.forEach((w) => {
       const dx = Math.cos(w.a);
@@ -6381,6 +6390,9 @@
     ctx.restore();
   }
   function render() {
+    // where the card panel starts (phones stack the cards tall, so the rig moves up into the space above them)
+    rewardTop = 0;
+    if (G && G.state === 'reward') { const rp = document.querySelector('#reward:not(.hidden) .reward-panel'); if (rp) rewardTop = rp.getBoundingClientRect().top; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = GFX.ground;
     ctx.fillRect(0, 0, W, H);
@@ -6502,7 +6514,8 @@
     t.classList.remove('hidden');
     void t.offsetWidth;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add('hidden'), 4200);
+    toastTimer = setTimeout(() => { t.classList.add('hidden'); stackCoach(); }, 4200);
+    stackCoach();
   }
   function unlock(kind, id) {
     const sv = loadSave();
