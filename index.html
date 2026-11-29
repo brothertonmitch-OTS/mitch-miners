@@ -44,7 +44,7 @@
   <div id="reward" class="hidden">
     <div class="reward-panel panel">
       <div class="kicker" id="reward-kicker">WAVE 1 CLEARED</div>
-      <div class="reward-head"><div class="reward-title">Pick a new part</div><button id="btn-reroll" class="btn small hidden">Reroll</button></div>
+      <div class="reward-head"><div class="reward-title" id="reward-title">Pick a new part</div><button id="btn-reroll" class="btn small hidden">Reroll</button></div>
       <div id="reward-cards" class="reward-cards"></div>
       <div class="reward-next" id="reward-next"></div>
     </div>
@@ -73,6 +73,10 @@
       <div id="rig-list" class="rig-list"></div>
       <p id="rig-blurb" class="rig-blurb"></p>
 
+      <div class="kicker">DIG SITE</div>
+      <div id="site-list" class="site-list"></div>
+      <p id="site-desc" class="rig-blurb"></p>
+
       <div class="kicker">DIFFICULTY</div>
       <div id="hz-list" class="hz-list"></div>
       <p id="hz-desc" class="rig-blurb"></p>
@@ -88,17 +92,18 @@
         <div class="features">
           <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It shoots by itself</b><span>Each part guards one side. Turn the rig with the dial (or drag, or A/D) to point more guns at the danger.</span></div></div>
           <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Collect 3 → Evolve</b><span>Get the same part three times and it evolves into a super-part.</span></div></div>
+          <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Defend the field</b><span>Some parts (Sentry, Mine, Barricade) go anywhere in the dig site. Put them in the lanes you know enemies use.</span></div></div>
           <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>Learn the waves</b><span>Each wave comes from the same directions every run. Point the gold notch at a pack before it arrives for a Perfect Read.</span></div></div>
           <div class="feature"><img data-icon="ore" alt="" /><div><b>Spend or save ore</b><span>Kills drop ore for Overdrive. Use it early, or save up for a Meltdown.</span></div></div>
         </div>
       </details>
 
       <div class="evo-shelf">
-        <div class="kicker">PARTS · <span id="bp-count">6 / 14</span></div>
+        <div class="kicker">PARTS · <span id="bp-count">-</span></div>
         <div id="bp-list" class="evo-list"></div>
       </div>
       <div class="evo-shelf">
-        <div class="kicker">EVOLUTIONS FOUND · <span id="evo-count">0 / 14</span></div>
+        <div class="kicker">EVOLUTIONS FOUND · <span id="evo-count">-</span></div>
         <div id="evo-list" class="evo-list"></div>
       </div>
       <div class="title-row settings">

@@ -72,6 +72,13 @@
       short: 'Slams the ground: hurts and shoves back everything near the rig, in every direction.' },
     booster: { name: 'Booster Coil', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
       short: 'Doesn’t shoot. The two parts next to it fire 30% faster.' },
+    // field defenses: placed anywhere in the dig site instead of on the rig
+    sentry: { name: 'Sentry Post', sprite: 'tool:gear_turret', unlock: 0, field: true, arc: TAU, range: 240, cd: 0.55, dmg: 12,
+      short: 'Place it anywhere in the field. Shoots enemies near it in every direction.' },
+    mine: { name: 'Proximity Mine', sprite: 'tool:gear_turret', unlock: 1, field: true, arc: 0, range: 0, cd: 3.5, dmg: 60, aoe: 75,
+      short: 'Place it in an enemy lane. Explodes when enemies get close, then re-arms.' },
+    barricade: { name: 'Barricade', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: 0, range: 0, cd: 1, dmg: 0, hp: 400,
+      short: 'A wall in the field. Enemies in that lane must chew through it. Rebuilt every wave.' },
     rocket: { name: 'Rocket Pod', sprite: 'tool:gear_turret', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
       short: 'Fires homing rockets that chase enemies and explode.' }
   };
@@ -92,32 +99,52 @@
     saw: { name: 'Buzzsaw Ring', short: 'Twin giant blades, and it hurls piercing saw discs at far enemies.', st: { dmg: 14, range: 175, arc: Math.PI / 4 + 0.35 } },
     quake: { name: 'Seismic Hammer', short: 'A huge slam that reaches far and stuns everything it hits.', st: { dmg: 45, cd: 2.4 } },
     booster: { name: 'Reactor Core', short: 'Neighbours fire 60% faster and hit 25% harder.', st: {} },
+    sentry: { name: 'Watchtower', short: 'A tall twin-barrel tower with long range.', st: { dmg: 18, cd: 0.3, range: 320 } },
+    mine: { name: 'Cluster Mine', short: 'A huge blast that re-arms fast.', st: { dmg: 95, cd: 2.2 } },
+    barricade: { name: 'Spiked Wall', short: 'Twice as tough, and spikes hurt anything chewing on it.', st: {} },
     rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } }
   };
-  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket'];
+  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'sentry', 'mine', 'barricade'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
-    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5' };
+    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run' };
   const RIGS = {
-    prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon', 'cannon', 'cannon', 'cannon'], blurb: 'Four cannons and a sturdy hull. A solid all-rounder.' },
-    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', 'shield', 'cannon', 'shield'], how: 'Clear wave 4', blurb: 'Two cannons, two shields and a thick hull that patches up more between waves.' },
-    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon', 'cannon', 'cannon', 'cannon'], how: 'Fire a Meltdown', blurb: 'Thin hull, but Overdrive needs 30% less ore.' },
-    tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['cannon', 'zapper', 'cannon', 'flak'], how: 'Find 3 evolutions', blurb: 'Starts with mixed parts and picks from 4 cards instead of 3.' },
-    golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3], 'cannon', 'cannon', 'cannon'], how: 'Win a run', blurb: 'Starts with a Gatling Rig already evolved.' },
-    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2], 'cannon', 'cannon', 'cannon'], how: 'Get 10 Perfect Reads in one run', blurb: 'Front cannon starts at Lv 2, and Perfect Reads give double ore.' }
+    prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'One cannon and a sturdy hull. Build it your way.' },
+    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'A cannon, a rear shield and a thick hull that patches up more between waves.' },
+    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Thin hull, but Overdrive needs 30% less ore.' },
+    tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'Starts with a Zapper and picks from 4 cards instead of 3.' },
+    golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'Starts with a Gatling Rig already evolved.' },
+    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 10 Perfect Reads in one run', blurb: 'Starts with a Lv 2 cannon, and Perfect Reads give double ore.' },
+    trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'One cannon plus a Sentry and a Mine in the field. Field defenses hit 30% harder and you get 2 extra field spots.' }
   };
-  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'golden'];
+  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'golden'];
+  // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
+  const SITES = {
+    quarry: { name: 'Copper Quarry', seed: 0, twist: 'The classic dig. No surprises.',
+      ink: {}, bp: {} },
+    frost: { name: 'Frost Shelf', seed: 1000, spd: 0.9, extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
+      ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
+      bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
+    magma: { name: 'Magma Vents', seed: 2000, vents: true, how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
+      ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
+      bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
+    crystal: { name: 'Crystal Caverns', seed: 3000, oreMul: 1.5, how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
+      ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
+      bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
+  };
+  const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal'];
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
-    { name: 'Hazard 1', desc: 'Enemies have 12% more health.', hp: 1.12 },
+    { name: 'Hazard 1', desc: 'Enemies have 30% more health than Normal.', hp: 1.3 },
     { name: 'Hazard 2', desc: 'Enemies are 8% faster and warnings come later.', spd: 1.08, warn: 0.3 },
     { name: 'Hazard 3', desc: 'Elite enemies appear: double health, gold glow, triple ore.', elite: 0.1 },
     { name: 'Hazard 4', desc: 'The crew patches the hull less between waves.', heal: -0.12 },
     { name: 'Hazard 5', desc: 'Bosses have 25% more health.', boss: 1.25 }
   ];
   function hazardMods(level) {
-    const m = { hp: 1, spd: 1, warn: 0, elite: 0, heal: 0, boss: 1, level };
+    // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
+    const m = { hp: 0.85, spd: 1, warn: 0, elite: 0, heal: 0, boss: 1, level };
     for (let k = 1; k <= level; k++) {
       const h = HAZ[k];
       if (h.hp) m.hp *= h.hp;
@@ -148,6 +175,9 @@
     s.hzWin = s.hzWin || {};
     s.hazard = Math.min(s.hazard || 0, s.hz);
     s.scrap = s.scrap || 0;
+    s.sites = s.sites || ['quarry'];
+    s.site = SITES[s.site] && s.sites.includes(s.site) ? s.site : 'quarry';
+    s.fieldPlaced = s.fieldPlaced || 0;
     s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
@@ -171,7 +201,7 @@
     mortar_crab: { hp: 65, spd: 36, dmg: 10, r: 19, kind: 'mortar', stop: 400 },
     shield_drone: { hp: 48, spd: 92, dmg: 4, bite: 3, r: 16, kind: 'melee' },
     laser_sentinel: { hp: 75, spd: 34, dmg: 18, r: 19, kind: 'beam', stop: 360 },
-    boss_excavator: { hp: 900, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, name: 'MK-IX CORE EXCAVATOR' },
+    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, name: 'MK-IX CORE EXCAVATOR' },
     boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, name: 'PYROCLAST MATRIARCH' }
   };
   const ROSTER = [null,
@@ -197,15 +227,21 @@
   let S = 1;
   let spawnR = 600;
   function resize() {
-    W = window.innerWidth;
-    H = window.innerHeight;
+    // phones: use the area actually visible (the browser toolbar can hide part of 100vh)
+    const vv = window.visualViewport;
+    W = Math.round(vv ? vv.width : window.innerWidth);
+    H = Math.round(vv ? vv.height : window.innerHeight);
+    cv.style.width = `${W}px`;
+    cv.style.height = `${H}px`;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.floor(W * dpr);
     cv.height = Math.floor(H * dpr);
-    S = clamp(Math.min(W / 1000, H / 760), 0.55, 1.6);
+    S = clamp(Math.min(W / 820, H / 760), 0.4, 1.6);
     spawnR = Math.hypot(W, H) / 2 / S + 50;
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
   resize();
   let G = null;
   // in the reward screen the rig sits a little higher so the cards don't cover it
@@ -237,18 +273,27 @@
   }
   let tutorial = true;
   try { tutorial = localStorage.getItem('rig_tutorial_done') !== '1'; } catch (e) { /* default on */ }
+  function newField(type, x, y, lvl = 1) {
+    const p = newPart(type, lvl);
+    p.x = x; p.y = y;
+    p.maxHp = (PARTS[type].hp || 0) * (lvl >= 3 ? 2 : 1 + (lvl - 1) * 0.4);
+    p.hp = p.maxHp;
+    p.dispA = Math.atan2(-y, -x);
+    return p;
+  }
   function newGame() {
     const slots = SLOT_ANGS.map((ang, i) => ({ ang, part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
     // start: cannons facing N, E, S, W (the rig can hold on its own)
     const sv = loadSave();
     const def = RIGS[sv.choice];
-    START_OPEN.forEach((i, k) => { const s = def.start[k]; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
+    START_OPEN.forEach((i, k) => { const s = def.start[k]; if (!s) return; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
+    applySite(sv.site);
     G = {
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: def.hp + sv.ws.hull * 25, maxHp: def.hp + sv.ws.hull * 25, drill: 0, hurtT: 0 },
       hz: hazardMods(sv.hazard), ws: sv.ws, rerolls: sv.ws.reroll,
-      rigId: sv.choice, rigDef: def, newUnlocks: [],
-      slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0,
+      rigId: sv.choice, rigDef: def, newUnlocks: [], siteId: sv.site, site: SITES[sv.site],
+      slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
       od: { charge: sv.ws.ore * 10, active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
@@ -281,11 +326,11 @@
     const prev = ROSTER[w - 1] || [];
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
-    const n = 3 + w;
+    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0);
     const gap = Math.max(2.0, 4.2 - w * 0.4);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
     // the direction sequence is the SAME every run, so players can learn it
-    const script = seeded(4242 + w * 7919);
+    const script = seeded(4242 + ((G && G.site && G.site.seed) || 0) + w * 7919);
     const spick = (arr) => arr[Math.floor(script() * arr.length)];
     let lastDir = null;
     for (let k = 0; k < n; k++) {
@@ -330,6 +375,7 @@
   }
   const incoming = (p) => p.announced && G.waveT < p.t + p.types.length * 0.22 + 4;
   function startWave() {
+    if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
@@ -343,6 +389,7 @@
     }
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
+    G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
     showUI();
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS!` : `WAVE ${G.wave}${G.wave > 1 ? ' · ENEMIES FASTER ▲' : ''}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
@@ -354,7 +401,7 @@
     const hpMul = (d.boss ? G.hz.boss : (1 + (G.wave - 1) * 0.1) * G.hz.hp) * (elite ? 2 : 1);
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
-    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd, elite,
+    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd * (G.site.spd || 1), elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     G.enemies.push(e);
@@ -656,6 +703,122 @@
       }
     });
   }
+  // ---- Field defenses ------------------------------------------------------------------------------------
+  function updateField(dt) {
+    const rate = G.od.active > 0 ? G.od.rate : 1;
+    G.field.forEach((f) => {
+      f.anim = Math.min(1, f.anim + dt * 2.2);
+      f.fireT = Math.max(0, f.fireT - dt);
+      f.hitT = Math.max(0, (f.hitT || 0) - dt);
+      f.evoT = Math.max(0, (f.evoT || 0) - dt);
+      const st = stats(f);
+      st.dmg *= G.rigDef.fieldDmg || 1;
+      if (f.type === 'sentry') {
+        f.cd -= dt * rate;
+        if (f.cd > 0) return;
+        let tg = null;
+        let bd = st.range;
+        G.enemies.forEach((e) => { if (e.hp > 0 && e.spawnT > 0.3) { const dd = Math.hypot(e.x - f.x, e.y - f.y) - e.d.r; if (dd < bd) { bd = dd; tg = e; } } });
+        if (!tg) { f.cd = 0.15; return; }
+        f.cd = st.cd;
+        const a = Math.atan2(tg.y - f.y, tg.x - f.x);
+        f.dispA = a;
+        f.fireT = 0.12;
+        const n = f.lvl >= 3 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * 7;
+          G.shots.push({ x: f.x - Math.sin(a) * off, y: f.y + Math.cos(a) * off, vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: st.dmg, life: 0.7, r: 4 });
+        }
+        muzzle(f.x + Math.cos(a) * 18, f.y + Math.sin(a) * 18, a);
+        if (Math.random() < 0.4) SFX('shoot');
+      } else if (f.type === 'mine') {
+        if (f.cd > 0) { f.cd -= dt * rate; return; }
+        const trig = G.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - f.x, e.y - f.y) < 34 + e.d.r);
+        if (!trig) return;
+        const aoe = f.lvl >= 3 ? 105 : PARTS.mine.aoe + (f.lvl - 1) * 12;
+        f.cd = st.cd;
+        boom(f.x, f.y, aoe);
+        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - f.x, e.y - f.y) < aoe + e.d.r) hitEnemy(e, st.dmg); });
+        G.shake = Math.max(G.shake, 5);
+        SFX('explode');
+      }
+    });
+  }
+  // what tapping a spot in the field would do while placing a field defense
+  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0); }
+  function fieldTarget(wx, wy) {
+    let near = null;
+    let nd = 40;
+    G.field.forEach((f) => { const d = Math.hypot(f.x - wx, f.y - wy); if (d < nd) { nd = d; near = f; } });
+    if (near) {
+      if (near.type === G.placing && near.lvl < 3) return { act: 'upgrade', f: near };
+      if (G.field.length >= fieldCap()) return { act: 'replace', f: near };
+      return null;
+    }
+    const r = Math.hypot(wx, wy);
+    if (r < SLOT_R + 50 || r > FIELD_MAX_R) return null;
+    if (G.field.length >= fieldCap()) return null;
+    return { act: 'add' };
+  }
+  const FIELD_MAX_R = 430;
+  function fieldPlace(wx, wy) {
+    const t = fieldTarget(wx, wy);
+    if (!t) return false;
+    let evolved = false;
+    if (t.act === 'upgrade') {
+      const f = t.f;
+      f.lvl++;
+      f.anim = 0;
+      f.maxHp = (PARTS[f.type].hp || 0) * (f.lvl >= 3 ? 2 : 1 + (f.lvl - 1) * 0.4);
+      f.hp = f.maxHp;
+      if (f.lvl >= 3) { evolved = true; evolvePart(f, { x: f.x, y: f.y }); } else {
+        SFX('merge');
+        G.rings.push({ x: f.x, y: f.y, r: 10, maxR: 60, life: 0.45, max: 0.45, col: P.gold });
+        addText(f.x, f.y - 30, 'UPGRADED  ●●', P.gold, 15);
+      }
+    } else {
+      if (t.act === 'replace') G.field.splice(G.field.indexOf(t.f), 1);
+      const x = t.act === 'replace' ? t.f.x : wx;
+      const y = t.act === 'replace' ? t.f.y : wy;
+      G.field.push(newField(G.placing, x, y));
+      SFX('deploy');
+      G.rings.push({ x, y, r: 6, maxR: 50, life: 0.35, max: 0.35, col: P.line });
+      sparks(x, y, 10, P.gold);
+      G.fieldPlaced++;
+      const sv = loadSave();
+      sv.fieldPlaced++;
+      writeSave(sv);
+      if (G.fieldPlaced >= 3) unlock('bp', 'barricade');
+      if (sv.fieldPlaced >= 10) unlock('rig', 'trapper');
+    }
+    finishPlacement(evolved);
+    return true;
+  }
+  // Magma Vents: lava vents erupt in turn, burning enemies on top of them
+  function ventSpots() {
+    if (!G.vents) {
+      const r = seeded(777 + G.site.seed);
+      G.vents = [0, 1, 2, 3].map((k) => { const a = (k / 4) * TAU + r() * 1.2; const d = 230 + r() * 140; return { x: Math.cos(a) * d, y: Math.sin(a) * d }; });
+    }
+    return G.vents;
+  }
+  function updateVents(dt) {
+    G.ventT -= dt;
+    if (G.ventT > 0) return;
+    G.ventT = 5.5;
+    const v = ventSpots()[G.ventI++ % 4];
+    G.marks.push({ x: v.x, y: v.y, r: 75, life: 1.2, max: 1.2, col: '#FF7A2E',
+      onDone: () => {
+        if (!G) return;
+        G.fx.push({ x: v.x, y: v.y, vx: 0, vy: 0, life: 0.25, max: 0.25, kind: 'flash', size: 110 });
+        for (let k = 0; k < 10; k++) fire(v.x + rand(-40, 40), v.y + rand(-40, 40), rand(14, 24));
+        G.rings.push({ x: v.x, y: v.y, r: 10, maxR: 90, life: 0.4, max: 0.4, col: '#FF7A2E' });
+        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - v.x, e.y - v.y) < 75 + e.d.r) hitEnemy(e, 40 + G.wave * 8); });
+        decal(v.x, v.y, 50, 'scorch');
+        G.shake = Math.max(G.shake, 3);
+        SFX('explode');
+      } });
+  }
   // drones circle the rig and shoot whatever is closest to them
   function dronePos(i, k, n) {
     const a = G.t * 0.9 + (k * TAU) / n + i * 0.8;
@@ -758,6 +921,24 @@
         const spd = e.spd * slowMul * (e.spawnT < 0.4 ? 0.4 : 1) * (dist > 480 ? (d.boss ? 1.6 : 2) : 1);
         e.x += ux * spd * dt; e.y += uy * spd * dt;
       }
+      for (const b of G.field) {
+        if (b.type !== 'barricade' || b.hp <= 0) continue;
+        const bx = e.x - b.x;
+        const by = e.y - b.y;
+        const bd = Math.hypot(bx, by);
+        const minD = 44 + d.r;
+        if (bd >= minD) continue;
+        // pushed back along its own path: it is stuck at the wall until the wall breaks
+        const out = (minD - bd) * 0.9 + 0.5;
+        const rr = Math.hypot(e.x, e.y) || 1;
+        e.x += (e.x / rr) * out; e.y += (e.y / rr) * out;
+        b.hp -= (d.bite || d.dmg * 0.4) * (d.boss ? 5 : 1.6) * dt * slowMul;
+        b.hitT = 0.12;
+        if (e.state === 'dash') { b.hp -= d.dmg * 3; e.state = 'move'; G.shake = Math.max(G.shake, 4); }
+        if (b.lvl >= 3) { e.thornT = (e.thornT || 0) - dt; if (e.thornT <= 0) { e.thornT = 0.5; hitEnemy(e, 10); } }
+        if (b.hp <= 0) { burst(b.x, b.y, 14, GFX.metalL, 160); smoke(b.x, b.y, 4); SFX('barrel'); addText(b.x, b.y - 30, 'WALL DOWN', P.danger, 14); }
+      }
+      if (e.hp <= 0) continue;
       if (dist <= SLOT_R + d.r * 0.45 && (d.kind === 'melee' || d.kind === 'charge')) {
         const la = angDiff(ang, rig.angle);
         // only 3 can cling to each quarter of the hull; the rest crowd just outside
@@ -920,6 +1101,7 @@
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   function dropOre(e) {
     let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 3 : 1);
+    if (G.site.oreMul) n = Math.floor(n * G.site.oreMul + (Math.random() < (n * G.site.oreMul) % 1 ? 1 : 0));
     let bonus = 0;
     G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5; });
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
@@ -1104,6 +1286,8 @@
       });
       if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice! The rig keeps fighting whether you turn it or not.', 3.5); }
       updateParts(dt);
+      updateField(dt);
+      if (G.site.vents) updateVents(dt);
       updateEnemies(dt);
       const hpPct = rig.hp / rig.maxHp;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
@@ -1127,13 +1311,15 @@
     SFX('waveClear');
     if (G.wave >= WAVES) { endRun(true); return; }
     // the crew patches the hull between waves
-    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.3) + G.hz.heal + G.ws.patch * 0.04));
+    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
     if (G.wave >= 4) unlock('rig', 'bastion');
+    if (G.wave >= 4) unlock('site', 'frost');
     if (G.wave >= 5) unlock('bp', 'rocket');
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
     G.plan = planWave(G.wave + 1);
+    G.picksLeft = G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1;
     music('menu');
     openReward();
   }
@@ -1146,7 +1332,7 @@
     const cleared = won ? WAVES : G.wave - 1;
     try { if (cleared > (+localStorage.getItem('rig_best') || 0)) localStorage.setItem('rig_best', String(cleared)); } catch (e) { /* fine */ }
     $('end-title').textContent = won ? 'THE DRILL HOLDS!' : 'RIG DOWN';
-    if (won) unlock('rig', 'golden');
+    if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); }
     const svk = loadSave();
     svk.kills += G.kills;
     const hzl = G.hz.level;
@@ -1187,6 +1373,7 @@
   function openReward() {
     G.state = 'reward';
     G.offer = offerFor(G.wave);
+    $('reward-title').textContent = G.picksLeft > 1 ? `Pick a new part (${G.picksLeft} picks left)` : 'Pick a new part';
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
@@ -1215,6 +1402,7 @@
         tag = '<span class="tag up">UPGRADE</span>';
         path = `<div class="path">Lv 2 now · one more evolves it into <b>${evo.name}</b></div>`;
       }
+      if (d.field) tag += '<span class="tag field">FIELD</span>';
       return `<button class="reward-card${cls}" data-i="${i}">${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}</div></button>`;
     }).join('');
     $('reward-cards').querySelectorAll('.reward-card').forEach((el) => {
@@ -1229,6 +1417,15 @@
     const d = PARTS[type];
     $('place-ico').innerHTML = `<img src="${partIcon(type, 1)}" alt="">`;
     $('place-name').textContent = d.name;
+    if (d.field) {
+      const same = G.field.some((f) => f.type === type && f.lvl < 3);
+      const full = G.field.length >= fieldCap();
+      $('place-help').textContent = full
+        ? `Field is full (${fieldCap()}). Tap ${same ? `your ${d.name} to upgrade it, or ` : ''}a field defense to replace it.`
+        : `Tap anywhere in the glowing ring to place it${same ? `, or tap your ${d.name} to upgrade it` : ''}. Tip: put it in a lane you know enemies use.`;
+      showUI();
+      return;
+    }
     const hasMatch = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl < 3);
     const hasEmpty = G.slots.some((s) => s.open && !s.part);
     const evoReady = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl === 2);
@@ -1241,6 +1438,7 @@
   }
   // what happens if the current part is placed on slot i
   function placeAction(i) {
+    if (G.placing && PARTS[G.placing] && PARTS[G.placing].field) return null;
     const s = G.slots[i];
     if (!s.open) return null;
     if (!s.part) return 'add';
@@ -1271,13 +1469,21 @@
       SFX('deploy');
       G.rings.push({ x: w.x, y: w.y, r: 6, maxR: 44, life: 0.35, max: 0.35, col: P.line });
     }
-    G.placing = null;
-    if (G.tut && G.wave === 1) { coach('Done! <b>Here comes the next wave.</b>', 3); finishTutorial(); } else hideCoach();
-    G.state = 'placing-done';
     if (G.slots.every((o) => o.part)) unlock('bp', 'booster');
-    showUI();
-    setTimeout(() => { if (G && G.state === 'placing-done') startWave(); }, evolved ? 1700 : 450);
+    finishPlacement(evolved);
     return true;
+  }
+  function finishPlacement(evolved) {
+    G.placing = null;
+    G.picksLeft = Math.max(0, (G.picksLeft || 1) - 1);
+    G.state = 'placing-done';
+    showUI();
+    if (G.picksLeft > 0) {
+      setTimeout(() => { if (G && G.state === 'placing-done') openReward(); }, evolved ? 1500 : 380);
+      return;
+    }
+    if (G.tut && G.wave === 1) { coach('Done! <b>Here comes the next wave.</b>', 3); finishTutorial(); } else hideCoach();
+    setTimeout(() => { if (G && G.state === 'placing-done') startWave(); }, evolved ? 1700 : 450);
   }
 
   function evolvePart(p, w) {
@@ -1314,6 +1520,14 @@
     metal: '#2A5C9A', metalD: '#1D4C86', metalDD: '#123665', metalL: '#4682C4', deck: '#21538F', hazard: '#FFE28A', ink: '#EAF2FF',
     crystal: '#FFE28A', crystalD: '#C9A84E', core: '#A8ECFF', glow: 'rgba(168,236,255,', light: 'rgba(190,225,255,', vig: 'rgba(6,20,44,', lineW: 1.5
   };
+  const GFX_BASE = Object.assign({}, GFX);
+  let siteNow = null;
+  function applySite(id) {
+    if (siteNow === id) return;
+    siteNow = id;
+    Object.assign(GFX, GFX_BASE, (SITES[id] || SITES.quarry)[INK_STYLE ? 'ink' : 'bp']);
+    groundCache = null;
+  }
   function seeded(seed) {
     let a = seed >>> 0;
     return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -1382,7 +1596,8 @@
   // rubble on its rim, cracks radiating out, rock outcrops and ore crystals.
   let groundCache = null;
   function groundTexture() {
-    const key = `${Math.round(spawnR)}|${S.toFixed(3)}`;
+    const key = `${Math.round(spawnR)}|${S.toFixed(3)}|${siteNow}`;
+    const site = SITES[siteNow] || SITES.quarry;
     if (groundCache && groundCache.key === key) return groundCache;
     const R = Math.ceil(spawnR);
     const px = Math.min(2800, Math.ceil(2 * R * S));
@@ -1394,7 +1609,7 @@
     g.setTransform(k, 0, 0, k, R * k, R * k);
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    const rnd = seeded(20261128);
+    const rnd = seeded(20261128 + site.seed);
     g.fillStyle = GFX.ground;
     g.fillRect(-R, -R, 2 * R, 2 * R);
     // soft blotches of lighter / darker ground
@@ -1450,7 +1665,12 @@
         g.lineTo(x, y);
         g.lineWidth = Math.max(0.8, 2.4 - s / 120);
       }
-      g.stroke();
+      if (site.lava) { // glowing lava in the cracks
+        g.save();
+        g.strokeStyle = 'rgba(255,110,40,0.35)'; g.lineWidth = 9; g.stroke();
+        g.strokeStyle = 'rgba(255,190,90,0.95)'; g.lineWidth = 2.6; g.stroke();
+        g.restore();
+      } else g.stroke();
     }
     // rubble ring
     for (let i = 0; i < 64; i++) {
@@ -1467,10 +1687,33 @@
       rock(g, x, y, 20 + rnd() * 34, (rnd() * 1e9) | 0);
       if (rnd() < 0.6) rock(g, x + (rnd() - 0.5) * 60, y + 18 + rnd() * 16, 8 + rnd() * 12, (rnd() * 1e9) | 0);
     }
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < (site.gems ? 46 : 12); i++) {
       const a = rnd() * TAU;
-      const r = 260 + rnd() * (R - 300);
-      crystal(g, Math.cos(a) * r, Math.sin(a) * r, 0.8 + rnd() * 0.7, rnd);
+      const r = (site.gems ? 200 : 260) + rnd() * (R - 300);
+      crystal(g, Math.cos(a) * r, Math.sin(a) * r, (site.gems ? 0.9 : 0.8) + rnd() * (site.gems ? 1.1 : 0.7), rnd);
+    }
+    if (site.snow) { // drifts and frost sparkle
+      for (let i = 0; i < 26; i++) {
+        g.globalAlpha = INK_STYLE ? 0.55 : 0.18;
+        g.fillStyle = '#FFFFFF';
+        blob(g, (rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, 30 + rnd() * 90, rnd, 9, 0.5);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect((rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, 1.6, 1.6); }
+    }
+    if (site.lava) { // lava pools
+      for (let i = 0; i < 9; i++) {
+        const a = rnd() * TAU;
+        const r = 300 + rnd() * (R - 330);
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        const lg = g.createRadialGradient(x, y, 2, x, y, 46);
+        lg.addColorStop(0, 'rgba(255,210,120,0.95)'); lg.addColorStop(0.5, 'rgba(255,110,40,0.8)'); lg.addColorStop(1, 'rgba(120,30,10,0)');
+        g.fillStyle = lg;
+        blob(g, x, y, 24 + rnd() * 26, rnd, 8, 0.5);
+        g.fill();
+      }
     }
     // blueprint: drafting grid and range annotations on top
     if (!INK_STYLE) {
@@ -1744,6 +1987,7 @@
     const trim = lvl >= 3 ? P.gold : GFX.ink;
     const L = GFX.lineW;
     const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = L; ctx.stroke(); };
+    if (PARTS[p.type] && PARTS[p.type].field) { drawFieldShape(p); return; }
     if (lvl >= 3) { drawEvoHead(p, rec, shape); return; }
     if (p.type === 'cannon') {
       const ys = lvl >= 2 ? [-4.5, 4.5] : [0];
@@ -2015,6 +2259,96 @@
       }
       ctx.strokeStyle = gold; ctx.lineWidth = 3; ctx.strokeRect(-10, -14, 26, 28);
     }
+  }
+  function drawVents() {
+    if (!G.site || !G.site.vents) return;
+    ventSpots().forEach((v, k) => {
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.fillStyle = INK_STYLE ? '#2A1E1A' : 'rgba(10,5,20,0.6)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 26, 18, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(0, 0, 30, '255,120,40', 0.35 + Math.sin(G.t * 3 + k) * 0.15);
+      ctx.restore();
+    });
+  }
+  // the field defense itself (also used for card icons): drawn pointing along +x
+  function drawFieldShape(p) {
+    const gold = P.gold;
+    const evo = p.lvl >= 3;
+    const L = GFX.lineW;
+    const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = L; ctx.stroke(); };
+    if (p.type === 'sentry') {
+      const rec = p.fireT > 0 ? -p.fireT * 30 : 0;
+      ctx.save(); ctx.rotate(-(p.dispA || 0));
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 3;
+      [0.6, 2.7, 4.8].forEach((a) => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17); ctx.stroke(); });
+      if (evo) shape(() => ctx.rect(-11, -11, 22, 22), GFX.metalD);
+      ctx.restore();
+      const ys = evo ? [-3.5, 3.5] : [0];
+      ys.forEach((y) => shape(() => ctx.rect(2 + rec, y - 2.5, evo ? 22 : 18, 5), GFX.metalL));
+      shape(() => ctx.arc(0, 0, evo ? 9 : 8, 0, TAU), evo ? gold : GFX.metal);
+      ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fillStyle = P.danger; ctx.fill();
+    } else if (p.type === 'mine') {
+      const armed = !(p.cd > 0);
+      shape(() => ctx.arc(0, 0, evo ? 15 : 12, 0, TAU), evo ? gold : GFX.metal);
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; bolt(Math.cos(a) * (evo ? 10 : 8), Math.sin(a) * (evo ? 10 : 8), 1.5); }
+      if (evo) for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU + 0.5; shape(() => ctx.arc(Math.cos(a) * 19, Math.sin(a) * 19, 5, 0, TAU), GFX.metalD); }
+      const blink = armed ? (Math.sin(G.t * 8) > 0 ? 1 : 0.35) : 0.15;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 12, '255,70,60', 0.8 * blink); ctx.restore();
+      ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, TAU); ctx.fillStyle = armed ? '#FF4A3A' : GFX.metalDD; ctx.fill();
+      if (!armed) { ctx.strokeStyle = P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - p.cd / stats(p).cd)); ctx.stroke(); }
+    } else if (p.type === 'barricade') {
+      // a curved wall of plates, drawn across the lane
+      ctx.save(); ctx.rotate(Math.PI / 2);
+      const n = 5;
+      for (let k = 0; k < n; k++) {
+        const a = -0.55 + (k / (n - 1)) * 1.1;
+        ctx.save(); ctx.rotate(a); ctx.translate(0, -50);
+        shape(() => ctx.rect(-11, -7, 22, 14), k % 2 ? GFX.metal : GFX.metalL);
+        ctx.fillStyle = evo ? gold : GFX.hazard; ctx.fillRect(-11, -7, 22, 3);
+        if (evo) { ctx.fillStyle = GFX.ink; for (let j = -8; j <= 8; j += 8) { ctx.beginPath(); ctx.moveTo(j - 3, -7); ctx.lineTo(j, -14); ctx.lineTo(j + 3, -7); ctx.fill(); } }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+  function drawField() {
+    const placingField = G.state === 'placing' && PARTS[G.placing] && PARTS[G.placing].field;
+    if (placingField) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,214,110,0.08)';
+      ctx.beginPath(); ctx.arc(0, 0, FIELD_MAX_R, 0, TAU); ctx.arc(0, 0, SLOT_R + 50, 0, TAU, true); ctx.fill('evenodd');
+      ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -G.t * 30;
+      [SLOT_R + 50, FIELD_MAX_R].forEach((r) => { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); });
+      ctx.restore();
+    }
+    G.field.forEach((f) => {
+      const down = f.type === 'barricade' && f.hp <= 0;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.fillStyle = P.shadow;
+      ctx.beginPath(); ctx.ellipse(4, 8, f.type === 'barricade' ? 40 : 16, f.type === 'barricade' ? 12 : 6, 0, 0, TAU); ctx.fill();
+      if (placingField && f.type === G.placing && f.lvl < 3) {
+        ctx.strokeStyle = P.good; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 30 + Math.sin(G.t * 7) * 4, 0, TAU); ctx.stroke();
+      }
+      if (f.lvl >= 3) evoAura(f);
+      const pop = f.anim < 1 ? 0.6 + Math.sin(f.anim * Math.PI) * 0.5 + f.anim * 0.4 : 1;
+      ctx.scale(pop, pop);
+      if (down) ctx.globalAlpha = 0.3;
+      const face = f.type === 'barricade' ? Math.atan2(-f.y, -f.x) + Math.PI : (f.dispA || 0);
+      ctx.rotate(face);
+      drawFieldShape(f);
+      ctx.restore();
+      if (f.type === 'barricade' && !down && f.hp < f.maxHp) {
+        ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.5)' : 'rgba(6,20,44,0.6)'; ctx.fillRect(f.x - 26, f.y + 24, 52, 5);
+        ctx.fillStyle = f.hitT > 0 ? P.danger : P.good; ctx.fillRect(f.x - 26, f.y + 24, 52 * (f.hp / f.maxHp), 5);
+      }
+      if (f.lvl >= 3) drawStar(f.x, f.y - 26, 6);
+      else if (f.lvl === 2) { [-3, 3].forEach((dx) => { ctx.beginPath(); ctx.arc(f.x + dx, f.y - 24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); }); }
+    });
   }
   function drawRockets() {
     G.shots.forEach((s) => { if (s.disc) drawSawBlade(s.x, s.y, 9, G.t * 30, P.gold); });
@@ -2607,7 +2941,9 @@
     ctx.scale(S, S);
     drawDecals();
     drawDangerWedges();
+    drawVents();
     drawCones();
+    drawField();
     drawEnemies();
     drawOre();
     drawRig();
@@ -2677,12 +3013,13 @@
   }
   function unlock(kind, id) {
     const sv = loadSave();
-    const list = kind === 'bp' ? sv.bp : sv.rigs;
+    const list = kind === 'bp' ? sv.bp : kind === 'site' ? sv.sites : sv.rigs;
     if (list.includes(id)) return;
     list.push(id);
     writeSave(sv);
-    const label = kind === 'bp' ? `New part: ${PARTS[id].name}` : `New rig: ${RIGS[id].name}`;
+    const label = kind === 'bp' ? `New part: ${PARTS[id].name}` : kind === 'site' ? `New dig site: ${SITES[id].name}` : `New rig: ${RIGS[id].name}`;
     if (G && G.newUnlocks) G.newUnlocks.push(label);
+    if (kind === 'site') { toast(`<img src="${oreIcon()}" alt=""><div><small>UNLOCKED</small><b>${SITES[id].name}</b><span>New dig site, pick it on the title screen</span></div>`); SFX('buy'); return; }
     const icon = kind === 'bp' ? partIcon(id, 1) : partIcon(RIGS[id].icon[0], RIGS[id].icon[1]);
     toast(`<img src="${icon}" alt=""><div><small>UNLOCKED</small><b>${kind === 'bp' ? PARTS[id].name : RIGS[id].name}</b><span>${kind === 'bp' ? 'New part, offered from now on' : 'New rig, pick it on the title screen'}</span></div>`);
     SFX('buy');
@@ -2701,11 +3038,26 @@
     demoRig.slots.forEach((s, i) => { s.part = null; s.open = START_OPEN.includes(i); });
     START_OPEN.forEach((i, k) => {
       const st = def.start[k];
+      if (!st) return;
       const [t, l] = Array.isArray(st) ? st : [st, 1];
       demoRig.slots[i].part = { type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
     });
     demoRig.rig.maxHp = def.hp;
     demoRig.rig.hp = def.hp;
+  }
+  function renderSites() {
+    const sv = loadSave();
+    $('site-list').innerHTML = SITE_ORDER.map((id) => {
+      const st = SITES[id];
+      const got = sv.sites.includes(id);
+      const col = Object.assign({}, GFX_BASE, st[INK_STYLE ? 'ink' : 'bp']);
+      return `<button class="site-chip${got ? '' : ' locked'}${sv.site === id ? ' on' : ''}" data-site="${id}" ${got ? '' : 'disabled'}><i style="background:linear-gradient(135deg, ${col.groundL}, ${col.ground} 55%, ${col.rockD})"></i><b>${got ? st.name : '???'}</b><span>${got ? '' : st.how}</span></button>`;
+    }).join('');
+    $('site-desc').innerHTML = `<b>${SITES[sv.site].name}:</b> ${SITES[sv.site].twist} Wave scripts are different on every site.`;
+    $('site-list').querySelectorAll('.site-chip:not(.locked)').forEach((el) => {
+      el.onclick = () => { const s = loadSave(); s.site = el.dataset.site; writeSave(s); SFX('click'); renderSites(); };
+    });
+    applySite(sv.site);
   }
   function renderHazards() {
     const sv = loadSave();
@@ -2762,6 +3114,7 @@
   }
   function renderTitleMeta() {
     renderRigPicker();
+    renderSites();
     renderHazards();
     const svp = loadSave();
     const partIds = Object.keys(PARTS);
@@ -2813,6 +3166,11 @@
   cv.addEventListener('pointerdown', (ev) => {
     unlockAudio();
     if (!G) return;
+    if (G.state === 'placing' && PARTS[G.placing].field) {
+      const c = viewCenter();
+      if (!fieldPlace((ev.clientX - c.x) / S, (ev.clientY - c.y) / S)) SFX('click');
+      return;
+    }
     if (G.state === 'placing') {
       const i = slotUnderScreen(ev.clientX, ev.clientY);
       if (i >= 0 && !placeAt(i)) SFX('click');
@@ -2870,7 +3228,7 @@
   $('btn-art').onclick = () => { try { localStorage.setItem('mm_art_style', INK_STYLE ? 'blueprint' : 'ink'); } catch (e) { /* stays */ } location.reload(); };
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
   $('btn-again').onclick = () => { SFX('click'); newGame(); startWave(); };
-  $('btn-skip').onclick = () => { SFX('click'); G.placing = null; hideCoach(); if (G.tut) finishTutorial(); startWave(); };
+  $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
@@ -2893,5 +3251,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS };
 })();
