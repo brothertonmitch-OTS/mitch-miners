@@ -82,7 +82,9 @@
     rocket: { name: 'Rocket Pod', sprite: 'tool:gear_turret', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
       short: 'Fires homing rockets that chase enemies and explode.' },
     grav: { name: 'Gravity Well', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.7, range: 330, cd: 1.0, dmg: 8,
-      short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' }
+      short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' },
+    flame: { name: 'Flamethrower', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
+      short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' }
   };
   const LVL_DMG = [0, 1, 1.7, 2.6];
   const LVL_CD = [0, 1, 0.85, 0.72];
@@ -105,7 +107,8 @@
     mine: { name: 'Cluster Mine', short: 'A huge blast that re-arms fast.', st: { dmg: 95, cd: 2.2 } },
     barricade: { name: 'Spiked Wall', short: 'Twice as tough, and spikes hurt anything chewing on it.', st: {} },
     rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } },
-    grav: { name: 'Singularity', short: 'A black-hole pull that holds whole packs in place and crushes them hard.', st: { dmg: 22, cd: 0.7, range: 380, arc: 0.85 } }
+    grav: { name: 'Singularity', short: 'A black-hole pull that holds whole packs in place and crushes them hard.', st: { dmg: 22, cd: 0.7, range: 380, arc: 0.85 } },
+    flame: { name: 'Inferno', short: 'Longer, hotter flames. Burning enemies spread fire to their neighbours.', st: { dmg: 13, cd: 0.12, range: 410, arc: 0.65 } }
   };
   // Neighbour links: two parts in side-by-side slots work together. Bonuses ADD like the Booster's.
   const LINKS = {
@@ -123,6 +126,8 @@
     'grav+mortar': { name: 'Gravity Bomb', fx: { mortar: { dmg: 0.25 } }, txt: 'Mortar hits 25% harder' },
     'flak+grav': { name: 'Vacuum', fx: { flak: { dmg: 0.25 } }, txt: 'Flak hits 25% harder' },
     'grav+rocket': { name: 'Homing Field', fx: { rocket: { dmg: 0.2 }, grav: { rate: 0.15 } }, txt: 'Rockets hit 20% harder, the Well crushes 15% faster' },
+    'flame+zapper': { name: 'Plasma', fx: { flame: { dmg: 0.25 }, zapper: { dmg: 0.15 } }, txt: 'Flamethrower hits 25% harder, Zapper 15%' },
+    'flame+grav': { name: 'Furnace', fx: { flame: { dmg: 0.3 } }, txt: 'Flamethrower hits 30% harder' },
     'mortar+quake': { name: 'Aftershock', fx: { mortar: { dmg: 0.2 }, quake: { rate: 0.15 } }, txt: 'Mortar hits 20% harder, Shockwave 15% faster' }
   };
   const NO_TWIN = ['magnet', 'booster'];
@@ -131,10 +136,10 @@
     if (a === b) return NO_TWIN.includes(a) ? null : { name: 'Twin', fx: { [a]: { rate: 0.1 } }, txt: 'both fire 10% faster' };
     return LINKS[[a, b].sort().join('+')] || null;
   }
-  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'sentry', 'mine', 'barricade'];
+  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'sentry', 'mine', 'barricade'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
-    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin' };
+    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo' };
   const RIGS = {
     prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'One cannon and a sturdy hull. Build it your way.' },
     bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'A cannon, a rear shield and a thick hull that patches up more between waves.' },
@@ -782,6 +787,7 @@
     G.combo = G.comboT > 0 ? G.combo + 1 : 1;
     G.comboT = G.rigDef.comboWin || 1.6;
     if (G.combo >= 50) unlock('rig', 'daredevil');
+    if (G.combo >= 25) unlock('bp', 'flame');
     G.comboPop = 1;
     G.bestCombo = Math.max(G.bestCombo, G.combo);
     if (G.combo % 25 === 0) {
@@ -966,6 +972,36 @@
             SFX('dash');
           }
         }
+      }
+      if (p.type === 'flame') {
+        if (p.cd > 0) return;
+        const evo = p.lvl >= 3;
+        let any = false;
+        G.enemies.forEach((e) => {
+          if (e.hp <= 0 || e.spawnT < 0.3 || e.d.crate) return;
+          const dx = e.x - pos.x;
+          const dy = e.y - pos.y;
+          const dd = Math.hypot(dx, dy);
+          const clinging = e.latched && Math.abs(angDiff(e.la, slot.ang)) <= Math.PI / 4 + 0.05;
+          if (!clinging && (dd > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc)) return;
+          any = true;
+          hitEnemy(e, st.dmg);
+          e.burnT = evo ? 3.5 : 2.5;
+          e.burnDps = Math.max(e.burnDps || 0, st.dmg * (evo ? 2.6 : 2.0));
+          e.burnSpread = evo;
+        });
+        p.cd = any ? st.cd : 0.1;
+        if (any) {
+          p.fireT = 0.15;
+          // a jet of flame particles along the cone
+          for (let k = 0; k < (evo ? 3 : 2); k++) {
+            const a = pos.a + rand(-st.arc, st.arc) * 0.7;
+            const r = rand(20, st.range * 0.9);
+            fire(pos.x + Math.cos(a) * r, pos.y + Math.sin(a) * r, rand(6, evo ? 14 : 10));
+          }
+          if (Math.random() < 0.15) SFX('cryo');
+        }
+        return;
       }
       if (p.type === 'grav') {
         const evo = p.lvl >= 3;
@@ -1346,6 +1382,18 @@
       e.spawnT += dt;
       e.guardT = Math.max(0, (e.guardT || 0) - dt);
       e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
+      if (e.burnT > 0) {
+        e.burnT -= dt;
+        e.burnTick = (e.burnTick || 0) - dt;
+        if (e.burnTick <= 0) {
+          e.burnTick = 0.33;
+          hitEnemy(e, e.burnDps * 0.33);
+          if (Math.random() < 0.6) fire(e.x + rand(-6, 6), e.y + rand(-8, 4), rand(5, 9));
+          // Inferno: fire spreads to neighbours
+          if (e.burnSpread) G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && !(o.burnT > 0) && Math.hypot(o.x - e.x, o.y - e.y) < 45 + o.d.r) { o.burnT = 1.5; o.burnDps = e.burnDps * 0.6; } });
+        }
+        if (e.hp <= 0) continue;
+      }
       if (e.affix === 'regen' && e.hp < e.maxHp && !e.hurtT) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.025 * dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.kx) { const kd = Math.pow(0.0005, dt); e.kx *= kd; e.ky *= kd; }
@@ -3012,6 +3060,12 @@
       shape(() => ctx.rect(2 + pump, -3, 12, 6), GFX.metalL);
       shape(() => ctx.rect(12 + pump, -8, 7, 16), GFX.metalD);
       ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-3, 0, 7, 0, TAU); ctx.stroke();
+    } else if (p.type === 'flame') {
+      shape(() => ctx.arc(-6, 0, 10, 0, TAU), '#C8553D');
+      ctx.fillStyle = GFX.hazard; ctx.fillRect(-10, -2, 8, 4);
+      shape(() => ctx.rect(2 + rec, -3.5, 16, 7), GFX.metalL);
+      shape(() => { ctx.moveTo(17 + rec, -5); ctx.lineTo(23 + rec, -6.5); ctx.lineTo(23 + rec, 6.5); ctx.lineTo(17 + rec, 5); ctx.closePath(); }, GFX.metalD);
+      if (p.fireT > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(28, 0, 12, '255,150,60', 0.8); ctx.restore(); }
     } else if (p.type === 'grav') {
       shape(() => ctx.arc(-4, 0, 11, 0, TAU), GFX.metal);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(16, 0, 14, '183,156,255', 0.45 + Math.sin(G.t * 5) * 0.15); ctx.restore();
@@ -3170,6 +3224,12 @@
       shape(() => ctx.rect(2 + pump, -4, 14, 8), GFX.metalL);
       shape(() => ctx.rect(14 + pump, -12, 10, 24), gold);
       ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(-4, 0, 8, 0, TAU); ctx.stroke();
+    } else if (p.type === 'flame') { // Inferno: twin gold tanks and a wide nozzle
+      shape(() => ctx.arc(-8, -6, 7, 0, TAU), gold);
+      shape(() => ctx.arc(-8, 6, 7, 0, TAU), gold);
+      shape(() => ctx.rect(-2, -4.5, 20, 9), GFX.metalL);
+      shape(() => { ctx.moveTo(17, -6); ctx.lineTo(26, -9); ctx.lineTo(26, 9); ctx.lineTo(17, 6); ctx.closePath(); }, GFX.metalD);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(30, 0, 18, '255,120,40', 0.5 + (p.fireT > 0 ? 0.4 : 0) + Math.sin(t * 9) * 0.1); ctx.restore();
     } else if (p.type === 'grav') { // Singularity: gold coils around a black-hole core
       shape(() => ctx.arc(-4, 0, 13, 0, TAU), GFX.metal);
       for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(7 + k * 6, 0, 3, 13 - k * 2.5, 0, 0, TAU); ctx.fillStyle = gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke(); }
@@ -3680,6 +3740,7 @@
         ctx.strokeStyle = 'rgba(220,245,255,0.85)'; ctx.lineWidth = 1.6;
         for (let k = 0; k < 3; k++) { const a = k * 2.1 + e.id; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(a) * d.r * 0.4, e.y + Math.sin(a) * d.r * 0.4); ctx.lineTo(e.x + Math.cos(a) * d.r, e.y + Math.sin(a) * d.r); ctx.stroke(); }
       }
+      if (e.burnT > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y, d.r * 1.3, '255,120,40', 0.35); ctx.restore(); }
       if (e.guardT > 0) { // shielded by a golem: hits do less
         ctx.strokeStyle = `rgba(150,220,255,${0.4 + e.guardT * 2})`; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 1.1, 0, TAU); ctx.stroke();
@@ -4449,7 +4510,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29a';
+  const NEWS_VER = '2026-11-29b';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4465,7 +4526,8 @@
       <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li>
       <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li>
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
-      <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li></ul>`;
+      <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
+      <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
