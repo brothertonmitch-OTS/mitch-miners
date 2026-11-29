@@ -1,7 +1,7 @@
 // ============================================================================
 // SALVAGE RIG — Mitch's Miners prototype (v2, simplified)
 // The rig in the centre shoots by itself. Each part covers a cone around it.
-// Optional skill: turn the rig (dial, drag, A/D) so guns face the danger.
+// The rig turns and aims by itself; the player taps (weak spots, parries, vents, pickups, shots, clingers).
 // After each wave: pick 1 of 2 parts, tap a slot to place it. A part placed
 // on a matching part upgrades it. That's the whole game.
 // Reuses the main game's art kit (Blueprint / Ink styles) and arcade sounds.
@@ -165,7 +165,7 @@
     overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
     golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'The show-off. Starts with a Gatling Rig already evolved.' },
-    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 10 Perfect Reads in one run', blurb: 'The sniper. Point the front of the rig at the danger and read the waves.' },
+    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 25 Perfects in one run', blurb: 'The sniper. Hits harder up front, and every PERFECT tap pays extra ore.' },
     trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'The field engineer. Turrets, mines and pylons out in the dig site.' }
   };
   RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'The risk taker. Contracts every wave and big explosions.' };
@@ -182,7 +182,7 @@
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
     tinker: { trait: ['Tinkerer', 'Picks from 4 cards, and every 4th part you place arrives one level higher.'],
       spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
-    navigator: { trait: ['Spotlight', 'The front slot (gold notch) and the two beside it hit 25% harder. Perfect Reads give double ore.'],
+    navigator: { trait: ['Spotlight', 'The front slot (gold notch) and the two beside it hit 25% harder. Every PERFECT tap gives +2 ore.'],
       spec: { laser: { txt: 'charges and fires 30% faster', rate: 0.3, charge: 0.6 }, rocket: { txt: 'fires one extra rocket', rockets: 1 } } },
     trapper: { trait: ['Fieldcraft', 'Starts with a Sentry and a Mine. Field defenses hit 30% harder, you get 2 more field spots, and every hand has a field defense.'],
       spec: { sentry: { txt: 'reaches 25% further', range: 0.25 }, mine: { txt: 'blasts set enemies on fire', burn: 1 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 } } },
@@ -330,7 +330,7 @@
   const FEATS = [
     { id: 'win', ico: '🏆', name: 'Drill Holds', desc: 'Win a run', ok: (r) => r.won },
     { id: 'combo', ico: '🔥', name: 'Combo King', desc: 'Reach a ×100 combo', ok: (r) => r.combo >= 100 },
-    { id: 'reads', ico: '🎯', name: 'Mind Reader', desc: '20 Perfect Reads in one run', ok: (r) => r.reads >= 20 },
+    { id: 'reads', ico: '🎯', name: 'Mind Reader', desc: '40 Perfects in one run', ok: (r) => r.reads >= 40 },
     { id: 'flaw', ico: '✨', name: 'Untouchable', desc: '3 flawless waves in one run', ok: (r) => r.flawless >= 3 },
     { id: 'evo', ico: '⭐', name: 'Evolutionist', desc: '3 evolutions in one run', ok: (r) => r.evolved >= 3 },
     { id: 'links', ico: '⛓', name: 'Chain Gang', desc: '4 neighbour links active at once', ok: (r) => r.links >= 4 },
@@ -364,7 +364,7 @@
     capacitor: { name: 'Big Capacitor', ico: '◉', desc: 'Overdrive lasts 40% longer, and each wave starts with 20 ore.' },
     linkage: { name: 'Linkage', ico: '⛓', desc: 'Neighbour link bonuses are doubled.' },
     lucky: { name: 'Lucky Shots', ico: '✦', desc: '12% of hits deal double damage.' },
-    oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Perfect Reads give double ore and double score.' },
+    oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Every PERFECT tap gives +2 ore and +100 score.' },
     choice: { name: 'Wide Selection', ico: '❖', desc: 'See one extra card every pick.', apply: (G) => { G.mods.cards += 1; } },
     spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Enemies clinging to the hull take triple grinding damage.' },
     wind: { name: 'Second Wind', ico: '❤', desc: 'Once this run, a hit that would destroy the rig leaves it at 30% hull instead.' },
@@ -381,8 +381,8 @@
     surge: { rig: 'overclocker', name: 'Surge', ico: '☄', desc: 'Firing Overdrive blasts and shoves back every enemy near the rig.' },
     proto: { rig: 'tinker', name: 'Prototype Lab', ico: '⚗', desc: 'Evolved parts hit 30% harder.' },
     workbench: { rig: 'tinker', name: 'Workbench', ico: '⚙', desc: 'One extra part pick after every wave.' },
-    lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every Perfect Read makes all parts hit 30% harder for 4 seconds.' },
-    longsight: { rig: 'navigator', name: 'Long Sight', ico: '👁', desc: 'Warnings come 0.6s earlier, and Perfect Reads count from a wider angle.' },
+    lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every PERFECT tap makes all parts hit 30% harder for 4 seconds.' },
+    longsight: { rig: 'navigator', name: 'Long Sight', ico: '👁', desc: 'Warnings come 0.6s earlier, and PERFECT windows are wider.' },
     killzone: { rig: 'trapper', name: 'Killzone', ico: '◎', desc: 'Enemies near any field defense take 30% more damage from everything.' },
     airdrop: { rig: 'trapper', name: 'Air Drop', ico: '🪂', desc: 'A free Sentry Post lands in the field after every wave (or a field defense levels up if it is full).' },
     hazardpay: { rig: 'contractor', name: 'Hazard Pay', ico: '💼', desc: 'Every completed contract also gives an extra part pick and repairs 15% hull.' },
@@ -501,10 +501,10 @@
     boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', summon: true, boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds into your hull and calls Scrap Mites. Repulse it off!' },
     boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT', tip: 'Armoured. Drops shell barrages on red circles: kill it fast.' },
     boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH', tip: 'Fires fans of fireballs from range. Shields soak them.' },
-    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Keep turning!' },
+    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Tap the beam warnings to parry!' },
     boss_brood: { hp: 820, spd: 24, dmg: 6, r: 42, kind: 'boss_brood', stop: 330, orbit: 0.16, boss: true, tier: 1, name: 'THE BROOD QUEEN', tip: 'Lays eggs that hatch into mites. Shoot the eggs!' },
     boss_worm: { hp: 780, spd: 34, dmg: 16, bite: 7, r: 40, kind: 'charge', burrow: true, boss: true, tier: 1, name: 'BEDROCK WYRM', tip: 'Burrows, pops up on a new side and charges. Watch the red line!' },
-    boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Circles the rig and calls lightning on blue circles. Turn a Shield into it.' },
+    boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Circles the rig and calls lightning on blue circles. Tap the circles to parry!' },
     boss_phalanx: { hp: 2000, spd: 22, dmg: 12, r: 44, kind: 'boss_phalanx', stop: 300, armor: 2, phalanx: true, boss: true, tier: 2, name: 'BULWARK PHALANX', tip: 'Its gold shield swings round. Hit it when the shield faces away!' },
     boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'The final boss. It uses every trick. Save your Overdrive for it!' }
   };
@@ -828,26 +828,15 @@
   // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
   const warnLead = () => Math.max(1.1, 2.4 - ST() * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
-  // PERFECT READ: the gold notch (front) already faces a pack as it arrives
-  function checkRead(p) {
-    if (!(G.t - (G.manualT === undefined ? -99 : G.manualT) < 4)) return;
-    const front = G.rig.angle - Math.PI / 2;
-    if (Math.abs(angDiff(p.dir.ang, front)) > (hasPerk('longsight') ? 0.8 : 0.5)) { G.readStreak = 0; return; }
+  // PERFECTS: every PERFECT tap (weak spot, parry, vent) counts. Navigator and some perks build on them.
+  function perfectTap(x, y) {
+    G.reads = (G.reads || 0) + 1;
+    G.perfects = (G.perfects || 0) + 1;
     if (hasPerk('lockon')) G.lockT = 4;
-    G.reads++;
-    G.readStreak++;
-    addScore(25 * Math.min(5, G.readStreak) * (hasPerk('oracle') ? 2 : 1));
-    const gain = Math.round((3 + Math.min(4, G.readStreak - 1)) * (G.rigDef.readMul || 1) * (hasPerk('oracle') ? 2 : 1));
-    const before = odTier();
-    G.od.charge = Math.min(odT(3), G.od.charge + gain);
-    if (odTier() > before) SFX('ultReady');
-    const fx = Math.cos(front) * (HULL_R + 46);
-    const fy = Math.sin(front) * (HULL_R + 46);
-    addText(fx, fy - 10, `PERFECT READ! +${gain} ore${G.readStreak > 1 ? `  ×${G.readStreak}` : ''}`, P.gold, 15);
-    G.rings.push({ x: fx, y: fy, r: 8, maxR: 70, life: 0.45, max: 0.45, col: P.gold });
-    sparks(fx, fy, 10, P.gold);
-    SFX('crit');
-    if (G.reads >= 10) unlock('rig', 'navigator');
+    const bonus = Math.round(((G.rigDef.readMul || 1) - 1) * 2 + (hasPerk('oracle') ? 2 : 0));
+    if (bonus) skillOre(bonus);
+    if (hasPerk('oracle')) addScore(100);
+    if (G.reads >= 25) unlock('rig', 'navigator');
   }
   const incoming = (p) => p.announced && G.waveT < p.t + p.types.length * 0.22 + 4;
   function startWave() {
@@ -867,12 +856,6 @@
     startDrops();
     startSkill();
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
-    let readTaught = false;
-    try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
-    if (G.wave === 2 && !readTaught) {
-      try { localStorage.setItem('rig_read_taught', '1'); } catch (e) { /* fine */ }
-      setTimeout(() => { if (G && G.state === 'playing') coach('Turn to face each pack <b>before</b> it arrives and you get bonus ore. The card screen shows where the next wave comes from.', 7); }, 300);
-    }
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
     G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
@@ -2354,7 +2337,8 @@
     weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)),
     weakLife: () => (G.chill ? 1.9 : Math.max(1.0, 1.4 - ST() * 0.03)),
     parryOpen: () => (G.chill ? 0.3 : 0.45), // fraction of the warning after which a tap parries
-    parryPerfect: () => (G.chill ? 0.68 : 0.8),
+    parryPerfect: () => (G.chill ? 0.68 : 0.8) - (hasPerk('longsight') ? 0.1 : 0),
+    weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62),
     heatOn: () => !G.chill && !G.tut,
     ventSweet: 0.62
   };
@@ -2378,7 +2362,8 @@
   function updateSkill(dt) {
     if (G.tut || !G.weak) return;
     // weak spots
-    G.weak.forEach((w) => { w.t += dt; });
+    G.weak.forEach((w) => { w.t += dt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
+    G.marks.forEach((m) => { if (m.hit && m.onDone && !m.fumbled && !m.buzzed && 1 - m.life / m.max >= SK.parryPerfect()) { m.buzzed = true; buzz(12); } });
     G.weak = G.weak.filter((w) => {
       if (w.e.hp > 0 && !w.e.under && w.t < w.life) return true;
       if (w.e.hp > 0 && w.t >= w.life) G.weakStreak = 0;
@@ -2434,13 +2419,107 @@
     });
     return best;
   }
+  // a PERFECT weak-spot hit chains a fresh target onto a nearby enemy
+  function chainWeak(from) {
+    if (G.weak.length >= 3) return;
+    let best = null;
+    let bd = 260;
+    G.enemies.forEach((e) => {
+      if (e === from || e.hp <= 0 || e.d.egg || e.d.crate || e.under || e.spawnT <= 0.5 || G.weak.some((w) => w.e === e)) return;
+      const d = Math.hypot(e.x - from.x, e.y - from.y);
+      if (d < bd && Math.hypot(e.x, e.y) < viewR * 0.85) { bd = d; best = e; }
+    });
+    if (!best) return;
+    addWeak(best, SK.weakLife() * 0.9);
+    G.beams.push({ x1: from.x, y1: from.y, x2: best.x, y2: best.y, life: 0.18, max: 0.18, w: 3 });
+  }
+  // SWAT: tap an enemy shot in flight to pop it
+  function shotAtScreen(sx, sy) {
+    let best = null;
+    let bd = Infinity;
+    G.eshots.forEach((s) => {
+      if (s.dead) return;
+      const p = toScreen(s.x, s.y);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(32, s.r * VS() + 22) && d < bd) { bd = d; best = s; }
+    });
+    return best;
+  }
+  function swatShot(s) {
+    s.dead = true;
+    G.swats = (G.swats || 0) + 1;
+    G.rings.push({ x: s.x, y: s.y, r: 4, maxR: 34, life: 0.25, max: 0.25, col: '#FFFFFF' });
+    sparks(s.x, s.y, 8, '#FFB49C');
+    addScore(30);
+    if (G.swats % 3 === 0) skillOre(1, s.x, s.y, 'SWAT! +1', '#FFFFFF');
+    else addText(s.x, s.y - 18, 'SWAT!', '#FFFFFF', 14);
+    SFX('hit');
+    teachOnce('rig_swat_taught', '<b>Tap enemy shots</b> to swat them out of the air.');
+  }
+  // FLICK: tap a clinging enemy to knock it off the hull
+  function clingerAtScreen(sx, sy) {
+    let best = null;
+    let bd = Infinity;
+    G.enemies.forEach((e) => {
+      if (!e.latched || e.hp <= 0 || e.d.boss) return;
+      const p = toScreen(e.x, e.y);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(26, e.d.r * VS() + 14) && d < bd) { bd = d; best = e; }
+    });
+    return best;
+  }
+  function flickClinger(e) {
+    const a = Math.atan2(e.y, e.x);
+    const d = Math.hypot(e.x, e.y);
+    e.latched = false;
+    e.x = Math.cos(a) * (d + 120); e.y = Math.sin(a) * (d + 120);
+    e.state = 'stun'; e.stateT = 1;
+    G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 40, life: 0.3, max: 0.3, col: P.cool });
+    sparks(e.x, e.y, 8, P.cool);
+    hitEnemy(e, 20 + ST() * 5, true);
+    G.flicks = (G.flicks || 0) + 1;
+    addScore(40);
+    if (G.flicks % 2 === 0) skillOre(1, e.x, e.y, 'FLICK! +1', P.cool);
+    else addText(e.x, e.y - 20, 'FLICK!', P.cool, 15);
+    SFX('deploy');
+  }
+  // a part is worth venting now (overheated, or in the gold zone)
+  function ventReady(i) {
+    const p = G.slots[i] && G.slots[i].part;
+    return !!(p && SK.heatOn() && !HEATLESS.includes(p.type) && (p.hot || (p.heat || 0) >= SK.ventSweet));
+  }
+  // TAP CUE: a bobbing arrow above a target, plus ripples when its PERFECT window is open
+  function tapCue(x, y, r, col, hot, arrow) {
+    const k = wtx();
+    ctx.save();
+    if (hot) {
+      for (let j = 0; j < 2; j++) {
+        const ph = (G.t * 2.2 + j * 0.5) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.9;
+        ctx.strokeStyle = col; ctx.lineWidth = 3 * k * (1 - ph * 0.5);
+        ctx.beginPath(); ctx.arc(x, y, r * (1.05 + ph * 0.9), 0, TAU); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (arrow) {
+      const bob = Math.abs(Math.sin(G.t * 7)) * 8 * k;
+      const ay = y - r - 8 * k - bob;
+      const s2 = 12 * k;
+      ctx.beginPath(); ctx.moveTo(x - s2, ay - s2 * 1.1); ctx.lineTo(x + s2, ay - s2 * 1.1); ctx.lineTo(x, ay); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.lineWidth = 4 * k; ctx.strokeStyle = GFX.ink; ctx.stroke();
+      ctx.fillStyle = hot ? '#FFFFFF' : col; ctx.fill();
+    }
+    ctx.restore();
+  }
+  // phone buzz when a PERFECT window opens (Android; ignored elsewhere)
+  function buzz(ms) { if (calmFx || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch (e) { /* fine */ } }
   function hitWeak(w) {
     const i = G.weak.indexOf(w);
     if (i < 0) return false;
     G.weak.splice(i, 1);
     const e = w.e;
     const u = w.t / w.life;
-    const perfect = u >= 0.62;
+    const perfect = u >= SK.weakPerfect();
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
     const dmg = e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5));
@@ -2452,7 +2531,7 @@
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
     skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : 'CRIT!', P.gold);
-    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); G.perfects = (G.perfects || 0) + 1; }
+    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); }
     SFX(perfect ? 'crit' : 'hit');
     return true;
   }
@@ -2480,6 +2559,7 @@
       return true;
     }
     const perfect = u >= SK.parryPerfect();
+    if (perfect) perfectTap(mx, my);
     m.onDone = null;
     m.life = 0;
     G.parries = (G.parries || 0) + 1;
@@ -2489,7 +2569,6 @@
     if (perfect && src && src.hp > 0) {
       G.beams.push({ x1: mx, y1: my, x2: src.x, y2: src.y, life: 0.2, max: 0.2, w: 7 });
       hitEnemy(src, src.d.boss ? src.maxHp * 0.03 : Math.max(40, src.maxHp * 0.6), true);
-      G.perfects = (G.perfects || 0) + 1;
     }
     addScore(perfect ? 150 : 60);
     skillOre(perfect ? 4 : 2, mx, my, perfect ? 'PERFECT PARRY!' : 'BLOCKED', perfect ? P.gold : P.cool);
@@ -2503,7 +2582,7 @@
     if (p.hot) { p.heat = 0; p.hot = false; addText(w.x, w.y - 26, 'VENTED', P.cool, 14); smoke(w.x, w.y, 5); SFX('deploy'); return true; }
     if ((p.heat || 0) >= SK.ventSweet) {
       p.heat = 0; p.ventT = 4;
-      G.perfects = (G.perfects || 0) + 1;
+      perfectTap(w.x, w.y);
       G.rings.push({ x: w.x, y: w.y, r: 8, maxR: 60, life: 0.35, max: 0.35, col: P.gold });
       skillOre(1, w.x, w.y, 'PERFECT VENT!', P.gold);
       addScore(80);
@@ -2529,8 +2608,9 @@
       const u = w.t / w.life;
       const k = wtx();
       const r0 = Math.max(24, e.d.r * 0.95) * k;
-      const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / 0.62));
-      const hot = u >= 0.62;
+      const wp = SK.weakPerfect();
+      const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / wp));
+      const hot = u >= wp;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       glow(x, y, r0 * 2.2, '255,214,107', hot ? 0.55 : 0.3);
@@ -2543,6 +2623,7 @@
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0 * 0.4, y + Math.sin(a) * r0 * 0.4); ctx.lineTo(x + Math.cos(a) * r0 * 0.85, y + Math.sin(a) * r0 * 0.85); ctx.stroke(); }
       if (!hot) { ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
       ctx.restore();
+      tapCue(x, y, r0, P.gold, hot, true);
     });
     // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
     G.marks.forEach((m) => {
@@ -2563,6 +2644,7 @@
         if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
       }
       ctx.restore();
+      if (u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : '#FFFFFF', u >= SK.parryPerfect(), true);
     });
   }
   // heat gauge around each weapon (drawn in slot space by drawSlot)
@@ -2586,6 +2668,7 @@
       ctx.strokeStyle = p.hot ? P.danger : P.gold; ctx.lineWidth = 2.5 * k; ctx.globalAlpha = 0.5 + pulse * 0.5;
       ctx.beginPath(); ctx.arc(0, 0, R + 4 * k + pulse * 3 * k, 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1;
+      tapCue(0, 0, R, p.hot ? P.danger : P.gold, true, false);
     }
     ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 5.5 * k;
     ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span); ctx.stroke();
@@ -2771,13 +2854,8 @@
     G.shake = Math.max(0, G.shake - dt * 30);
     G.zoomPunch = Math.max(0, (G.zoomPunch || 0) - dt * 0.25);
     G.slots.forEach((s) => { s.unlockAnim = Math.max(0, s.unlockAnim - dt); if (s.part && s.part.evoT) s.part.evoT = Math.max(0, s.part.evoT - dt); });
-    let kd = 0;
-    if (keys.a || keys.arrowleft || keys.q) kd -= 1;
-    if (keys.d || keys.arrowright || keys.e) kd += 1;
     const fm = 1 / (1 + 0.45 * (G.frozenHull || 0)); // Cryo Beetles stiffen the turning
-    if (kd) { rig.vel += kd * 9 * dt * fm; noteRotate(dt * 2); }
-    if (kd || drag) { rig.target = null; G.manualT = G.t; }
-    if (G.state === 'playing' && G.t - G.manualT > 1.6) autoTurn();
+    if (G.state === 'playing') autoTurn(); // the rig always aims itself
     if (!drag && rig.target != null) { // smooth turn toward a tapped direction
       const df = angDiff(rig.target, rig.angle);
       const step = clamp(df, -7 * dt * fm, 7 * dt * fm);
@@ -2805,18 +2883,17 @@
             SFX('ultReady');
             if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
               G.tut.step = 1;
-              coach(`Enemies coming from the ${p.dir.name.toLowerCase()}. <b>Tap that side of the screen</b> to turn the rig toward them.`, 0);
+              coach(`Enemies from the ${p.dir.name.toLowerCase()}. The rig turns by itself. <b>Your job: tap.</b>`, 4);
             }
           }
         }
         if (G.waveT >= p.t && !p.done) {
-          if (!p.spawned && !p.boss) checkRead(p);
+          
           const due = Math.min(p.types.length, Math.floor((G.waveT - p.t) / 0.22) + 1);
           while (p.spawned < due) spawnEnemy(p.types[p.spawned++], p.dir.ang);
           if (p.spawned >= p.types.length) p.done = true;
         }
       });
-      if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice. The rig keeps shooting either way, turning just helps.', 3.5); }
       updateDrops(dt);
       updateSkill(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
@@ -2850,7 +2927,7 @@
       const hpPct = rig.hp / rig.maxHp;
       if (hpPct < 0.25 && !G.lowWarned) {
         G.lowWarned = true;
-        banner(odTier() >= 2 && !(G.od.active > 0) ? 'HULL LOW: use Overdrive to repair' : 'HULL LOW: face the biggest threat', 'danger');
+        banner(odTier() >= 2 && !(G.od.active > 0) ? 'HULL LOW: use Overdrive to repair' : 'HULL LOW: tap the rig to knock them off', 'danger');
       } else if (hpPct > 0.5) G.lowWarned = false;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
         const a = rand(0, TAU);
@@ -3143,7 +3220,7 @@
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
-    $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
+    $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Perfects', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
       + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
@@ -5016,19 +5093,22 @@
     });
     ctx.globalAlpha = 1;
     // enemy shots: hot red cores with a glow
+    const shk = Math.min(1.8, wtx()); // shots stay big enough to see (and swat) on phones
     G.eshots.forEach((s) => {
       const sp = Math.hypot(s.vx, s.vy) || 1;
-      const eg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 3);
+      const sr = s.r * shk;
+      const eg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, sr * 3);
       eg.addColorStop(0, 'rgba(255,140,120,0.7)'); eg.addColorStop(1, 'rgba(255,90,70,0)');
-      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 3, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,120,100,0.45)'; ctx.lineWidth = s.r * 1.4;
-      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - (s.vx / sp) * 26, s.y - (s.vy / sp) * 26); ctx.stroke();
+      ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(s.x, s.y, sr * 3, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,120,100,0.45)'; ctx.lineWidth = sr * 1.4;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - (s.vx / sp) * 26 * shk, s.y - (s.vy / sp) * 26 * shk); ctx.stroke();
     });
     ctx.restore();
     G.eshots.forEach((s) => {
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r + 2, 0, TAU); ctx.fillStyle = P.outline; ctx.fill();
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.6, 0, TAU); ctx.fillStyle = s.col; ctx.fill();
+      const sr = s.r * shk;
+      ctx.beginPath(); ctx.arc(s.x, s.y, sr + 2 * shk, 0, TAU); ctx.fillStyle = P.outline; ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x, s.y, sr, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x, s.y, sr * 0.6, 0, TAU); ctx.fillStyle = s.col; ctx.fill();
     });
     // floating numbers
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -5396,7 +5476,6 @@
     drawBossBar();
     if (G.state === 'playing') drawCombo();
     drawBossIntro();
-    drawDial();
     drawOverdrive();
   }
   // behind the title card: a rig (with evolved parts) turning and test-firing
@@ -5483,17 +5562,17 @@
     if (!total) return '';
     const [top, val] = Object.entries(groups).sort((a, b) => b[1] - a[1])[0];
     const info = {
-      chew: ['enemies clinging to the hull', 'Saws, Shields and Repulse (tap the rig) deal with clingers. Turn so your guns face packs before they arrive.'],
-      shot: ['enemy shots and spit', 'Shields soak shots from their side. Turn shielded sides toward shooters, and reach them with long-range parts.'],
+      chew: ['enemies clinging to the hull', 'Tap a clinger to flick it off, or tap the rig to Repulse them all. Saws and Shields help too.'],
+      shot: ['enemy shots and spit', 'Tap enemy shots to swat them. Shields soak shots, and long-range parts reach the shooters.'],
       mortar: ['Mortar Crab shells', 'Mortar Crabs sit far away: Lasers, Mortars and Rockets reach them. Shields soak the shells.'],
       beam: ['Laser Sentinel beams', 'Sentinels warn with a red line before firing. Long-range parts kill them; Shields soak the beams.'],
       barrage: ["the Dreadnought's barrages", 'Kill it fast: save Overdrive for the boss wave.'],
-      storm: ["the Storm Titan's lightning", 'Strikes land on blue circles. Turn a Shield into them, or keep guns all round to kill it fast.'],
+      storm: ["the Storm Titan's lightning", 'Strikes land on blue circles: tap them to parry. Keep guns all round to kill it fast.'],
       phalanx: ["the Phalanx's shells", 'Its gold shield blocks hits. Save Overdrive for when the shield swings away.'],
       colossus: ["the Core Colossus", 'Save Overdrive for wave 15 and keep Shields on the side it attacks from.'],
       herald: ["the Quantum Herald's beams", 'It warps around the rig. Keep guns on every side, and save Overdrive for it.'],
-      ram: ['Bore Charger rams', 'Chargers flash a red line before they dash. Face them or put a Shield on that side.']
-    }[top] || ['enemy attacks', 'Turn toward packs early and keep upgrading your best parts.'];
+      ram: ['Bore Charger rams', 'Chargers flash a red line before they dash. Tap their gold targets, or put Shields round the hull.']
+    }[top] || ['enemy attacks', 'Tap gold targets and warning circles, and keep upgrading your best parts.'];
     return `<div class="dmg-report"><b>Most damage: ${info[0]}</b> (${Math.round((val / total) * 100)}%)<span>Tip: ${info[1]}</span></div>`;
   }
   // the closest locked goals, as progress bars: a reason for one more run
@@ -5504,7 +5583,7 @@
     const g = [];
     const add = (label, cur, max) => { if (cur < max) g.push({ label, cur, max }); };
     if (!sv.bp.includes('saw')) add('Saw Arm · destroy 250 enemies', sv.kills, 250);
-    if (!sv.rigs.includes('navigator')) add('Navigator rig · 10 Perfect Reads in one run', sv.bestReads, 10);
+    if (!sv.rigs.includes('navigator')) add('Navigator rig · 25 Perfects in one run', sv.bestReads, 25);
     if (!sv.rigs.includes('trapper')) add('Trapper rig · place 10 field defenses', sv.fieldPlaced, 10);
     if (!sv.rigs.includes('tinker')) add('Tinker rig · find 3 evolutions', evos, 3);
     if (!sv.rigs.includes('bastion')) add('Bastion rig · clear wave 6', best, 6);
@@ -5670,7 +5749,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29g';
+  const NEWS_VER = '2026-11-29h';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -5680,9 +5759,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li>The rig <b>aims itself</b>. Your job is to tap.</li>
-      <li>Tap <b>gold targets</b>, <b>warning circles</b> (parry!) and <b>hot guns</b> (vent).</li>
-      <li>New pickups: Vault, Cache, Barrier, Chain Bolt, Coolant. Pick Easy, Normal or a Hazard level.</li></ul>`;
+      <ul><li>The rig always <b>aims itself</b>. Your job: <b>tap</b>.</li>
+      <li>New: <b>swat enemy shots</b>, <b>flick clingers</b> off the hull, and PERFECT hits <b>chain</b> to the next target.</li>
+      <li>Every PERFECT counts toward <b>Perfects</b> (Navigator unlock).</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -5829,61 +5908,16 @@
     if (wk) { hitWeak(wk); return; }
     const mk = markAtScreen(ev.clientX, ev.clientY);
     if (mk) { parry(mk); return; }
+    const sh = shotAtScreen(ev.clientX, ev.clientY);
+    if (sh) { swatShot(sh); return; }
     const si = slotUnderScreen(ev.clientX, ev.clientY);
+    if (si >= 0 && ventReady(si) && ventAt(si)) return;
+    const cl = clingerAtScreen(ev.clientX, ev.clientY);
+    if (cl) { flickClinger(cl); return; }
     if (si >= 0 && ventAt(si)) return;
-    const d = dialPos();
-    const onDial = Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < d.r + 10;
-    const origin = onDial ? d : viewCenter();
-    drag = { origin, last: Math.atan2(ev.clientY - origin.y, ev.clientX - origin.x), lastT: performance.now(),
-      onDial, touch: ev.pointerType !== 'mouse', sx: ev.clientX, sy: ev.clientY, px: ev.clientX, t0: performance.now(), moved: 0 };
-    G.rig.target = null;
-    cv.setPointerCapture(ev.pointerId);
+    const c = viewCenter();
+    if (Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < (HULL_R + 8) * VS()) repulse();
   });
-  window.addEventListener('pointermove', (ev) => {
-    if (!drag || !G) return;
-    drag.moved = Math.max(drag.moved, Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy));
-    if (drag.moved < 10) return;
-    // touch: a sideways swipe anywhere turns the rig (much easier than circling a small rig with a thumb)
-    if (drag.touch && !drag.onDial) {
-      const da = (ev.clientX - drag.px) * 0.013 / (1 + 0.45 * (G.frozenHull || 0));
-      const now = performance.now();
-      drag.px = ev.clientX;
-      G.rig.angle += da;
-      G.rig.vel = clamp(da / Math.max(0.008, (now - drag.lastT) / 1000), -6, 6) * 0.5;
-      drag.lastT = now;
-      noteRotate(Math.abs(da));
-      return;
-    }
-    const o = drag.origin;
-    if (Math.hypot(ev.clientX - o.x, ev.clientY - o.y) < 14) return;
-    const a = Math.atan2(ev.clientY - o.y, ev.clientX - o.x);
-    const da = angDiff(a, drag.last);
-    const now = performance.now();
-    G.rig.angle += da;
-    G.rig.vel = clamp(da / Math.max(0.008, (now - drag.lastT) / 1000), -6, 6) * 0.6;
-    drag.last = a;
-    drag.lastT = now;
-    noteRotate(Math.abs(da));
-  });
-  window.addEventListener('pointerup', (ev) => {
-    // a quick tap on the field: turn the rig so its gold notch (front) faces that spot
-    if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350
-      && Math.hypot(ev.clientX - viewCenter().x, ev.clientY - viewCenter().y) < (HULL_R + 8) * VS()) {
-      repulse();
-    } else if (false) {
-      const c = viewCenter();
-      const a = Math.atan2(ev.clientY - c.y, ev.clientX - c.x);
-      G.rig.target = a + Math.PI / 2;
-      G.rig.vel = 0;
-      G.manualT = G.t;
-      const wx = Math.cos(a) * (HULL_R + 60);
-      const wy = Math.sin(a) * (HULL_R + 60);
-      G.rings.push({ x: wx, y: wy, r: 6, maxR: 26, life: 0.3, max: 0.3, col: P.gold });
-    }
-    drag = null;
-  });
-  window.addEventListener('pointercancel', () => { drag = null; });
-  window.addEventListener('wheel', (ev) => { if (G && G.state === 'playing') { G.rig.target = null; G.manualT = G.t; G.rig.vel += Math.sign(ev.deltaY) * 0.9; noteRotate(0.3); } }, { passive: true });
   window.addEventListener('keydown', (ev) => {
     const k = ev.key.toLowerCase();
     keys[k] = true;
@@ -5932,7 +5966,7 @@
       row += cleared ? (boss ? '👑' : '🟩') : (w === G.wave && !won ? '💥' : '⬛');
       if (w === WAVES && n > WAVES) row += ' ∞ ';
     }
-    const extra = [`Combo ×${G.bestCombo || 0}`, `Reads ${G.reads || 0}`];
+    const extra = [`Combo ×${G.bestCombo || 0}`, `Perfects ${G.reads || 0}`];
     if (G.daily && !G.daily.weekly) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
     return `${head}\n${G.score.toLocaleString()} pts · ${won ? 'Victory!' : G.endless ? `Endless wave ${G.wave}` : `Wave ${G.wave}`}\n${row}\n${extra.join(' · ')}\nhttps://brothertonmitch-ots.github.io/mitch-miners/`;
   }
@@ -5975,7 +6009,7 @@
       g.fillRect(60 + (w - 1) * (sz + 6), 470, sz, sz);
     }
     g.fillStyle = '#C9D6E8'; g.font = `600 28px ${F}`;
-    g.fillText(`COMBO ×${G.bestCombo || 0}  ·  READS ${G.reads || 0}  ·  KILLS ${G.kills}`, 60, 580);
+    g.fillText(`COMBO ×${G.bestCombo || 0}  ·  PERFECTS ${G.reads || 0}  ·  KILLS ${G.kills}`, 60, 580);
     return new Promise((res) => c.toBlob(res, 'image/png'));
   }
   $('btn-share').onclick = async () => {
