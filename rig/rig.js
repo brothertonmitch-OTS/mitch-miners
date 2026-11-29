@@ -3094,7 +3094,7 @@
       if (hzl + 1 < HAZ.length && svk.hz < hzl + 1) { svk.hz = hzl + 1; hzNote = `${HAZ[hzl + 1].name} unlocked`; G.newUnlocks.push(`Difficulty: ${HAZ[hzl + 1].name}`); }
     }
     writeSave(svk);
-    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Chill mode)' : ''} · spend it in the Workshop</span>`;
+    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Easy)' : ''} · spend it in the Workshop</span>`;
     $('end-score').innerHTML = `<div class="kicker">${G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily && !G.daily.weekly ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
     // confetti for wins and new bests
@@ -3112,7 +3112,7 @@
     $('end-goals').innerHTML = (won ? '' : damageReport()) + renderGoals(svg);
     // struggling new player? offer Chill mode (once they've lost 2+ runs without a win)
     if (!won && !G.chill && !G.daily && !G.endless && svg.rec.wins === 0 && svg.rec.runs >= 2) {
-      $('end-goals').innerHTML += `<div class="chill-tip"><span>Tough dig? <b>Chill mode</b> turns the rig for you and the enemies go easier. You still unlock parts and rigs.</span><button class="btn small" id="btn-try-chill">Try Chill</button></div>`;
+      $('end-goals').innerHTML += `<div class="chill-tip"><span>Tough dig? <b>Easy</b> has gentler enemies and no overheating. You still unlock parts and rigs.</span><button class="btn small" id="btn-try-chill">Try Easy</button></div>`;
       $('btn-try-chill').onclick = () => { const s2 = loadSave(); s2.chill = true; writeSave(s2); SFX('click'); newGame(); startWave(); };
     }
     const xi = G.xpInfo;
@@ -5553,12 +5553,7 @@
   }
   function renderMode() {
     const sv = loadSave();
-    $('mode-list').innerHTML = [['challenge', 'Challenge'], ['chill', 'Chill']].map(([id, nm]) => `<button class="mode-chip${(id === 'chill') === sv.chill ? ' on' : ''}" data-mode="${id}">${nm}</button>`).join('');
-    $('mode-desc').innerHTML = sv.chill ? '<b>Chill:</b> the rig turns itself and enemies are easier. You can still steer whenever you like. Half score, less scrap.'
-      : '<b>Challenge:</b> you steer the rig yourself. Full score and scrap.';
-    $('mode-list').querySelectorAll('.mode-chip').forEach((el) => {
-      el.onclick = () => { const s = loadSave(); s.chill = el.dataset.mode === 'chill'; writeSave(s); SFX('click'); renderMode(); renderHazards(); };
-    });
+    // (there is no separate mode any more: Easy is the first step of the difficulty row, see renderHazards)
     const d = dailyInfo();
     const db = sv.daily.best[d.key];
     const wk = weeklyInfo();
@@ -5596,16 +5591,19 @@
   }
   function renderHazards() {
     const sv = loadSave();
-    $('hz-wrap').classList.toggle('dim', sv.chill);
-    $('hz-list').innerHTML = HAZ.map((h, k) => {
+    // one difficulty row: Easy (no heat, gentler enemies, half score), Normal, then Hazard 1-5.
+    // Easy is stored as sv.chill (internally G.chill); picking any other level turns it off.
+    const easy = `<button class="hz-chip easy${sv.chill ? ' on' : ''}" data-hz="-1" title="Gentler enemies, no heat. Half score.">Easy</button>`;
+    $('hz-list').innerHTML = easy + HAZ.map((h, k) => {
       const open = k <= sv.hz;
-      return `<button class="hz-chip${open ? '' : ' locked'}${sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'N' : `H${k}`}</button>`;
+      return `<button class="hz-chip${open ? '' : ' locked'}${!sv.chill && sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'Normal' : `H${k}`}</button>`;
     }).join('');
     const cur = HAZ[sv.hazard];
-    $('hz-desc').innerHTML = sv.hazard ? `<b>${cur.name}:</b> ${HAZ.slice(1, sv.hazard + 1).map((h) => h.desc).join(' ')} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
-      : `<b>Normal.</b> ${sv.hz ? '' : 'Win a run to unlock Hazard 1.'}`;
+    $('hz-desc').innerHTML = sv.chill ? '<b>Easy:</b> gentler enemies, no overheating. Half score, less scrap.'
+      : sv.hazard ? `<b>${cur.name}:</b> ${HAZ.slice(1, sv.hazard + 1).map((h) => h.desc).join(' ')} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
+      : `<b>Normal:</b> tougher enemies, and guns overheat. ${sv.hz ? '' : 'Win a run to unlock Hazard 1.'}`;
     $('hz-list').querySelectorAll('.hz-chip:not(.locked)').forEach((el) => {
-      el.onclick = () => { const s = loadSave(); s.hazard = +el.dataset.hz; writeSave(s); SFX('click'); renderHazards(); };
+      el.onclick = () => { const s = loadSave(); const v = +el.dataset.hz; s.chill = v < 0; if (v >= 0) s.hazard = v; writeSave(s); SFX('click'); renderHazards(); };
     });
     $('scrap-n').textContent = sv.scrap;
   }
@@ -5669,7 +5667,7 @@
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
       <ul><li>The rig <b>aims itself</b>. Your job is to tap.</li>
       <li>Tap <b>gold targets</b>, <b>warning circles</b> (parry!) and <b>hot guns</b> (vent).</li>
-      <li>New pickups: Vault, Cache, Barrier, Chain Bolt, Coolant. Chill is the easy mode.</li></ul>`;
+      <li>New pickups: Vault, Cache, Barrier, Chain Bolt, Coolant. Pick Easy, Normal or a Hazard level.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -5692,7 +5690,7 @@
     show('sec-rig', played || sv.rigs.length > 1);
     show('sec-look', pilotLevel(sv.xp).lvl >= 2);
     show('sec-site', sv.sites.length > 1);
-    show('hz-wrap', sv.hz >= 1 && !sv.chill);
+    show('hz-wrap', true);
     show('sec-records', played);
     show('sec-shelves', played);
     show('btn-workshop', played || sv.scrap > 0);
@@ -5758,7 +5756,7 @@
       G.hudPerks = pk;
       $('hud-perks').innerHTML = (G.twist ? '<span data-k="draw" class="chip" title="This run\'s twist, hot part and missing part">RUN</span>' : '') + (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
-    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Easy' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
     $('hud-hull-fill').style.width = `${clamp(hp, 0, 1) * 100}%`;
     $('hud-hull-txt').textContent = `${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
@@ -5887,7 +5885,7 @@
     const rows = [
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
-      ['Mode', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
+      ['Difficulty', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Easy' : HAZ[G.hz.level].name],
       ...(G.twist ? [['Twist', `${G.twist.name}: ${G.twist.desc}`], ['Hot part', `${PARTS[G.hot].name}, 25% more damage`], ['Missing', PARTS[G.banned].name]] : []),
       ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
@@ -5910,7 +5908,7 @@
   // Share: a short spoiler-free summary (great for comparing Daily Digs)
   function shareText() {
     const won = G.state === 'won';
-    const head = G.daily ? `Mitch's Miners · ${G.daily.label} ${G.daily.weekly ? `week of ${G.daily.key.slice(1)}` : G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    const head = G.daily ? `Mitch's Miners · ${G.daily.label} ${G.daily.weekly ? `week of ${G.daily.key.slice(1)}` : G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Easy' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     const n = Math.max(WAVES, G.wave);
     let row = '';
     for (let w = 1; w <= n; w++) {
