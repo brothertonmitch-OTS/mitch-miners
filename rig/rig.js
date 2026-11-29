@@ -433,6 +433,31 @@
     gilded: { rig: 'golden', name: 'Gilded', ico: '✺', desc: 'All parts hit 12% harder for every evolved part on the rig.' }
   };
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
+  // MODS: one-off upgrades that turn up in part hands (about half of them). Each can be taken once per run.
+  const MODS = {
+    cool: { name: 'Coolant Lines', ico: '❄', desc: 'Guns heat up 35% slower.' },
+    hollow: { name: 'Hollow Points', ico: '◎', desc: 'Gold targets hit 50% harder.' },
+    fevchip: { name: 'Fever Chip', ico: '♫', desc: 'Fever needs 2 fewer PERFECTs in a row.' },
+    longfever: { name: 'Long Fever', ico: '♪', desc: 'Fever lasts 3 seconds longer.' },
+    plating: { name: 'Scrap Plating', ico: '▣', desc: '+100 max hull, and repairs 100 now.', apply: (G) => { G.rig.maxHp += 100; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 100); } },
+    gloves: { name: 'Magnet Gloves', ico: '✋', desc: 'Pickups last 50% longer, and Vaults need one tap fewer.' },
+    swatter: { name: 'Return Swat', ico: '↩', desc: 'Swatted shots fly back and hit the nearest enemy.' },
+    spring: { name: 'Flick Spring', ico: '➶', desc: 'Flicked clingers take triple damage.' },
+    encore: { name: 'Encore', ico: '❺', desc: 'Tap sequences have 5 notes, and FULL COMBO chains through 10 enemies.' },
+    edge: { name: 'Sharp Edge', ico: '⚔', desc: 'Slash lines hit twice as hard.' },
+    drillbit: { name: 'Diamond Bit', ico: '◆', desc: 'Hold targets fill faster and hit 30% harder.' },
+    goldrush: { name: 'Gold Rush', ico: '✦', desc: 'Gold targets turn up 30% more often.' },
+    fork: { name: 'Tuning Fork', ico: 'Ψ', desc: 'Every PERFECT window is 20% wider.' },
+    funnel: { name: 'Ore Funnel', ico: '⛛', desc: '+1 ore from every tap that pays ore.' },
+    chain2: { name: 'Chain Bolts', ico: 'ϟ', desc: 'A PERFECT on a gold target chains two new targets.' },
+    hotstreak: { name: 'Hot Streak', ico: '🔥', desc: 'During Fever, all parts hit 20% harder.' },
+    shrapnel: { name: 'Shrapnel Hull', ico: '✶', desc: 'Enemies that grab the hull take a burst of damage.' },
+    bounty: { name: 'Bounty Board', ico: '✪', desc: 'Elites drop a pickup when they die.' },
+    reload: { name: 'Quick Reload', ico: '↻', desc: 'All parts fire 8% faster.', apply: (G) => { G.mods.rate *= 1.08; } },
+    caliber: { name: 'Heavy Caliber', ico: '⬢', desc: 'All parts hit 10% harder.', apply: (G) => { G.mods.dmg *= 1.1; } }
+  };
+  const hasMod = (id) => !!(G && G.modsHave && G.modsHave.includes(id));
+  const isMod = (k) => typeof k === 'string' && k.startsWith('mod:');
   // endless: enemies keep getting faster and tougher past wave 6
   const spdMul = (w) => (w <= WAVES ? SPD_MUL[w] : Math.min(1.9, SPD_MUL[WAVES] + (w - WAVES) * 0.06));
   const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_colossus'];
@@ -742,7 +767,7 @@
       paint: PAINTS.find((q) => q.id === sv.paint),
       contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
       paceKey: daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
-      perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
+      perks: [], modsHave: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
@@ -787,6 +812,7 @@
     const sp = specOf(p.type);
     if (sp) { if (sp.dmg) s.dmg *= 1 + sp.dmg; if (sp.range) s.range *= 1 + sp.range; }
     if (G && G.idDmg) s.dmg *= G.idDmg;
+    if (G && G.fever > 0 && hasMod('hotstreak')) s.dmg *= 1.2;
     if (p._spot) s.dmg *= 1.25;
     if (G && G.lockT > 0) s.dmg *= 1.3;
     if (p.lvl >= 3 && hasPerk('proto')) s.dmg *= 1.3;
@@ -884,7 +910,7 @@
   }
   function feverMiss() { if (!(G.fever > 0)) G.fstreak = 0; }
   function startFever() {
-    G.fever = SK.feverLen;
+    G.fever = G.feverMax = SK.feverLen + (hasMod('longfever') ? 3 : 0);
     G.fstreak = 0;
     G.fevers = (G.fevers || 0) + 1;
     banner('FEVER!', 'good');
@@ -900,7 +926,7 @@
     const o = odPos();
     const need = SK.feverNeed();
     const on = G.fever > 0;
-    const fill = on ? Math.ceil((G.fever / SK.feverLen) * need) : (G.fstreak || 0);
+    const fill = on ? Math.ceil((G.fever / (G.feverMax || SK.feverLen)) * need) : (G.fstreak || 0);
     ctx.save();
     if (on && !calmFx) {
       const a = 0.18 + beatPulse() * 0.22;
@@ -1107,6 +1133,7 @@
     if (!G.chill) for (let k = 0; k < 3 + Math.floor(ST() / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
   function killEnemy(e) {
+    if (e.elite && hasMod('bounty') && G.drops && G.state === 'playing') { try { spawnDrop(pickDrop()); } catch (err) { /* fine */ } }
     G.kills++;
     bumpCombo();
     if (e.d.boss) G.hitStop = 0.22; else if (e.elite) G.hitStop = Math.max(G.hitStop, 0.04);
@@ -1937,6 +1964,7 @@
           continue;
         }
         e.latched = true;
+        if (hasMod('shrapnel')) { hitEnemy(e, 20 + ST() * 4); sparks(e.x, e.y, 5, P.gold); }
         e.la = la;
         e.ld = SLOT_R + d.r * 0.45;
         if (e.state === 'dash') { dmgSrc = 'ram'; impactAt(e.la, d.dmg, false); G.shake = Math.max(G.shake, 6); SFX('seismic'); }
@@ -2251,7 +2279,7 @@
     const a = rand(0, TAU);
     const r = coin ? rand(140, 320) : rand(170, 310);
     const D = DROPS[type] || {};
-    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * 1.2 * (G.chill ? 1.4 : 1);
+    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * 1.2 * (G.chill ? 1.4 : 1) * (hasMod('gloves') ? 1.5 : 1);
     if (D.seq) { // CACHE: three orbs, tap them in order 1, 2, 3
       const grp = G.uid++;
       for (let k = 0; k < D.seq; k++) {
@@ -2261,7 +2289,7 @@
       }
       return;
     }
-    const d = { type, coin: !!coin, x: Math.cos(a) * r, y: Math.sin(a) * r, t: 0, life, ph: rand(0, TAU), taps: D.taps || 0 };
+    const d = { type, coin: !!coin, x: Math.cos(a) * r, y: Math.sin(a) * r, t: 0, life, ph: rand(0, TAU), taps: D.taps ? Math.max(1, D.taps - (hasMod('gloves') ? 1 : 0)) : 0 };
     // some pickups drift round the rig, so you have to chase them
     if (!coin && !D.taps && Math.random() < 0.35) { d.mv = (Math.random() < 0.5 ? -1 : 1) * rand(0.35, 0.6); d.life *= 1.15; }
     G.drops.push(d);
@@ -2427,13 +2455,13 @@
   //     venting in the gold zone is PERFECT (a burst of fire rate). Chill mode has no heat.
   // Skill (not kills) is now the main way to charge Overdrive.
   const SK = {
-    weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)) * (G.fever > 0 ? 0.5 : 1),
-    feverNeed: () => (G.chill ? 6 : 8),
+    weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
+    feverNeed: () => (G.chill ? 6 : 8) - (hasMod('fevchip') ? 2 : 0),
     feverLen: 7,
     weakLife: () => (G.chill ? 2.3 : Math.max(1.2, 1.7 - ST() * 0.03)),
     parryOpen: () => (G.chill ? 0.25 : 0.4), // fraction of the warning after which a tap parries
-    parryPerfect: () => (G.chill ? 0.62 : 0.75) - (hasPerk('longsight') ? 0.1 : 0),
-    weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62),
+    parryPerfect: () => (G.chill ? 0.62 : 0.75) - (hasPerk('longsight') ? 0.1 : 0) - (hasMod('fork') ? 0.05 : 0),
+    weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62) - (hasMod('fork') ? 0.06 : 0),
     heatOn: () => !G.chill && !G.tut,
     ventSweet: 0.55
   };
@@ -2447,6 +2475,7 @@
     G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 0; } });
   }
   function skillOre(n, x, y, label, col) {
+    if (hasMod('funnel') && n > 0) n += 1;
     if (G.fever > 0) n *= 2;
     const before = odTier();
     G.od.charge = Math.min(odT(3), G.od.charge + n);
@@ -2510,7 +2539,7 @@
       if (!p) return;
       p.ventT = Math.max(0, (p.ventT || 0) - dt);
       if (!heatOn || HEATLESS.includes(p.type)) { p.heat = 0; p.hot = false; return; }
-      if (p.fireT > (p._ft || 0) + 0.05) p.heat = Math.min(1, (p.heat || 0) + Math.max(0.035, stats(p).cd * 0.13) * (p.ventT > 0 ? 0.4 : 1));
+      if (p.fireT > (p._ft || 0) + 0.05) p.heat = Math.min(1, (p.heat || 0) + Math.max(0.035, stats(p).cd * 0.13) * (p.ventT > 0 ? 0.4 : 1) * (hasMod('cool') ? 0.65 : 1));
       p._ft = p.fireT;
       p.heat = Math.max(0, (p.heat || 0) - dt * (p.hot ? 0.11 : 0.025));
       if (!p.hot && p.heat >= 1) {
@@ -2568,6 +2597,7 @@
     G.rings.push({ x: s.x, y: s.y, r: 4, maxR: 34, life: 0.25, max: 0.25, col: '#FFFFFF' });
     sparks(s.x, s.y, 8, '#FFB49C');
     addScore(30);
+    if (hasMod('swatter')) zapNearest(s.x, s.y, 30 + ST() * 6, '#FFB49C');
     if (G.swats % 3 === 0) skillOre(1, s.x, s.y, 'SWAT! +1', '#FFFFFF');
     else addText(s.x, s.y - 18, 'SWAT!', '#FFFFFF', 14);
     SFX('hit');
@@ -2593,7 +2623,7 @@
     e.state = 'stun'; e.stateT = 1;
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 40, life: 0.3, max: 0.3, col: P.cool });
     sparks(e.x, e.y, 8, P.cool);
-    hitEnemy(e, 20 + ST() * 5, true);
+    hitEnemy(e, (20 + ST() * 5) * (hasMod('spring') ? 3 : 1), true);
     G.flicks = (G.flicks || 0) + 1;
     addScore(40);
     if (G.flicks % 2 === 0) skillOre(1, e.x, e.y, 'FLICK! +1', P.cool);
@@ -2850,7 +2880,7 @@
   // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
   const RH = {
     every: () => (G.chill ? rand(14, 20) : rand(9, 14)),
-    win: () => (G.chill ? 0.2 : 0.14) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1), // PERFECT: within this of the beat
+    win: () => (G.chill ? 0.2 : 0.14) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 * gameSpeed // still a hit
   };
   function specialBusy() { return !!(G.seq || G.hold || G.slash); }
@@ -2900,7 +2930,7 @@
       const n = sq.notes[sq.i];
       if (n && G.t > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; addText(n.x, n.y - 16, 'MISS', P.soft, 13); }
       if (sq.i >= sq.notes.length) {
-        if (sq.clean) { addText(0, -HULL_R - 70, 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
+        if (sq.clean) { addText(0, -HULL_R - 70, 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, hasMod('encore') ? 10 : 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
         G.seq = null;
       }
     }
@@ -2922,7 +2952,7 @@
   }
   // TAP SEQUENCE: 4 notes on an arc, one per beat
   function startSeq() {
-    const n = 4;
+    const n = hasMod('encore') ? 5 : 4;
     const bl = beatLenG();
     const step = bl < 0.36 ? bl * 2 : bl; // fast tracks: every other beat
     const first = G.t + beatIn(1.2 * gameSpeed);
@@ -2983,7 +3013,7 @@
   function holdPress(h) {
     h.down = true;
     h.at0 = G.t;
-    h.fullAt = G.t + beatIn(beatLenG() * 1.6); // full on a beat about two beats from now
+    h.fullAt = G.t + beatIn(beatLenG() * (hasMod('drillbit') ? 0.9 : 1.6)); // full on a beat about two beats from now
     SFX('deploy');
   }
   function holdRelease(fizzle) {
@@ -2997,7 +3027,7 @@
     if (fill < 0.6) { addText(e.x, e.y - 20, 'TOO SOON', P.soft, 13); feverMiss(); SFX('click'); return; }
     const perfect = Math.abs(off) <= RH.win() * 1.2;
     const good = perfect || Math.abs(off) <= RH.ok() || fill >= 0.85;
-    const k = perfect ? 1 : good ? 0.6 : 0.3;
+    const k = (perfect ? 1 : good ? 0.6 : 0.3) * (hasMod('drillbit') ? 1.3 : 1);
     const dmg = e.d.boss ? e.maxHp * (perfect ? 0.1 : 0.05) * k : Math.max(rhythmDmg(3) * k, e.maxHp * 1.2 * k);
     G.beams.push({ x1: 0, y1: 0, x2: e.x, y2: e.y, life: 0.3, max: 0.3, w: perfect ? 14 : 9, col: '#8FE3FF' });
     G.rings.push({ x: e.x, y: e.y, r: 10, maxR: perfect ? 110 : 70, life: 0.4, max: 0.4, col: perfect ? P.gold : '#8FE3FF' });
@@ -3063,7 +3093,7 @@
       if (e.hp <= 0 || e.under) return;
       if (segDist(e.x, e.y, x1, y1, x2, y2) > e.d.r + 24) return;
       n++;
-      const dmg = e.d.boss ? e.maxHp * 0.03 : Math.max(rhythmDmg(1.2), e.maxHp * (perfect ? 1 : 0.6));
+      const dmg = (e.d.boss ? e.maxHp * 0.03 : Math.max(rhythmDmg(1.2), e.maxHp * (perfect ? 1 : 0.6))) * (hasMod('edge') ? 2 : 1);
       hitEnemy(e, dmg, true);
       sparks(e.x, e.y, 8, '#FFFFFF');
     });
@@ -3160,7 +3190,7 @@
     const perfect = u >= SK.weakPerfect();
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
-    const dmg = e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5));
+    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1);
     const x = e.x + w.ox;
     const y = e.y + w.oy;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
@@ -3169,7 +3199,7 @@
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
     skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : 'CRIT!', P.gold);
-    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); }
+    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
     SFX(perfect ? 'crit' : 'hit');
     return true;
   }
@@ -3624,6 +3654,7 @@
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
+    G.seq = null; G.hold = null; G.slash = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
@@ -3873,7 +3904,7 @@
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Perfects', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
-      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
+      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
       + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }
@@ -3916,7 +3947,14 @@
       const fl = avail.filter((k) => PARTS[k].field);
       if (fl.length) out[out.length - 1] = rp(fl);
     }
-    G.recentOffer = out.slice();
+    // about half the hands (not on the very first pick) swap one card for a MOD
+    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k));
+    if (!G.tut && G.wave >= 2 && modPool.length && out.length >= 2 && R() < 0.5) {
+      // never replaces a brand-new part or the Trapper's field card
+      const slots = out.map((k, i) => i).filter((i) => i > 0 && PARTS[out[i]].unlock !== w && !(isRig('trapper') && PARTS[out[i]].field));
+      if (slots.length) out[slots[slots.length - 1]] = `mod:${rp(modPool)}`;
+    }
+    G.recentOffer = out.filter((k) => !isMod(k));
     return out;
   }
   function flushToasts() {
@@ -3938,6 +3976,10 @@
     $('reward-next').innerHTML = `<b>Next</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
+      if (isMod(type)) {
+        const m = MODS[type.slice(4)];
+        return `<button class="reward-card cat-mod dealt" data-i="${i}" data-cat="MOD" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span><span class="tag mod">MOD</span><div class="ico mod-ico"><span>${m.ico}</span></div><div><div class="nm">${m.name}</div><div class="ds">${m.desc}</div></div></button>`;
+      }
       const d = PARTS[type];
       const evo = EVO[type];
       const isNew = d.unlock === G.wave;
@@ -3976,7 +4018,7 @@
     }).join('');
     const dealId = (G.dealId = (G.dealId || 0) + 1);
     $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
-      el.onclick = () => { SFX('click'); beginPlacing(G.offer[+el.dataset.i]); };
+      el.onclick = () => { const k = G.offer[+el.dataset.i]; if (isMod(k)) { takeMod(k.slice(4)); return; } SFX('click'); beginPlacing(k); };
       // each card flips over in turn; evolution cards land with a flourish
       setTimeout(() => { if (G && G.dealId === dealId && G.state === 'reward') SFX(el.classList.contains('evo') ? 'merge' : 'click'); }, (0.12 + k * 0.2 + 0.22) * 1000);
     });
@@ -4076,6 +4118,15 @@
         SFX('crit');
       }, 120 + k * 350);
     });
+  }
+  function takeMod(id) {
+    if (!G || G.state !== 'reward' || !MODS[id] || hasMod(id)) return false;
+    G.modsHave.push(id);
+    if (MODS[id].apply) MODS[id].apply(G);
+    SFX('buy');
+    banner(`${MODS[id].ico} ${MODS[id].name}`, 'good');
+    finishPlacement(false);
+    return true;
   }
   function finishPlacement(evolved) {
     G.placing = null;
@@ -6404,7 +6455,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29k';
+  const NEWS_VER = '2026-11-29l';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6414,7 +6465,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>6 new parts</b>: Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun (each evolves), plus 6 new links.</li>
+      <ul><li><b>20 MOD cards</b> now turn up in part hands: one-off upgrades that change how a run plays.</li>
+      <li><b>6 new parts</b>: Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun (each evolves), plus 6 new links.</li>
       <li><b>8 music tracks</b>, a random one each wave. PERFECT moments land <b>on the beat</b>.</li>
       <li>New: <b>tap sequences</b> (numbers), <b>hold targets</b> (blue ring) and <b>slash lines</b> (swipe).</li>
       <li>PERFECTs in a row start <b>FEVER</b>. Also: swat shots, flick clingers, and the rig aims itself.</li>
@@ -6607,6 +6659,7 @@
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
       ['Difficulty', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Easy' : HAZ[G.hz.level].name],
       ...(G.twist ? [['Twist', `${G.twist.name}: ${G.twist.desc}`], ['Hot part', `${PARTS[G.hot].name}, 25% more damage`], ['Missing', PARTS[G.banned].name]] : []),
+      ['Mods', G.modsHave.length ? G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(', ') : 'none yet'],
       ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
     ];
@@ -6781,5 +6834,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
