@@ -282,7 +282,24 @@
     let h = 7;
     for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const r = seeded(h);
-    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: SITE_ORDER[Math.floor(r() * SITE_ORDER.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)] };
+    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: SITE_ORDER[Math.floor(r() * SITE_ORDER.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
+  }
+  // Weekly Gauntlet: one seeded run per week (Monday to Sunday) on Hazard 3 with TWO twists stacked
+  function weekKey(d = new Date()) { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return `W${todayKey(m)}`; }
+  function weeklyInfo(key = weekKey()) {
+    let h = 11;
+    for (const c of key) h = (h * 37 + c.charCodeAt(0)) >>> 0;
+    const r = seeded(h);
+    const rig = RIG_ORDER[Math.floor(r() * RIG_ORDER.length)];
+    const site = SITE_ORDER[Math.floor(r() * SITE_ORDER.length)];
+    const i1 = Math.floor(r() * DAILY_MODS.length);
+    let i2 = Math.floor(r() * (DAILY_MODS.length - 1));
+    if (i2 >= i1) i2++;
+    const m1 = DAILY_MODS[i1];
+    const m2 = DAILY_MODS[i2];
+    const fx = {};
+    [m1, m2].forEach((m) => Object.entries(m.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll'].includes(k)) fx[k] = (fx[k] || 0) + v; else fx[k] = (fx[k] || 1) * v; }));
+    return { key, seed: h, rig, site, hz: 3, weekly: true, label: 'Weekly Gauntlet', mod: { name: `${m1.name} + ${m2.name}`, desc: `${m1.desc} ${m2.desc}`, fx } };
   }
   // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
   const WORKSHOP = [
@@ -438,7 +455,7 @@
   function newGame(opts = {}) {
     const slots = SLOT_ANGS.map((ang, i) => ({ ang, part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
     const sv = loadSave();
-    const daily = opts.daily ? dailyInfo() : null;
+    const daily = opts.daily ? dailyInfo() : opts.weekly ? weeklyInfo() : null;
     const rigId = daily ? daily.rig : sv.choice;
     const siteId = daily ? daily.site : sv.site;
     const chill = !daily && sv.chill;
@@ -1908,8 +1925,10 @@
     const newBest = G.score > prevBest;
     if (G.daily) {
       const yest = todayKey(new Date(Date.now() - 864e5));
-      if (svk.daily.last !== G.daily.key) svk.daily.streak = svk.daily.last === yest ? svk.daily.streak + 1 : 1;
-      svk.daily.last = G.daily.key;
+      if (!G.daily.weekly) {
+        if (svk.daily.last !== G.daily.key) svk.daily.streak = svk.daily.last === yest ? svk.daily.streak + 1 : 1;
+        svk.daily.last = G.daily.key;
+      }
       if (newBest) svk.daily.best[G.daily.key] = G.score;
       svk.rec.bestStreak = Math.max(svk.rec.bestStreak, svk.daily.streak);
       const keys = Object.keys(svk.daily.best).sort();
@@ -1954,7 +1973,7 @@
     }
     writeSave(svk);
     $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Chill mode)' : ''} · spend it in the Workshop</span>`;
-    $('end-score').innerHTML = `<div class="kicker">${G.daily ? `DAILY DIG · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
+    $('end-score').innerHTML = `<div class="kicker">${G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily && !G.daily.weekly ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
     // confetti for wins and new bests
     const conf = $('confetti');
@@ -1972,7 +1991,7 @@
     const lvUp = xi.after.lvl > xi.before.lvl;
     $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np ? ` · next paint: ${np.name} at Lv ${np.lvl}` : ''; })()}</div>`}`;
     if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
-    $('btn-again').textContent = G.daily ? '↻ Retry the Daily' : '▶ Dig again';
+    $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Dig again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
@@ -4032,6 +4051,9 @@
     });
     const d = dailyInfo();
     const db = sv.daily.best[d.key];
+    const wk = weeklyInfo();
+    const wb = sv.daily.best[wk.key];
+    $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hazard 3 · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
     $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>: ${d.mod.desc}${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
   }
   function renderPaints() {
@@ -4102,7 +4124,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-28d';
+  const NEWS_VER = '2026-11-28e';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4112,7 +4134,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>NEW IN THE DIG</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Daily Dig</b> with streaks, and a <b>Share</b> button</li><li><b>Chill mode</b>: the rig turns itself</li><li><b>Endless</b> after a win, <b>boss perks</b>, optional <b>contracts</b></li>
+      <ul><li><b>Daily Dig</b> with streaks, a harder <b>Weekly Gauntlet</b>, and a <b>Share</b> button</li><li><b>Chill mode</b>: the rig turns itself</li><li><b>Endless</b> after a win, <b>boss perks</b>, optional <b>contracts</b></li>
       <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, <b>records</b>, neighbour <b>links</b></li>
       <li>New rigs (<b>Contractor, Pulsar, Daredevil</b>) and a dark new site: the <b>Deep Shaft</b></li>
       <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li></ul>`;
@@ -4172,7 +4194,7 @@
       G.hudPerks = pk;
       $('hud-perks').innerHTML = G.perks.map((k) => `<span title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
-    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
@@ -4276,7 +4298,7 @@
     const rows = [
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
-      ['Mode', G.daily ? `Daily · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
+      ['Mode', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
       ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
     ];
@@ -4296,7 +4318,7 @@
   // Share: a short spoiler-free summary (great for comparing Daily Digs)
   function shareText() {
     const won = G.state === 'won';
-    const head = G.daily ? `Mitch's Miners · Daily Dig ${G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    const head = G.daily ? `Mitch's Miners · ${G.daily.label} ${G.daily.weekly ? `week of ${G.daily.key.slice(1)}` : G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     const n = Math.max(WAVES, G.wave);
     let row = '';
     for (let w = 1; w <= n; w++) {
@@ -4306,7 +4328,7 @@
       if (w === WAVES && n > WAVES) row += ' ∞ ';
     }
     const extra = [`Combo ×${G.bestCombo || 0}`, `Reads ${G.reads || 0}`];
-    if (G.daily) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
+    if (G.daily && !G.daily.weekly) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
     return `${head}\n${G.score.toLocaleString()} pts · ${won ? 'Victory!' : G.endless ? `Endless wave ${G.wave}` : `Wave ${G.wave}`}\n${row}\n${extra.join(' · ')}\nhttps://brothertonmitch-ots.github.io/mitch-miners/`;
   }
   $('btn-share').onclick = async () => {
@@ -4333,13 +4355,15 @@
   };
   $('btn-art').onclick = () => { try { localStorage.setItem('mm_art_style', INK_STYLE ? 'blueprint' : 'ink'); } catch (e) { /* stays */ } location.reload(); };
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
-  $('btn-again').onclick = () => { SFX('click'); newGame({ daily: !!(G && G.daily) }); startWave(); };
+  const sameChallenge = () => ({ daily: !!(G && G.daily && !G.daily.weekly), weekly: !!(G && G.daily && G.daily.weekly) });
+  $('btn-again').onclick = () => { SFX('click'); newGame(sameChallenge()); startWave(); };
+  $('btn-weekly').onclick = () => { unlockAudio(); SFX('click'); newGame({ weekly: true }); startWave(); };
   $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
   $('btn-daily').onclick = () => { unlockAudio(); SFX('click'); newGame({ daily: true }); startWave(); };
   $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
-  $('btn-restart').onclick = () => { SFX('click'); const daily = !!(G && G.daily); hideCoach(); newGame({ daily }); startWave(); };
+  $('btn-restart').onclick = () => { SFX('click'); const same = sameChallenge(); hideCoach(); newGame(same); startWave(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-workshop').onclick = () => { SFX('click'); renderWorkshop(); $('workshop').classList.remove('hidden'); };
@@ -4364,5 +4388,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();

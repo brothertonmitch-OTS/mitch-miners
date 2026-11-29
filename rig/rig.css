@@ -454,3 +454,12 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .feat b { font-family: var(--fh); font-size: 0.95rem; color: var(--line); }
 .feat.got { opacity: 1; border-style: solid; border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .feat.got i { filter: none; }
+
+/* Daily + Weekly side by side */
+.challenge-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.start-dock .challenge-row .daily-btn { margin: 0; }
+.challenge-row .daily-sub { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.78rem; }
+.daily-btn.weekly { border-color: var(--danger); background: linear-gradient(100deg, color-mix(in srgb, var(--danger) 20%, transparent), color-mix(in srgb, var(--panel) 70%, transparent) 60%); }
+.daily-btn.weekly .daily-k { color: var(--danger); }
+.challenge-row .daily-k { font-size: 1rem; }
+@media (max-width: 640px) { .challenge-row .daily-sub { -webkit-line-clamp: 2; font-size: 0.72rem; } .challenge-row .daily-k { font-size: 0.9rem; } }
