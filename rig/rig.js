@@ -3989,13 +3989,20 @@
     $('pause').classList.toggle('hidden', st !== 'paused');
   }
   function setDemoLoadout(def) {
-    demoRig.slots.forEach((s, i) => { s.part = null; s.open = START_OPEN.includes(i); });
+    // the title rig is a trophy case: the rig's own start parts, then every evolution found, then basics
+    const mk = (t, l) => ({ type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 });
+    demoRig.slots.forEach((s) => { s.part = null; s.open = true; });
     START_OPEN.forEach((i, k) => {
       const st = def.start[k];
       if (!st) return;
       const [t, l] = Array.isArray(st) ? st : [st, 1];
-      demoRig.slots[i].part = { type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
+      demoRig.slots[i].part = mk(t, l);
     });
+    let found = [];
+    try { found = JSON.parse(localStorage.getItem('rig_evos') || '[]').filter((t) => PARTS[t] && !PARTS[t].field); } catch (e) { /* none */ }
+    const fill = found.map((t) => [t, 3]).concat(['cannon', 'shield', 'mortar', 'zapper', 'laser', 'repair', 'flak', 'rocket'].map((t) => [t, 1]));
+    const order = [0, 4, 2, 6, 1, 5, 3, 7];
+    order.forEach((i) => { if (demoRig.slots[i].part || !fill.length) return; const [t, l] = fill.shift(); demoRig.slots[i].part = mk(t, l); });
     demoRig.rig.maxHp = def.hp;
     demoRig.rig.hp = def.hp;
   }
@@ -4100,7 +4107,8 @@
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
     const el = $('news');
-    const fresh = !localStorage.getItem('rig_save');
+    let fresh = true;
+    try { fresh = !localStorage.getItem('rig_save'); } catch (e) { /* no storage: skip the box */ }
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>NEW IN THE DIG</b><button class="btn small" id="btn-news">Got it</button></div>
