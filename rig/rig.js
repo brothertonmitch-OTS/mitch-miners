@@ -6022,7 +6022,11 @@
     }
     if (!list.length) return;
     const c = viewCenter();
-    const bottomPad = G.state === 'reward' ? 300 : (G.state === 'placing' ? 110 : 48);
+    let bottomPad = G.state === 'reward' ? 300 : (G.state === 'placing' ? 110 : 48);
+    if (G.state === 'reward') { // keep the arrows above the card panel (it is taller on phones)
+      const rp = document.querySelector('#reward:not(.hidden) .reward-panel');
+      if (rp) { const top = rp.getBoundingClientRect().top; if (top > 0 && top < H) bottomPad = clamp(H - top + 34, 120, H - c.y - 50); }
+    }
     list.forEach((w) => {
       const dx = Math.cos(w.a);
       const dy = Math.sin(w.a);
