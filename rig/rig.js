@@ -4434,6 +4434,8 @@
   function toast(html) {
     // mid-wave pop-ups cover the field: hold them for the next break between waves
     if (G && G.state === 'playing') { (G.heldToasts = G.heldToasts || []).push(html); return; }
+    // the end screen already lists everything unlocked this run, so no pop-up on top of it
+    if (G && (G.state === 'over' || G.state === 'won')) return;
     const t = $('toast');
     t.innerHTML = html;
     t.classList.remove('hidden');
