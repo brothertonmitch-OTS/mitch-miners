@@ -2164,7 +2164,7 @@
     cache: { name: 'CACHE', txt: '+20 ore', col: '#FF9AE0', rgb: '255,154,224', w: 1, seq: 3 }
   };
   const SHOWER_N = 8;
-  const dropR = () => 21 * wtx();
+  const dropR = () => 24 * wtx();
   function pickDrop() {
     const tot = Object.values(DROPS).reduce((a, d) => a + d.w, 0);
     let r = Math.random() * tot;
@@ -2430,7 +2430,7 @@
     (G.weak || []).forEach((w) => {
       const p = toScreen(w.e.x + w.ox, w.e.y + w.oy);
       const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(38, w.e.d.r * VS() + 18) && d < bd) { bd = d; best = w; }
+      if (d < Math.max(46, w.e.d.r * VS() + 22) && d < bd) { bd = d; best = w; }
     });
     return best;
   }
@@ -2465,7 +2465,7 @@
       const my = m.line ? m.y2 : m.y;
       const p = toScreen(mx, my);
       const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(40, (m.r || 30) * VS() + 16) && d < bd) { bd = d; best = m; }
+      if (d < Math.max(44, (m.r || 30) * VS() + 18) && d < bd) { bd = d; best = m; }
     });
     return best;
   }
@@ -2527,7 +2527,8 @@
       const x = e.x + w.ox;
       const y = e.y + w.oy;
       const u = w.t / w.life;
-      const r0 = Math.max(18, e.d.r * 0.85) * wtx();
+      const k = wtx();
+      const r0 = Math.max(24, e.d.r * 0.95) * k;
       const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / 0.62));
       const hot = u >= 0.62;
       ctx.save();
@@ -2535,12 +2536,12 @@
       glow(x, y, r0 * 2.2, '255,214,107', hot ? 0.55 : 0.3);
       ctx.restore();
       ctx.save();
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 6;
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 7 * k;
       ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = hot ? '#FFFFFF' : P.gold; ctx.lineWidth = 3;
+      ctx.strokeStyle = hot ? '#FFFFFF' : P.gold; ctx.lineWidth = 3.5 * k;
       ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0 * 0.4, y + Math.sin(a) * r0 * 0.4); ctx.lineTo(x + Math.cos(a) * r0 * 0.85, y + Math.sin(a) * r0 * 0.85); ctx.stroke(); }
-      if (!hot) { ctx.globalAlpha = 0.85; ctx.lineWidth = 2.5; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
+      if (!hot) { ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
       ctx.restore();
     });
     // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
@@ -2549,14 +2550,15 @@
       const u = 1 - m.life / m.max;
       const mx = m.line ? m.x2 : m.x;
       const my = m.line ? m.y2 : m.y;
-      const r = (m.r || 26) * 0.8;
+      const k = wtx();
+      const r = Math.max((m.r || 26) * 0.8, 20 * k);
       ctx.save();
-      if (m.fumbled) { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(mx - r * 0.5, my - r * 0.5); ctx.lineTo(mx + r * 0.5, my + r * 0.5); ctx.moveTo(mx + r * 0.5, my - r * 0.5); ctx.lineTo(mx - r * 0.5, my + r * 0.5); ctx.stroke(); ctx.restore(); return; }
+      if (m.fumbled) { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(mx - r * 0.5, my - r * 0.5); ctx.lineTo(mx + r * 0.5, my + r * 0.5); ctx.moveTo(mx + r * 0.5, my - r * 0.5); ctx.lineTo(mx - r * 0.5, my + r * 0.5); ctx.stroke(); ctx.restore(); return; }
       if (u >= SK.parryOpen()) {
         const perfect = u >= SK.parryPerfect();
         ctx.strokeStyle = perfect ? P.gold : '#FFFFFF';
-        ctx.lineWidth = perfect ? 4 : 2.5;
-        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = (perfect ? 4.5 : 3) * k;
+        ctx.globalAlpha = 0.95;
         ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.stroke();
         if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
       }
@@ -2566,20 +2568,33 @@
   // heat gauge around each weapon (drawn in slot space by drawSlot)
   function drawHeat(p) {
     if (!SK.heatOn() || HEATLESS.includes(p.type) || !(p.heat > 0.05 || p.hot)) return;
-    const R = 24;
+    // the gauge fits between neighbouring slots; line widths keep a readable size on phones
+    const k = Math.min(2.2, wtx());
+    const R = 31;
     const a0 = Math.PI * 0.75;
     const span = Math.PI * 1.5;
+    const h = p.hot ? 1 : p.heat;
+    const ready = p.hot || h >= SK.ventSweet;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 6;
+    if (ready) { // tap me: a pulsing ring and glow, gold when a PERFECT vent is ready, red when overheated
+      const pulse = 0.5 + Math.sin(G.t * 10) * 0.5;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(0, 0, R * 1.5 + 6 * k, p.hot ? '255,90,70' : '255,214,107', 0.35 + pulse * 0.3);
+      ctx.restore();
+      ctx.strokeStyle = p.hot ? P.danger : P.gold; ctx.lineWidth = 2.5 * k; ctx.globalAlpha = 0.5 + pulse * 0.5;
+      ctx.beginPath(); ctx.arc(0, 0, R + 4 * k + pulse * 3 * k, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 5.5 * k;
     ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,214,107,0.55)'; ctx.lineWidth = 6; // the gold vent zone
+    ctx.strokeStyle = 'rgba(255,214,107,0.6)'; ctx.lineWidth = 5.5 * k; // the gold vent zone
     ctx.beginPath(); ctx.arc(0, 0, R, a0 + span * SK.ventSweet, a0 + span); ctx.stroke();
-    const h = p.hot ? 1 : p.heat;
     ctx.strokeStyle = p.hot ? (Math.sin(G.t * 16) > 0 ? P.danger : '#FFFFFF') : h >= SK.ventSweet ? '#FFFFFF' : h > 0.4 ? '#FF9A3C' : '#8FE3A8';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3.2 * k;
     ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span * h); ctx.stroke();
-    if (p.ventT > 0) { ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 30, '143,227,255', 0.3); }
+    if (p.ventT > 0) { ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 34, '143,227,255', 0.3); }
     ctx.restore();
   }
   function dropOre(e) {
@@ -4570,10 +4585,10 @@
         ctx.fillStyle = col; ctx.strokeStyle = col;
         if (d.seq) {
           const nextUp = G.drops.filter((o) => o.grp === d.grp).sort((a, b) => a.seq - b.seq)[0] === d;
-          ctx.font = `700 ${Math.round(r * 1.2)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.globalAlpha = nextUp ? 1 : 0.45; ctx.fillText(String(d.seq), 0, 1); ctx.globalAlpha = 1;
+          ctx.font = `700 ${Math.round(r * 1.45)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.globalAlpha = nextUp ? 1 : 0.45; ctx.lineWidth = r * 0.16; ctx.strokeStyle = GFX.ink; ctx.strokeText(String(d.seq), 0, 2); ctx.fillText(String(d.seq), 0, 2); ctx.globalAlpha = 1;
         } else dropIcon(d.type, r);
-        if (d.taps > 1) for (let k = 0; k < d.taps; k++) { ctx.beginPath(); ctx.arc((k - (d.taps - 1) / 2) * 9, r + 12, 3, 0, TAU); ctx.fill(); }
+        if (d.taps > 1) for (let k = 0; k < d.taps; k++) { ctx.beginPath(); ctx.arc((k - (d.taps - 1) / 2) * r * 0.5, r * 1.6, r * 0.16, 0, TAU); ctx.fill(); }
       }
       ctx.restore();
     });
