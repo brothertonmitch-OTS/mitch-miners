@@ -4,6 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Mitch's Miners — Salvage Rig</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#123665" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Salvage Rig" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <script>
     // Art style switch (Blueprint default, Ink & Grit optional), shared with the classic game
     (function () {
@@ -135,6 +142,7 @@
       <div class="title-row settings">
         <button id="btn-art" class="btn small"></button>
         <button id="btn-sound" class="btn small">Sound: On</button>
+        <button id="btn-install" class="btn small hidden">⬇ Install app</button>
         <a class="foot-link" href="classic.html">Play Mitch's Miners Classic</a>
       </div>
     </div>
@@ -188,5 +196,12 @@
   <script src="js/art/world.js"></script>
   <script src="js/audio.js"></script>
   <script src="rig/rig.js"></script>
+  <script>
+    // installable app: offline cache + "Install app" button when the browser offers it
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+    var installEvt = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; document.getElementById('btn-install').classList.remove('hidden'); });
+    document.getElementById('btn-install').onclick = function () { if (!installEvt) return; installEvt.prompt(); installEvt = null; this.classList.add('hidden'); };
+  </script>
 </body>
 </html>

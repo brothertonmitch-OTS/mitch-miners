@@ -1,0 +1,16 @@
+{
+  "name": "Mitch's Miners: Salvage Rig",
+  "short_name": "Salvage Rig",
+  "description": "Hold the dig site for 6 fast waves. Build your rig, learn the waves, chase high scores.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#123665",
+  "theme_color": "#123665",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
