@@ -2172,7 +2172,7 @@
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
-    $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} script</b> (same every run): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
+    $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} packs, in order</b> (the same every run, the arrows show where): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
       const d = PARTS[type];
@@ -3779,7 +3779,7 @@
       G.plan.dirs.forEach((n) => {
         const d = DIRS.find((q) => q.name === n);
         const order = G.plan.pushes.map((p, k) => (p.dir.name === n ? (p.boss ? 'B' : String(k + 1)) : null)).filter(Boolean);
-        list.push({ a: d.ang, label: `NEXT ${order.join(' · ')}`, big: false, calm: true });
+        list.push({ a: d.ang, label: `PACK ${order.map((n) => `#${n}`).join(' · ')}`, big: false, calm: true });
       });
     }
     if (!list.length) return;
@@ -4544,6 +4544,8 @@
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
     ];
     if (G.contract) rows.push(['Contract', `${CONTRACTS[G.contract].name}: ${CONTRACTS[G.contract].risk}`]);
+    const guide = document.querySelector('#how .features');
+    if (guide && !$('pause-how').children.length) $('pause-how').appendChild(guide.cloneNode(true));
     $('pause-info').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   }
   function togglePause() {
@@ -4553,7 +4555,7 @@
   // ---- Buttons -----------------------------------------------------------------------------------------------
   let gameSpeed = 1;
   try { gameSpeed = localStorage.getItem('rig_speed') === '2' ? 2 : 1; } catch (e) { /* 1x */ }
-  function syncSpeedBtn() { $('btn-speed').textContent = gameSpeed === 2 ? '2× ⏩' : '1×'; $('btn-speed').classList.toggle('on', gameSpeed === 2); }
+  function syncSpeedBtn() { $('btn-speed').textContent = gameSpeed === 2 ? '2× speed' : '1× speed'; $('btn-speed').classList.toggle('on', gameSpeed === 2); }
   syncSpeedBtn();
   $('btn-speed').onclick = () => { gameSpeed = gameSpeed === 2 ? 1 : 2; try { localStorage.setItem('rig_speed', String(gameSpeed)); } catch (e) { /* fine */ } SFX('click'); syncSpeedBtn(); };
   // Share: a short spoiler-free summary (great for comparing Daily Digs)

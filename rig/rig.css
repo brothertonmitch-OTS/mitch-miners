@@ -525,3 +525,7 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 
 /* during play on phones, tips sit under the HUD so the Overdrive button and dial never cover them */
 @media (max-width: 640px) { body.in-play .coach { top: 196px; bottom: auto; } }
+
+#pause .small-card { max-height: calc(100dvh - 24px); overflow-y: auto; text-align: left; }
+#pause h1 { text-align: center; }
+.pause-how { margin: 0 0 12px; }
