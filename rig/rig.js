@@ -4215,7 +4215,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-28e';
+  const NEWS_VER = '2026-11-28f';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4228,7 +4228,8 @@
       <ul><li><b>Daily Dig</b> with streaks, a harder <b>Weekly Gauntlet</b>, and a <b>Share</b> button</li><li><b>Chill mode</b>: the rig turns itself</li><li><b>Endless</b> after a win, <b>boss perks</b>, optional <b>contracts</b></li>
       <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, <b>records</b>, neighbour <b>links</b></li>
       <li>New rigs (<b>Contractor, Pulsar, Daredevil</b>) and a dark new site: the <b>Deep Shaft</b></li>
-      <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li></ul>`;
+      <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li>
+      <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
