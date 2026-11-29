@@ -84,7 +84,9 @@
     grav: { name: 'Gravity Well', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.7, range: 330, cd: 1.0, dmg: 8,
       short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' },
     flame: { name: 'Flamethrower', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
-      short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' }
+      short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' },
+    pylon: { name: 'Tesla Pylon', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: TAU, range: 200, cd: 0.9, dmg: 14, chain: 3,
+      short: 'Place it in the field. Zaps nearby enemies, and lightning arcs link it to your other Pylons.' }
   };
   // blueprint parts every player starts with, so even the first run has a real choice
   const STARTER_BP = ['flak', 'frost', 'saw'];
@@ -115,7 +117,8 @@
     barricade: { name: 'Spiked Wall', short: 'Twice as tough, and spikes hurt anything chewing on it.', st: {} },
     rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } },
     grav: { name: 'Singularity', short: 'A black-hole pull that holds whole packs in place and crushes them hard.', st: { dmg: 22, cd: 0.7, range: 380, arc: 0.85 } },
-    flame: { name: 'Inferno', short: 'Longer, hotter flames. Burning enemies spread fire to their neighbours.', st: { dmg: 13, cd: 0.12, range: 410, arc: 0.65 } }
+    flame: { name: 'Inferno', short: 'Longer, hotter flames. Burning enemies spread fire to their neighbours.', st: { dmg: 13, cd: 0.12, range: 410, arc: 0.65 } },
+    pylon: { name: 'Arc Tower', short: 'Lightning jumps between 6 enemies, and its arcs to other Pylons reach much further.', st: { dmg: 22, cd: 0.65, range: 260 } }
   };
   // Neighbour links: two parts in side-by-side slots work together. Bonuses ADD like the Booster's.
   const LINKS = {
@@ -143,22 +146,51 @@
     if (a === b) return NO_TWIN.includes(a) ? null : { name: 'Twin', fx: { [a]: { rate: 0.1 } }, txt: 'both fire 10% faster' };
     return LINKS[[a, b].sort().join('+')] || null;
   }
-  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'sentry', 'mine', 'barricade'];
+  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'sentry', 'mine', 'barricade', 'pylon'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
-    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo' };
+    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo', pylon: 'Place 5 field defenses in one run' };
   const RIGS = {
-    prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'One cannon and a sturdy hull. Build it your way.' },
-    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'A cannon, a rear shield and a thick hull that patches up more between waves.' },
-    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Thin hull, but Overdrive needs 30% less ore.' },
-    tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'Starts with a Zapper and picks from 4 cards instead of 3.' },
-    golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'Starts with a Gatling Rig already evolved.' },
-    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 10 Perfect Reads in one run', blurb: 'Starts with a Lv 2 cannon, and Perfect Reads give double ore.' },
-    trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'One cannon plus a Sentry and a Mine in the field. Field defenses hit 30% harder and you get 2 extra field spots.' }
+    prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'The all-rounder. Mix lots of different parts.' },
+    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
+    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
+    tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
+    golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'The show-off. Starts with a Gatling Rig already evolved.' },
+    navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 10 Perfect Reads in one run', blurb: 'The sniper. Point the front of the rig at the danger and read the waves.' },
+    trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'The field engineer. Turrets, mines and pylons out in the dig site.' }
   };
-  RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'A contract is offered every wave, even the first, and every contract pays double.' };
-  RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 500, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'Starts with a Shockwave Emitter, and Repulse recharges almost twice as fast.' };
-  RIGS.daredevil = { name: 'Daredevil', icon: ['saw', 2], hp: 360, comboWin: 2.3, comboCap: 100, start: ['saw', null, 'cannon'], how: 'Reach a ×50 combo', blurb: 'Thin hull, but combos last longer and multiply kill score up to ×3.' };
+  RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'The risk taker. Contracts every wave and big explosions.' };
+  RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 500, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'The bruiser. Repulse is its main weapon.' };
+  RIGS.daredevil = { name: 'Daredevil', icon: ['saw', 2], hp: 360, comboWin: 2.3, comboCap: 100, start: ['saw', null, 'cannon'], how: 'Reach a ×50 combo', blurb: 'Glass cannon. Close-range parts and huge combos.' };
+  // ---- Rig identities: every rig has a signature trait, specialty parts (offered more often, with a twist only
+  // that rig gets) and two rig-only boss perks (see PERKS, `rig:`), so each one pushes toward its own kind of build
+  const IDENT = {
+    prospector: { trait: ['Prospector’s Eye', 'Mixed Rig bonuses need one part type fewer (3 for +10% damage, 5 for Full Toolkit).'],
+      spec: { cannon: { txt: 'shots pierce one extra enemy', pierce: 1 }, magnet: { txt: 'its ore bonus is doubled', magnet2: 1 } } },
+    bastion: { trait: ['Mirror Plating', 'Shields bounce enemy shots back from level 1, and every Shield adds +40 max hull.'],
+      spec: { shield: { txt: 'bounces shots back from level 1, +40 hull', reflect: 1 }, repair: { txt: 'repairs 40% faster', rate: 0.4 } } },
+    overclocker: { trait: ['Redline', 'Overdrive needs 30% less ore, and while one is charged or running, every part fires 15% faster.'],
+      spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
+    tinker: { trait: ['Tinkerer', 'Picks from 4 cards, and every 4th part you place arrives one level higher.'],
+      spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
+    navigator: { trait: ['Spotlight', 'The front slot (gold notch) and the two beside it hit 25% harder. Perfect Reads give double ore.'],
+      spec: { laser: { txt: 'charges and fires 30% faster', rate: 0.3, charge: 0.6 }, rocket: { txt: 'fires one extra rocket', rockets: 1 } } },
+    trapper: { trait: ['Fieldcraft', 'Starts with a Sentry and a Mine. Field defenses hit 30% harder, you get 2 more field spots, and every hand has a field defense.'],
+      spec: { sentry: { txt: 'reaches 25% further', range: 0.25 }, mine: { txt: 'blasts set enemies on fire', burn: 1 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 } } },
+    contractor: { trait: ['Reputation', 'A contract every wave that pays double, and each one you complete makes every part hit 6% harder for the run.'],
+      spec: { mortar: { txt: 'blasts are 30% bigger', blast: 0.3 }, flak: { txt: 'fires 3 extra pellets', pellets: 3 } } },
+    pulsar: { trait: ['Nova', 'Repulse recharges almost twice as fast, hits 50% harder and sets off every Shockwave Emitter at once.'],
+      spec: { quake: { txt: 'reaches 20% further', qr: 0.2 }, frost: { txt: 'slows 15% more', slow: 0.15 } } },
+    daredevil: { trait: ['Adrenaline', 'Thin hull, but every point of combo makes parts fire 1% faster (up to +40%), and combos score up to ×3.'],
+      spec: { saw: { txt: 'hurls saw discs from level 2', disc: 1 }, flame: { txt: 'burns last 50% longer', burnT: 0.5 } } },
+    golden: { trait: ['Gold Standard', 'Starts with a Gatling Rig, and every evolution repairs 25% hull and pays 300 score.'],
+      spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
+  };
+  const specOf = (type) => (G && G.rigId && IDENT[G.rigId] && IDENT[G.rigId].spec[type]) || null;
+  const specVal = (type, k) => { const sp = specOf(type); return (sp && sp[k]) || 0; };
+  const isRig = (id) => !!(G && G.rigId === id);
+  // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
+  const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
   const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden'];
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
@@ -246,6 +278,7 @@
     if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
   }
   const runDrawHtml = () => `<div class="draw"><div class="draw-h">This run</div>`
+    + (IDENT[G.rigId] ? `<div><span>Your rig</span><p><b>${IDENT[G.rigId].trait[0]}.</b> ${IDENT[G.rigId].trait[1]}</p></div>` : '')
     + `<div><span>Twist</span><p><b>${G.twist.name}.</b> ${G.twist.desc}</p></div>`
     + `<div><span>Hot part</span><p><b>${PARTS[G.hot].name}</b> does 25% more damage and turns up more often.</p></div>`
     + `<div><span>Missing</span><p>No <b>${PARTS[G.banned].name}</b> this time.</p></div></div>`;
@@ -328,7 +361,28 @@
     pulse2: { name: 'Repulse Mk II', ico: '◎', desc: 'Repulse recharges 40% faster, reaches further and hits twice as hard.' },
     glass: { name: 'Glass Cannon', ico: '✧', desc: 'All parts hit 40% harder, but max hull drops by 25%.', apply: (G) => { G.mods.dmg *= 1.4; G.rig.maxHp = Math.round(G.rig.maxHp * 0.75); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); } },
     engineer: { name: 'Field Engineer', ico: '⚒', desc: 'Field defenses hit 35% harder and you get 2 more field spots.' },
-    hands: { name: 'Quick Hands', ico: '↻', desc: 'Get a free card reroll after every wave.', apply: (G) => { G.mods.freeReroll += 1; G.rerolls += 1; } }
+    hands: { name: 'Quick Hands', ico: '↻', desc: 'Get a free card reroll after every wave.', apply: (G) => { G.mods.freeReroll += 1; G.rerolls += 1; } },
+    // rig-only perks: only offered to that rig, and every boss offers at least one of them while any are left
+    motherlode: { rig: 'prospector', name: 'Mother Lode', ico: '⛏', desc: 'Every 8th kill drops a gold nugget: +8 ore and +150 score.' },
+    jack: { rig: 'prospector', name: 'Jack of All Trades', ico: '✪', desc: 'All parts hit 6% harder for every different part type on the rig.' },
+    fortress: { rig: 'bastion', name: 'Fortress', ico: '♜', desc: 'All parts hit 10% harder for every Shield and Repair Bay on the rig.' },
+    mirror: { rig: 'bastion', name: 'Mirror Finish', ico: '◈', desc: 'Shields soak 15% more, and bounced shots hit three times as hard and pierce.' },
+    feedback: { rig: 'overclocker', name: 'Feedback Loop', ico: '∞', desc: 'Every kill during Overdrive tops it back up by 0.25s.' },
+    surge: { rig: 'overclocker', name: 'Surge', ico: '☄', desc: 'Firing Overdrive blasts and shoves back every enemy near the rig.' },
+    proto: { rig: 'tinker', name: 'Prototype Lab', ico: '⚗', desc: 'Evolved parts hit 30% harder.' },
+    workbench: { rig: 'tinker', name: 'Workbench', ico: '⚙', desc: 'One extra part pick after every wave.' },
+    lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every Perfect Read makes all parts hit 30% harder for 4 seconds.' },
+    longsight: { rig: 'navigator', name: 'Long Sight', ico: '👁', desc: 'Warnings come 0.6s earlier, and Perfect Reads count from a wider angle.' },
+    killzone: { rig: 'trapper', name: 'Killzone', ico: '◎', desc: 'Enemies near any field defense take 30% more damage from everything.' },
+    airdrop: { rig: 'trapper', name: 'Air Drop', ico: '🪂', desc: 'A free Sentry Post lands in the field after every wave (or a field defense levels up if it is full).' },
+    hazardpay: { rig: 'contractor', name: 'Hazard Pay', ico: '💼', desc: 'Every completed contract also gives an extra part pick and repairs 15% hull.' },
+    demo: { rig: 'contractor', name: 'Demolition', ico: '💥', desc: 'Every explosion is 35% bigger.' },
+    echo: { rig: 'pulsar', name: 'Echo Pulse', ico: '◉', desc: 'Repulse fires a second time 0.6s later, for free.' },
+    static: { rig: 'pulsar', name: 'Static Charge', ico: 'ϟ', desc: 'Repulse fires by itself when 3 or more enemies cling to the hull.' },
+    bloodrush: { rig: 'daredevil', name: 'Bloodrush', ico: '♥', desc: 'Every 10 combo repairs 8 hull.' },
+    closecall: { rig: 'daredevil', name: 'Close Call', ico: '⚠', desc: 'Enemies close to the rig take 30% more damage.' },
+    midas: { rig: 'golden', name: 'Midas Touch', ico: '♛', desc: 'Kills score 50% more, and elites burst into 10 extra ore.' },
+    gilded: { rig: 'golden', name: 'Gilded', ico: '✺', desc: 'All parts hit 12% harder for every evolved part on the rig.' }
   };
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
   // endless: enemies keep getting faster and tougher past wave 6
@@ -621,6 +675,7 @@
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
     // the first (guided) run and the seeded Daily / Weekly stay as they are
+    G.slots.forEach((q) => { if (q.part && q.part.type === 'shield') shieldHull(); });
     if (!daily && !G.tut) rollRunDraw(sv);
     if (!G.tut) { G.roster = rollRoster(G.rng); G.bosses = rollBosses(G.site, G.rng); }
   }
@@ -632,7 +687,7 @@
   }
   const rigTypes = () => new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
   function refreshMix(announce) {
-    const n = rigTypes().size;
+    const n = rigTypes().size + (isRig('prospector') ? 1 : 0);
     const before = G.mix;
     G.mix = null;
     MIX.forEach((m) => { if (n >= m.n) G.mix = m; });
@@ -650,7 +705,33 @@
     if (G && G.mods) { s.dmg *= G.mods.dmg; s.range *= G.mods.range; }
     if (G && G.mix) s.dmg *= G.mix.dmg;
     if (G && G.hot === p.type) s.dmg *= HOT_DMG;
+    const sp = specOf(p.type);
+    if (sp) { if (sp.dmg) s.dmg *= 1 + sp.dmg; if (sp.range) s.range *= 1 + sp.range; }
+    if (G && G.idDmg) s.dmg *= G.idDmg;
+    if (p._spot) s.dmg *= 1.25;
+    if (G && G.lockT > 0) s.dmg *= 1.3;
+    if (p.lvl >= 3 && hasPerk('proto')) s.dmg *= 1.3;
     return s;
+  }
+  // rig identity multipliers, worked out once per frame (traits and rig-only perks)
+  function rigFrame() {
+    const parts = G.slots.filter((s) => s.part).map((s) => s.part);
+    let m = 1 + 0.06 * (G.repN || 0);
+    if (hasPerk('jack')) m *= 1 + 0.06 * new Set(parts.map((q) => q.type)).size;
+    if (hasPerk('fortress')) m *= 1 + 0.1 * parts.filter((q) => q.type === 'shield' || q.type === 'repair').length;
+    if (hasPerk('gilded')) m *= 1 + 0.12 * parts.filter((q) => q.lvl >= 3).length;
+    G.idDmg = m;
+    let r = 1;
+    if (isRig('overclocker') && (odTier() >= 1 || G.od.active > 0)) r *= 1.15;
+    if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
+    G.idRate = r;
+    G.slots.forEach((s, i) => { if (s.part) s.part._spot = isRig('navigator') && (i === 0 || i === 1 || i === 7); });
+  }
+  // Bastion: every Shield on the rig adds hull
+  function shieldHull(n = 1) {
+    if (!specVal('shield', 'reflect')) return;
+    G.rig.maxHp += 40 * n;
+    G.rig.hp += 40 * n;
   }
   // is a local hull angle covered by a shield?
   function shieldAt(la) {
@@ -703,12 +784,13 @@
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
   }
   // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
-  const warnLead = () => Math.max(1.1, 2.4 - G.wave * 0.18 - G.hz.warn);
+  const warnLead = () => Math.max(1.1, 2.4 - G.wave * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECT READ: the gold notch (front) already faces a pack as it arrives
   function checkRead(p) {
     const front = G.rig.angle - Math.PI / 2;
-    if (Math.abs(angDiff(p.dir.ang, front)) > 0.5) { G.readStreak = 0; return; }
+    if (Math.abs(angDiff(p.dir.ang, front)) > (hasPerk('longsight') ? 0.8 : 0.5)) { G.readStreak = 0; return; }
+    if (hasPerk('lockon')) G.lockT = 4;
     G.reads++;
     G.readStreak++;
     addScore(25 * Math.min(5, G.readStreak) * (hasPerk('oracle') ? 2 : 1));
@@ -763,10 +845,19 @@
     if (!G || G.state !== 'playing') return false;
     if (G.pulseCd > 0) { SFX('click'); return false; }
     const mk2 = hasPerk('pulse2');
-    const pr = PULSE_R * (mk2 ? 1.3 : 1);
     G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1) * (1 - 0.1 * (G.ws.pulse || 0));
-    let hits = 0;
     G.pulseMax = G.pulseCd;
+    if (hasPerk('echo')) G.echoT = 0.6;
+    pulseBlast();
+    if (!pulseTaught) { pulseTaught = true; try { localStorage.setItem('rig_pulse_taught', '1'); } catch (e) { /* fine */ } }
+    return true;
+  }
+  function pulseBlast() {
+    const mk2 = hasPerk('pulse2');
+    const pr = PULSE_R * (mk2 ? 1.3 : 1);
+    let hits = 0;
+    // Pulsar: Repulse also sets off every Shockwave Emitter
+    if (isRig('pulsar')) G.slots.forEach((s) => { if (s.part && s.part.type === 'quake') s.part.cd = 0; });
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.d.loot || e.d.crate) return;
       const d = Math.hypot(e.x, e.y);
@@ -776,7 +867,7 @@
       e.latched = false;
       e.x = Math.cos(a) * (d + out); e.y = Math.sin(a) * (d + out);
       if (!e.d.boss) { e.state = 'stun'; e.stateT = 0.8; }
-      hitEnemy(e, (15 + G.wave * 3) * (mk2 ? 2 : 1));
+      hitEnemy(e, (15 + G.wave * 3) * (mk2 ? 2 : 1) * (isRig('pulsar') ? 1.5 : 1));
       hits++;
     });
     if (hits >= 6) unlock('rig', 'pulsar');
@@ -785,8 +876,6 @@
     G.shake = Math.max(G.shake, 7);
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.035);
     SFX('seismic');
-    if (!pulseTaught) { pulseTaught = true; try { localStorage.setItem('rig_pulse_taught', '1'); } catch (e) { /* fine */ } }
-    return true;
   }
   function startContract() {
     const c = G.contract;
@@ -820,6 +909,8 @@
     if (c === 'rush') addScore(300 * m);
     if (c === 'clean') { G.rerolls += Math.round(m); addScore(800 * m); }
     addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
+    if (isRig('contractor')) { G.repN = (G.repN || 0) + 1; addText(0, -HULL_R - 92, `REPUTATION ${G.repN}: parts +${G.repN * 6}% damage`, P.gold, 15); }
+    if (hasPerk('hazardpay')) { G.bonusPick += 1; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); }
     SFX('buy');
   }
   function spawnEnemy(type, ang) {
@@ -854,6 +945,8 @@
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0) return;
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
+    if (hasPerk('closecall') && e.x * e.x + e.y * e.y < 230 * 230) dmg *= 1.3;
+    if (hasPerk('killzone') && G.field.some((f) => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < 150 * 150)) dmg *= 1.3;
     if (!e.d.aura && G.golems) { for (const g of G.golems) if (g.hp > 0 && Math.hypot(g.x - e.x, g.y - e.y) < g.d.aura) { dmg *= 0.6; e.guardT = 0.25; break; } }
     const final = Math.max(1, Math.round(dmg - (e.d.armor || 0) - (e.affix === 'armored' ? 4 : 0)));
     e.hp -= final;
@@ -873,6 +966,7 @@
     if (G.combo >= 25) unlock('bp', 'flame');
     G.comboPop = 1;
     G.bestCombo = Math.max(G.bestCombo, G.combo);
+    if (hasPerk('bloodrush') && G.combo % 10 === 0 && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 8); addText(0, -HULL_R - 22, '+8', P.good, 13); }
     if (G.combo % 25 === 0) {
       const ore = Math.min(15, G.combo / 5);
       G.od.charge = Math.min(odT(3), G.od.charge + ore);
@@ -903,7 +997,15 @@
       G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 60, life: 0.25, max: 0.25, col: P.gold });
       G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + G.wave * 2); });
     }
-    addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50));
+    addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50) * (hasPerk('midas') ? 1.5 : 1));
+    if (hasPerk('midas') && e.elite) G.od.charge = Math.min(odT(3), G.od.charge + 10);
+    if (hasPerk('feedback') && G.od.active > 0) G.od.active = Math.min(G.od.max, G.od.active + 0.25);
+    if (hasPerk('motherlode') && G.kills % 8 === 0) {
+      G.od.charge = Math.min(odT(3), G.od.charge + 8);
+      addScore(150);
+      addText(e.x, e.y - 24, '⛏ NUGGET +8 ore', P.gold, 14);
+      sparks(e.x, e.y, 8, P.gold);
+    }
     if (e.d.boss) G.bossKills++;
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
@@ -981,9 +1083,13 @@
       const a = G.rig.angle + la;
       sparks(Math.cos(a) * SLOT_R, Math.sin(a) * SLOT_R, 6, P.cool);
       G.rings.push({ x: Math.cos(a) * (SLOT_R + 20), y: Math.sin(a) * (SLOT_R + 20), r: 8, maxR: 30, life: 0.2, max: 0.2, col: P.cool });
-      const soak = sh.lvl >= 3 ? 0.85 : 0.6 + (sh.lvl - 1) * 0.1;
+      const soak = Math.min(0.95, (sh.lvl >= 3 ? 0.85 : 0.6 + (sh.lvl - 1) * 0.1) + (hasPerk('mirror') ? 0.15 : 0));
       damageHull(dmg * (1 - soak));
-      if (sh.lvl >= 3) G.shots.push({ x: Math.cos(a) * (SLOT_R + 24), y: Math.sin(a) * (SLOT_R + 24), vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: 30, life: 1.1, r: 6 });
+      if (sh.lvl >= 3 || specVal('shield', 'reflect')) {
+        const mir = hasPerk('mirror');
+        const rd = (sh.lvl >= 3 ? 30 : 14 + sh.lvl * 6 + G.wave * 2) * (mir ? 3 : 1) * (G.idDmg || 1);
+        G.shots.push({ x: Math.cos(a) * (SLOT_R + 24), y: Math.sin(a) * (SLOT_R + 24), vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: rd, life: 1.1, r: mir ? 8 : 6, pierce: mir ? 3 : 0, hit: mir ? new Set() : undefined });
+      }
       SFX('deploy');
       return;
     }
@@ -1012,13 +1118,14 @@
     return best;
   }
   function updateParts(dt) {
+    rigFrame();
     // Booster Coils speed up (and Reactor Cores strengthen) the two neighbouring parts
     G.slots.forEach((s) => { if (s.part) { s.part._br = 1; s.part._bd = 1; } });
     G.slots.forEach((s, i) => {
       const p = s.part;
       if (!p || p.type !== 'booster') return;
       const r = p.lvl >= 3 ? 1.6 : 1.3 + (p.lvl - 1) * 0.1;
-      const dm = p.lvl >= 3 ? 1.25 : 1;
+      const dm = (p.lvl >= 3 ? 1.25 : 1) + specVal('booster', 'boostDmg');
       [(i + 1) % 8, (i + 7) % 8].forEach((j) => { const q = G.slots[j].part; if (q && q.type !== 'booster') { q._br += r - 1; q._bd += dm - 1; } });
     });
     // neighbour links
@@ -1040,9 +1147,9 @@
       const pos = slotWorld(i);
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
-      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1);
+      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
       if (p.type === 'magnet' || p.type === 'booster') return;
-      if (p.type === 'saw' && p.lvl >= 3) {
+      if (p.type === 'saw' && (p.lvl >= 3 || (p.lvl >= 2 && specVal('saw', 'disc')))) {
         p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
         if (p.discT <= 0) {
           let tg = null;
@@ -1051,7 +1158,7 @@
           p.discT = tg ? 0.65 : 0.2;
           if (tg) {
             const a = Math.atan2(tg.y - pos.y, tg.x - pos.x);
-            G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: 45 * (p._bd || 1) * (G.od.active > 0 ? G.od.dmg : 1), life: 1.0, r: 9, disc: true, pierce: 3, hit: new Set() });
+            G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: (p.lvl >= 3 ? 45 : 30) * (p._bd || 1) * (G.od.active > 0 ? G.od.dmg : 1) * (G.idDmg || 1), life: 1.0, r: 9, disc: true, pierce: 3, hit: new Set() });
             SFX('dash');
           }
         }
@@ -1069,7 +1176,7 @@
           if (!clinging && (dd > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc)) return;
           any = true;
           hitEnemy(e, st.dmg);
-          e.burnT = evo ? 3.5 : 2.5;
+          e.burnT = (evo ? 3.5 : 2.5) * (1 + specVal('flame', 'burnT'));
           e.burnDps = Math.max(e.burnDps || 0, st.dmg * (evo ? 2.6 : 2.0));
           e.burnSpread = evo;
         });
@@ -1092,7 +1199,7 @@
         const fx = pos.x + Math.cos(pos.a) * focusD;
         const fy = pos.y + Math.sin(pos.a) * focusD;
         p.focus = { x: fx, y: fy };
-        const pull = (evo ? 115 : 55 + (p.lvl - 1) * 25) * (G.od.active > 0 ? 1.4 : 1);
+        const pull = (evo ? 115 : 55 + (p.lvl - 1) * 25) * (G.od.active > 0 ? 1.4 : 1) * (specVal('grav', 'pull') || 1);
         G.enemies.forEach((e) => {
           if (e.hp <= 0 || e.latched || e.d.boss || e.spawnT < 0.3) return;
           const dx = e.x - pos.x;
@@ -1108,7 +1215,7 @@
         });
         if (p.cd > 0) return;
         p.cd = st.cd;
-        const R = evo ? 95 : 70;
+        const R = (evo ? 95 : 70) * (specVal('grav', 'pull') ? 1.2 : 1);
         let n = 0;
         G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - fx, e.y - fy) < R + e.d.r) { hitEnemy(e, st.dmg); n++; } });
         if (n) { p.fireT = 0.3; G.rings.push({ x: fx, y: fy, r: R, maxR: 8, life: 0.3, max: 0.3, col: '#B79CFF' }); if (Math.random() < 0.3) SFX('cryo'); }
@@ -1116,7 +1223,7 @@
       }
       if (p.type === 'quake') {
         if (p.cd > 0) return;
-        const R = p.lvl >= 3 ? 380 : 230 + (p.lvl - 1) * 25;
+        const R = (p.lvl >= 3 ? 380 : 230 + (p.lvl - 1) * 25) * (1 + specVal('quake', 'qr'));
         if (!G.enemies.some((e) => e.hp > 0 && Math.hypot(e.x, e.y) < R + e.d.r)) { p.cd = 0.2; return; }
         p.cd = st.cd;
         p.fireT = 0.4;
@@ -1204,14 +1311,15 @@
       p.aimT = p.type === 'laser' ? 1.0 : 0.7;
       if (p.type === 'cannon') {
         const spread = p.lvl >= 3 ? rand(-0.07, 0.07) : 0;
-        G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(ta + spread) * 700, vy: Math.sin(ta + spread) * 700, dmg: st.dmg, life: 1.0, r: p.lvl >= 3 ? 4 : 5 });
+        const pc = specVal('cannon', 'pierce');
+        G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(ta + spread) * 700, vy: Math.sin(ta + spread) * 700, dmg: st.dmg, life: 1.0, r: p.lvl >= 3 ? 4 : 5, pierce: pc, hit: pc ? new Set() : undefined });
         if (p.lvl >= 3) { p.spin += 0.9; p.fireT = 0.08; }
         muzzle(pos.x + Math.cos(ta) * (p.lvl >= 3 ? 32 : 26), pos.y + Math.sin(ta) * (p.lvl >= 3 ? 32 : 26), ta);
         G.fx.push({ x: pos.x, y: pos.y, vx: Math.cos(ta + Math.PI / 2) * rand(60, 110), vy: Math.sin(ta + Math.PI / 2) * rand(60, 110), life: 0.5, max: 0.5, kind: 'casing', rot: rand(0, TAU), size: 3 });
         p.shotN = (p.shotN || 0) + 1;
         if (p.lvl < 3 || p.shotN % 3 === 0) SFX('shoot');
       } else if (p.type === 'mortar') {
-        const aoe = p.lvl >= 3 ? 62 : d.aoe * (1 + (p.lvl - 1) * 0.15);
+        const aoe = (p.lvl >= 3 ? 62 : d.aoe * (1 + (p.lvl - 1) * 0.15)) * blastMul('mortar');
         const n = p.lvl >= 3 ? 5 : 1;
         for (let k = 0; k < n; k++) {
           const off = (k - (n - 1) / 2) * 52;
@@ -1224,7 +1332,7 @@
         muzzle(pos.x, pos.y, ta);
         SFX('shotgun');
       } else if (p.type === 'flak') {
-        const n = p.lvl >= 3 ? 12 : d.pellets + (p.lvl - 1) * 2;
+        const n = (p.lvl >= 3 ? 12 : d.pellets + (p.lvl - 1) * 2) + specVal('flak', 'pellets');
         for (let k = 0; k < n; k++) {
           const s = ta + rand(-0.33, 0.33);
           const v = rand(480, 620);
@@ -1248,8 +1356,8 @@
         });
         if (n && Math.random() < 0.15) SFX('dash');
       } else if (p.type === 'rocket') {
-        const n = p.lvl >= 3 ? 5 : 1 + p.lvl;
-        for (let k = 0; k < n; k++) G.rockets.push({ x: pos.x, y: pos.y, a: ta + (k - (n - 1) / 2) * 0.28, sp: 160, tgt, dmg: st.dmg, aoe: d.aoe, life: 2.4 });
+        const n = (p.lvl >= 3 ? 5 : 1 + p.lvl) + specVal('rocket', 'rockets');
+        for (let k = 0; k < n; k++) G.rockets.push({ x: pos.x, y: pos.y, a: ta + (k - (n - 1) / 2) * 0.28, sp: 160, tgt, dmg: st.dmg, aoe: d.aoe * blastMul('rocket'), life: 2.4 });
         G.fx.push({ x: pos.x + Math.cos(ta) * 18, y: pos.y + Math.sin(ta) * 18, vx: 0, vy: 0, life: 0.1, max: 0.1, kind: 'flash', size: 24 });
         SFX('shotgun');
       } else if (p.type === 'frost') {
@@ -1261,7 +1369,7 @@
           const near = e.latched && Math.abs(angDiff(e.la, slot.ang)) <= Math.PI / 4 + 0.05;
           if (!near && (Math.hypot(dx, dy) > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc)) return;
           e.slowT = 1.0;
-          e.slowAmt = evo ? 0.62 : (p.lvl === 2 ? 0.55 : 0.45);
+          e.slowAmt = (evo ? 0.62 : (p.lvl === 2 ? 0.55 : 0.45)) + specVal('frost', 'slow');
           e.frozen = evo;
           hitEnemy(e, st.dmg);
         });
@@ -1290,14 +1398,14 @@
         G.zaps.push({ pts, life: 0.22, max: 0.22, col: P.cool, w: p.lvl >= 3 ? 5 : 3, jag: true });
         SFX('zap');
       } else if (p.type === 'laser') {
-        p.charge = 0.55;
+        p.charge = 0.55 * (specVal('laser', 'charge') || 1);
         p.aim = ta;
       }
     });
   }
   // ---- Field defenses ------------------------------------------------------------------------------------
   function updateField(dt) {
-    const rate = G.od.active > 0 ? G.od.rate : 1;
+    const rate = (G.od.active > 0 ? G.od.rate : 1) * (G.idRate || 1);
     G.field.forEach((f) => {
       f.anim = Math.min(1, f.anim + dt * 2.2);
       f.fireT = Math.max(0, f.fireT - dt);
@@ -1327,15 +1435,61 @@
         if (f.cd > 0) { f.cd -= dt * rate; return; }
         const trig = G.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - f.x, e.y - f.y) < 34 + e.d.r);
         if (!trig) return;
-        const aoe = f.lvl >= 3 ? 105 : PARTS.mine.aoe + (f.lvl - 1) * 12;
+        const aoe = (f.lvl >= 3 ? 105 : PARTS.mine.aoe + (f.lvl - 1) * 12) * blastMul('mine');
+        const burn = specVal('mine', 'burn');
         f.cd = st.cd;
         boom(f.x, f.y, aoe);
-        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - f.x, e.y - f.y) < aoe + e.d.r) hitEnemy(e, st.dmg); });
+        G.enemies.forEach((e) => {
+          if (e.hp <= 0 || Math.hypot(e.x - f.x, e.y - f.y) >= aoe + e.d.r) return;
+          hitEnemy(e, st.dmg);
+          if (burn && !e.d.crate) { e.burnT = 3; e.burnDps = Math.max(e.burnDps || 0, st.dmg * 0.3); }
+        });
         G.shake = Math.max(G.shake, 5);
         SFX('explode');
+      } else if (f.type === 'pylon') {
+        const evo = f.lvl >= 3;
+        // lightning arcs between Pylons hurt anything standing on the line (each pair once)
+        f.arcT = (f.arcT || 0) - dt * rate;
+        if (f.arcT <= 0) {
+          f.arcT = 0.5;
+          const reach = pylonReach(f);
+          const me = G.field.indexOf(f);
+          G.field.forEach((o, j) => {
+            if (j <= me || o.type !== 'pylon' || Math.hypot(o.x - f.x, o.y - f.y) > Math.max(reach, pylonReach(o))) return;
+            let any = false;
+            G.enemies.forEach((e) => { if (e.hp > 0 && e.spawnT > 0.3 && segDist(e.x, e.y, f.x, f.y, o.x, o.y) < e.d.r + 10) { hitEnemy(e, st.dmg * 0.8); any = true; } });
+            G.zaps.push({ pts: [{ x: f.x, y: f.y }, { x: o.x, y: o.y }], life: 0.2, max: 0.2, col: P.cool, w: any ? 4 : 2, jag: true });
+            if (any && Math.random() < 0.3) SFX('zap');
+          });
+        }
+        f.cd -= dt * rate;
+        if (f.cd > 0) return;
+        let cur = null;
+        let bd = st.range;
+        G.enemies.forEach((e) => { if (e.hp > 0 && e.spawnT > 0.3) { const dd = Math.hypot(e.x - f.x, e.y - f.y) - e.d.r; if (dd < bd) { bd = dd; cur = e; } } });
+        if (!cur) { f.cd = 0.15; return; }
+        f.cd = st.cd;
+        f.fireT = 0.18;
+        f.dispA = Math.atan2(cur.y - f.y, cur.x - f.x);
+        const pts = [{ x: f.x, y: f.y - 14 }];
+        const hit = new Set();
+        const chainN = evo ? 6 : PARTS.pylon.chain + (f.lvl - 1);
+        for (let c = 0; c < chainN && cur; c++) {
+          pts.push({ x: cur.x, y: cur.y });
+          hit.add(cur.id);
+          hitEnemy(cur, st.dmg * Math.max(0.4, 1 - c * 0.12));
+          let nx = null;
+          let nd = evo ? 170 : 135;
+          G.enemies.forEach((e) => { if (e.hp > 0 && !hit.has(e.id)) { const dd = Math.hypot(e.x - cur.x, e.y - cur.y); if (dd < nd) { nd = dd; nx = e; } } });
+          cur = nx;
+        }
+        G.zaps.push({ pts, life: 0.22, max: 0.22, col: P.cool, w: evo ? 5 : 3, jag: true });
+        if (Math.random() < 0.5) SFX('zap');
       }
     });
   }
+  // how far a Pylon's arcs reach to link up with another Pylon
+  const pylonReach = (f) => (f.lvl >= 3 ? 380 : 280) * (1 + specVal('pylon', 'range'));
   // what tapping a spot in the field would do while placing a field defense
   function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0) + (G.ws.field || 0); }
   function fieldTarget(wx, wy) {
@@ -1381,6 +1535,7 @@
       sv.fieldPlaced++;
       writeSave(sv);
       if (G.fieldPlaced >= 3) unlock('bp', 'barricade');
+      if (G.fieldPlaced >= 5) unlock('bp', 'pylon');
       if (sv.fieldPlaced >= 10) unlock('rig', 'trapper');
     }
     finishPlacement(evolved);
@@ -1418,7 +1573,7 @@
     return { x: Math.cos(a) * r, y: Math.sin(a) * r, a };
   }
   function updateDrones(p, i, st, dt) {
-    const n = p.lvl >= 3 ? 3 : 1;
+    const n = (p.lvl >= 3 ? 3 : 1) + specVal('drone', 'drones');
     if (!p.drones || p.drones.length !== n) p.drones = Array.from({ length: n }, (_, k) => ({ k, cd: rand(0, 0.5), fireT: 0, aim: 0 }));
     const rate = (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
     p.drones.forEach((dr) => {
@@ -1817,7 +1972,7 @@
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
-    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5; });
+    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += (s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5) * (specVal('magnet', 'magnet2') ? 2 : 1); });
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
     for (let k = 0; k < n; k++) {
       const a = rand(0, TAU);
@@ -1875,6 +2030,16 @@
       G.slowT = 0.9;
       G.hitStop = 0.12;
       G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, o.nuke, true); fire(e.x, e.y, 18); } });
+    }
+    if (hasPerk('surge')) {
+      G.enemies.forEach((e) => {
+        if (e.hp <= 0 || Math.hypot(e.x, e.y) > 320 + e.d.r) return;
+        hitEnemy(e, 50 + G.wave * 15);
+        if (e.hp <= 0 || e.d.boss) return;
+        e.latched = false; e.state = 'stun'; e.stateT = 0.6;
+        const a = Math.atan2(e.y, e.x); e.x += Math.cos(a) * 70; e.y += Math.sin(a) * 70;
+      });
+      G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 320, life: 0.4, max: 0.4, col: P.gold });
     }
     G.shake = Math.max(G.shake, 6 + tier * 4);
     SFX('ultimate');
@@ -2039,8 +2204,10 @@
       }
       G.pulseCd = Math.max(0, G.pulseCd - dt);
       const clingers = G.enemies.filter((e) => e.latched && e.hp > 0).length;
+      if (G.lockT > 0) G.lockT -= dt;
+      if (G.echoT > 0 && (G.echoT -= dt) <= 0) pulseBlast();
       if (!G.pulseCd && clingers >= 3) {
-        if (G.chill) repulse();
+        if (G.chill || hasPerk('static')) repulse();
         else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are stuck to your hull. <b>Tap the rig</b> to knock them off.', 6); }
       }
       updateParts(dt);
@@ -2132,10 +2299,32 @@
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
     G.plan = planWave(G.wave + 1);
-    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1) + G.bonusPick;
+    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1) + G.bonusPick + (hasPerk('workbench') ? 1 : 0);
+    if (hasPerk('airdrop')) airDrop();
     G.bonusPick = 0;
     music('menu');
     if (wasBoss) openPerks(); else openReward();
+  }
+  // Trapper's Air Drop perk: a free Sentry Post (or a field defense levels up when the field is full)
+  function airDrop() {
+    if (G.field.length < fieldCap()) {
+      let x = 0; let y = 0;
+      for (let k = 0; k < 12; k++) {
+        const a = rand(0, TAU); const r = rand(200, 360);
+        x = Math.cos(a) * r; y = Math.sin(a) * r;
+        if (!G.field.some((f) => Math.hypot(f.x - x, f.y - y) < 70)) break;
+      }
+      G.field.push(newField('sentry', x, y));
+      G.rings.push({ x, y, r: 6, maxR: 60, life: 0.5, max: 0.5, col: P.gold });
+      addText(x, y - 30, 'AIR DROP: SENTRY', P.gold, 15);
+      return;
+    }
+    const f = G.field.filter((q) => q.lvl < 3).sort((a, b) => a.lvl - b.lvl)[0];
+    if (!f) return;
+    f.lvl++;
+    f.maxHp = (PARTS[f.type].hp || 0) * (f.lvl >= 3 ? 2 : 1 + (f.lvl - 1) * 0.4);
+    f.hp = f.maxHp;
+    addText(f.x, f.y - 30, 'AIR DROP: LEVEL UP', P.gold, 15);
   }
   function keepDigging() {
     G.endless = true;
@@ -2164,8 +2353,11 @@
     $('reward-contract').classList.add('hidden');
     G.state = 'reward';
     const R = G.rng || Math.random;
-    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k));
+    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k) && (!PERKS[k].rig || PERKS[k].rig === G.rigId));
     const offer = [];
+    // one rig-only perk leads the hand while there are any left
+    const own = pool.filter((k) => PERKS[k].rig);
+    if (own.length) { const k = own[Math.floor(R() * own.length)]; offer.push(k); pool.splice(pool.indexOf(k), 1); }
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     teachOnce('rig_perk_taught', 'Boss down! <b>Perks</b> last for the whole run. Pick one that suits your build.');
@@ -2173,7 +2365,7 @@
     $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
     $('btn-reroll').classList.add('hidden');
     $('reward-next').innerHTML = G.perks.length ? `<b>Your perks:</b> ${G.perks.map((k) => PERKS[k].name).join(' · ')}` : '';
-    $('reward-cards').innerHTML = offer.map((k, i) => `<button class="reward-card perk dealt" data-k="${k}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span><span class="tag perk">PERK</span><div class="ico perk-ico">${PERKS[k].ico}</div><div><div class="nm">${PERKS[k].name}</div><div class="ds">${PERKS[k].desc}</div></div></button>`).join('');
+    $('reward-cards').innerHTML = offer.map((k, i) => `<button class="reward-card perk dealt" data-k="${k}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${PERKS[k].rig ? `<span class="tag perk rigp">${RIGS[G.rigId].name.toUpperCase()} ONLY</span>` : '<span class="tag perk">PERK</span>'}<div class="ico perk-ico">${PERKS[k].ico}</div><div><div class="nm">${PERKS[k].name}</div><div class="ds">${PERKS[k].desc}</div></div></button>`).join('');
     $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
       el.onclick = () => {
         const id = el.dataset.k;
@@ -2326,7 +2518,7 @@
   // ---- Reward & placing --------------------------------------------------------------------------------------
   function offerFor(w) {
     const sv = loadSave();
-    const avail = Object.keys(PARTS).filter((k) => PARTS[k].unlock <= w && (!PARTS[k].bp || sv.bp.includes(k)) && k !== G.banned);
+    const avail = Object.keys(PARTS).filter((k) => PARTS[k].unlock <= w && (!PARTS[k].bp || sv.bp.includes(k) || (k === 'pylon' && isRig('trapper'))) && k !== G.banned);
     const fresh = avail.filter((k) => PARTS[k].unlock === w);
     const owned = G.slots.filter((s) => s.part && s.part.lvl < 3).map((s) => s.part.type);
     const R = G.rng || Math.random;
@@ -2338,6 +2530,9 @@
     const out = fresh.length ? [rp(freshNew.length ? freshNew : fresh)] : [];
     // the run's hot part turns up often
     if (G.hot && avail.includes(G.hot) && !out.includes(G.hot) && out.length < n && R() < 0.4) out.push(G.hot);
+    // the rig's specialty parts turn up often
+    const specs = avail.filter((k) => specOf(k) && !out.includes(k));
+    if (specs.length && out.length < n && R() < 0.5) out.push(rp(specs));
     const have = new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
     // parts seen in recent hands are less likely to come back, so every run sees more of the catalogue
     while (out.length < n) {
@@ -2353,6 +2548,11 @@
       if (fresher.length && R() < 0.75) pool = fresher;
       out.push(rp(pool));
     }
+    // Trapper: every hand has a field defense
+    if (isRig('trapper') && !out.some((k) => PARTS[k].field)) {
+      const fl = avail.filter((k) => PARTS[k].field);
+      if (fl.length) out[out.length - 1] = rp(fl);
+    }
     G.recentOffer = out.slice();
     return out;
   }
@@ -2366,7 +2566,7 @@
     G.state = 'reward';
     flushToasts();
     G.offer = offerFor(G.wave);
-    $('reward-title').textContent = G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part';
+    $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · Tinkered: it arrives +1 level' : '');
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
@@ -2401,9 +2601,11 @@
       // only for cards you'd place as a new part (an upgrade stays where it is)
       // at most one extra line per card, most useful first, so the cards stay short
       const types = rigTypes();
-      const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1);
+      const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1 + (isRig('prospector') ? 1 : 0));
       let linkHtml = '';
+      const sp = specOf(type);
       if (type === G.hot) linkHtml = '<div class="link hot">Hot this run: 25% more damage</div>';
+      else if (sp) linkHtml = `<div class="link spec">★ ${RIGS[G.rigId].name} specialty: ${sp.txt}</div>`;
       else if (mixHit) linkHtml = `<div class="link mix">${mixHit.n} different parts: ${mixHit.txt}</div>`;
       else if (!lv && links.length) linkHtml = `<div class="link">Beside your ${PARTS[links[0].q.type].name}: ${links[0].ln.txt}</div>`;
       const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
@@ -2462,8 +2664,12 @@
     const s = G.slots[i];
     const w = slotWorld(i);
     let evolved = false;
+    // Tinker: every 4th part placed arrives one level higher
+    const tinkered = tinkerNext();
+    G.placeN = (G.placeN || 0) + 1;
+    if (tinkered) setTimeout(() => { if (G) { addText(w.x, w.y - 54, 'TINKERED: +1 LEVEL', P.cool, 15); sparks(w.x, w.y, 12, P.cool); } }, 200);
     if (act === 'upgrade') {
-      s.part.lvl++;
+      s.part.lvl = Math.min(3, s.part.lvl + (tinkered ? 2 : 1));
       s.part.anim = 0;
       if (s.part.lvl >= 3) {
         evolved = true;
@@ -2474,7 +2680,9 @@
         addText(w.x, w.y - 30, 'UPGRADED  ●●', P.gold, 15);
       }
     } else {
-      s.part = newPart(G.placing);
+      if (s.part && s.part.type === 'shield' && specVal('shield', 'reflect')) { G.rig.maxHp -= 40; G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); }
+      s.part = newPart(G.placing, tinkered ? 2 : 1);
+      if (G.placing === 'shield') shieldHull();
       SFX('deploy');
       G.rings.push({ x: w.x, y: w.y, r: 6, maxR: 44, life: 0.35, max: 0.35, col: P.line });
     }
@@ -2484,6 +2692,7 @@
     finishPlacement(evolved);
     return true;
   }
+  const tinkerNext = () => isRig('tinker') && ((G.placeN || 0) + 1) % 4 === 0;
   function linksAt(i) {
     const out = [];
     const p = G.slots[i].part;
@@ -2530,6 +2739,7 @@
     addText(w.x, w.y - 38, `${evo.name.toUpperCase()}!`, P.gold, 19);
     G.evolved = (G.evolved || 0) + 1;
     p.evoT = 1.6;
+    if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
     G.zoomPunch = 0.07;
     setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
     let foundN = 0;
@@ -3420,6 +3630,21 @@
         ctx.restore();
       }
       ctx.restore();
+    } else if (p.type === 'pylon') {
+      const t = (G && G.t) || 0;
+      ctx.save(); ctx.rotate(-(p.dispA || 0));
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 3;
+      [0.5, 2.6, 4.7].forEach((a) => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17); ctx.stroke(); });
+      [0.5, 2.6, 4.7].forEach((a) => bolt(Math.cos(a) * 17, Math.sin(a) * 17, 2));
+      shape(() => ctx.rect(-6, -6, 12, 12), GFX.metalD);
+      // coil rings
+      [evo ? 14 : 12, evo ? 9.5 : 8].forEach((r, k) => shape(() => ctx.arc(0, 0, r, 0, TAU), k ? GFX.metalL : (evo ? P.gold : GFX.metal)));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      glow(0, 0, evo ? 24 : 18, '168,236,255', 0.55 + 0.25 * Math.sin(t * 9) + (p.fireT > 0 ? 0.4 : 0));
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(0, 0, evo ? 5 : 4, 0, TAU); ctx.fillStyle = '#E8FBFF'; ctx.fill();
+      if (evo) for (let k = 0; k < 3; k++) { const a = t * 3 + (k / 3) * TAU; ctx.beginPath(); ctx.arc(Math.cos(a) * 18, Math.sin(a) * 18, 2.2, 0, TAU); ctx.fillStyle = P.cool; ctx.fill(); }
+      ctx.restore();
     }
   }
   function drawField() {
@@ -3430,6 +3655,20 @@
       ctx.beginPath(); ctx.arc(0, 0, FIELD_MAX_R, 0, TAU); ctx.arc(0, 0, SLOT_R + 50, 0, TAU, true); ctx.fill('evenodd');
       ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -G.t * 30;
       [SLOT_R + 50, FIELD_MAX_R].forEach((r) => { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); });
+      ctx.restore();
+    }
+    // linked Pylons: a faint humming line shows where the lightning fence runs
+    const pyl = G.field.filter((f) => f.type === 'pylon');
+    if (pyl.length > 1) {
+      ctx.save();
+      const hum = 0.5 + 0.2 * Math.sin(G.t * 6);
+      pyl.forEach((a, i) => pyl.slice(i + 1).forEach((b) => {
+        if (Math.hypot(a.x - b.x, a.y - b.y) > Math.max(pylonReach(a), pylonReach(b))) return;
+        ctx.setLineDash([]); ctx.globalAlpha = hum * 0.35; ctx.strokeStyle = P.cool; ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.setLineDash([6, 9]); ctx.lineDashOffset = -G.t * 40; ctx.globalAlpha = hum; ctx.strokeStyle = '#E8FBFF'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }));
       ctx.restore();
     }
     G.field.forEach((f) => {
@@ -4628,6 +4867,14 @@
       };
     });
   }
+  function identHtml(id) {
+    const d = IDENT[id];
+    if (!d) return '';
+    const perks = Object.keys(PERKS).filter((k) => PERKS[k].rig === id).map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ');
+    return `<span class="rig-ident"><span><i>★ ${d.trait[0]}</i> ${d.trait[1]}</span>`
+      + `<span><i>Specialty</i> ${Object.entries(d.spec).map(([k, v]) => `<b>${PARTS[k].name}</b> (${v.txt})`).join(', ')}</span>`
+      + `<span><i>Boss perks</i> ${perks}</span></span>`;
+  }
   function renderRigPicker() {
     const sv = loadSave();
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
@@ -4638,16 +4885,16 @@
     const cur = RIGS[sv.choice];
     const ml = masteryLevel(sv.mastery[sv.choice] || 0);
     const nextT = MASTERY[ml];
-    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb} <span class="mastery-line">Mastery Lv ${ml}${ml > 1 ? ` (${MASTERY_PERKS.slice(2, ml + 1).join(', ')})` : ''}${nextT !== undefined ? ` · next: ${MASTERY_PERKS[ml + 1]} at ${nextT} mastery XP (${sv.mastery[sv.choice] || 0} now)` : ''}</span>`;
+    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)} <span class="mastery-line">Mastery Lv ${ml}${ml > 1 ? ` (${MASTERY_PERKS.slice(2, ml + 1).join(', ')})` : ''}${nextT !== undefined ? ` · next: ${MASTERY_PERKS[ml + 1]} at ${nextT} mastery XP (${sv.mastery[sv.choice] || 0} now)` : ''}</span>`;
     $('rig-list').querySelectorAll('.rig-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.choice = el.dataset.rig; writeSave(s); SFX('click'); renderRigPicker(); };
     });
     $('rig-list').querySelectorAll('.rig-chip.locked').forEach((el) => {
-      el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
+      el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb}${identHtml(el.dataset.rig)} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29c';
+  const NEWS_VER = '2026-11-29d';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4657,9 +4904,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li>Every run is different now: enemies come from new directions, in a new order, with a random twist and a hot part.</li>
-      <li>More parts from the start, and a damage bonus for mixing different kinds of part.</li>
-      <li>A wider view (change it under View), and less clutter on phones.</li></ul>`;
+      <ul><li><b>Every rig has its own identity now:</b> a signature trait, specialty parts that turn up more and get a twist only that rig gets, and two boss perks only that rig can pick.</li>
+      <li>Bastion's Shields bounce shots back, Trapper always gets a field defense, Pulsar's Repulse is a weapon, Daredevil speeds up with its combo, and more. Check each rig on the title screen.</li>
+      <li>New field defense: the <b>Tesla Pylon</b>. Place two near each other and lightning arcs between them.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
