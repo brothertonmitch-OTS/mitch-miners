@@ -177,6 +177,27 @@
     }
     return m;
   }
+  // Chill mode: gentler enemies, longer warnings, more repair, and the rig turns itself. Half score, less scrap.
+  const CHILL = { hp: 0.85 * 0.65, spd: 0.85, warn: -0.6, elite: 0, heal: 0.25, boss: 0.7, level: 0, chill: true };
+  // run-wide modifiers (Daily Dig twists now, boss perks later all multiply these)
+  const baseMods = () => ({ dmg: 1, rate: 1, ore: 1, hull: 1, range: 1, spd: 1, hp: 1, elite: 0, cards: 0, freeReroll: 0 });
+  // Daily Dig: one seeded run per day (same rig, site, twist and cards for everyone)
+  const DAILY_MODS = [
+    { name: 'Ore Rush', desc: 'Enemies drop 60% more ore.', fx: { ore: 1.6 } },
+    { name: 'Glass Rig', desc: '40% less hull, but your parts hit 35% harder.', fx: { hull: 0.6, dmg: 1.35 } },
+    { name: 'Elite Hunt', desc: 'One in four enemies is an elite (triple ore, triple score).', fx: { elite: 0.25 } },
+    { name: 'Overclocked', desc: 'Your parts fire 25% faster, but enemies are 15% faster.', fx: { rate: 1.25, spd: 1.15 } },
+    { name: 'Heavy Metal', desc: 'Enemies have 40% more health, but you see an extra card every pick.', fx: { hp: 1.4, cards: 1 } },
+    { name: 'Lucky Dig', desc: 'A free card reroll after every wave.', fx: { freeReroll: 1 } },
+    { name: 'Long Shot', desc: 'Every part reaches 25% further.', fx: { range: 1.25 } }
+  ];
+  function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  function dailyInfo(key = todayKey()) {
+    let h = 7;
+    for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const r = seeded(h);
+    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: SITE_ORDER[Math.floor(r() * SITE_ORDER.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)] };
+  }
   // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
   const WORKSHOP = [
     { id: 'hull', name: 'Reinforced Hull', per: '+25 max hull', costs: [40, 80, 140] },
@@ -201,6 +222,10 @@
     s.fieldPlaced = s.fieldPlaced || 0;
     s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
+    s.best = s.best || {};
+    s.bestReads = s.bestReads || 0;
+    s.chill = !!s.chill;
+    s.daily = Object.assign({ last: '', streak: 0, best: {} }, s.daily || {});
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
   }
@@ -311,18 +336,25 @@
     p.dispA = Math.atan2(-y, -x);
     return p;
   }
-  function newGame() {
+  function newGame(opts = {}) {
     const slots = SLOT_ANGS.map((ang, i) => ({ ang, part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
-    // start: cannons facing N, E, S, W (the rig can hold on its own)
     const sv = loadSave();
-    const def = RIGS[sv.choice];
+    const daily = opts.daily ? dailyInfo() : null;
+    const rigId = daily ? daily.rig : sv.choice;
+    const siteId = daily ? daily.site : sv.site;
+    const chill = !daily && sv.chill;
+    const def = RIGS[rigId];
     START_OPEN.forEach((i, k) => { const s = def.start[k]; if (!s) return; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
-    applySite(sv.site);
+    applySite(siteId);
+    const hz = chill ? Object.assign({}, CHILL) : hazardMods(daily ? daily.hz : sv.hazard);
+    const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
+    const hull = Math.round((def.hp + sv.ws.hull * 25) * mods.hull);
     G = {
       state: 'playing', wave: 0, t: 0,
-      rig: { angle: 0, vel: 0, hp: def.hp + sv.ws.hull * 25, maxHp: def.hp + sv.ws.hull * 25, drill: 0, hurtT: 0 },
-      hz: hazardMods(sv.hazard), ws: sv.ws, rerolls: sv.ws.reroll,
-      rigId: sv.choice, rigDef: def, newUnlocks: [], siteId: sv.site, site: SITES[sv.site],
+      rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
+      hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
+      score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
+      rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
       od: { charge: sv.ws.ore * 10, active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
@@ -341,6 +373,7 @@
     if (p.lvl >= 3) s = { ...s, ...EVO[p.type].st };
     if (G && G.od && G.od.active > 0) s.dmg *= G.od.dmg;
     if (p._bd) s.dmg *= p._bd;
+    if (G && G.mods) { s.dmg *= G.mods.dmg; s.range *= G.mods.range; }
     return s;
   }
   // is a local hull angle covered by a shield?
@@ -367,11 +400,12 @@
       let dir = spick(pool);
       if (dir === lastDir) dir = spick(pool.filter((d) => d !== lastDir));
       lastDir = dir;
-      const count = 2 + Math.ceil(w * 0.8) + Math.floor(Math.random() * 2);
+      const R = (G && G.rng) || Math.random;
+      const count = 2 + Math.ceil(w * 0.8) + Math.floor(R() * 2);
       const types = [];
       for (let c = 0; c < count; c++) {
         if (fresh.length && c === 0 && k % 2 === 0) types.push(fresh[(k / 2) % fresh.length]);
-        else types.push(Math.random() < 0.45 ? roster[0] : pick(roster));
+        else types.push(R() < 0.45 ? roster[0] : roster[Math.floor(R() * roster.length)]);
       }
       pushes.push({ t: 2 + k * gap, dir, types, announced: false, spawned: 0, done: false });
     }
@@ -392,6 +426,7 @@
     if (Math.abs(angDiff(p.dir.ang, front)) > 0.5) { G.readStreak = 0; return; }
     G.reads++;
     G.readStreak++;
+    addScore(25 * Math.min(5, G.readStreak));
     const gain = Math.round((3 + Math.min(4, G.readStreak - 1)) * (G.rigDef.readMul || 1));
     const before = odTier();
     G.od.charge = Math.min(odT(3), G.od.charge + gain);
@@ -428,11 +463,11 @@
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
-    const elite = !d.boss && Math.random() < G.hz.elite;
-    const hpMul = (d.boss ? G.hz.boss : (1 + (G.wave - 1) * 0.1) * G.hz.hp) * (elite ? 2 : 1);
+    const elite = !d.boss && Math.random() < G.hz.elite + G.mods.elite;
+    const hpMul = (d.boss ? G.hz.boss : (1 + (G.wave - 1) * 0.1) * G.hz.hp) * (elite ? 2 : 1) * G.mods.hp;
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
-    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd * (G.site.spd || 1), elite,
+    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     G.enemies.push(e);
@@ -451,8 +486,11 @@
     damageNumber(e, final, crit);
     if (e.hp <= 0) killEnemy(e);
   }
+  function addScore(n) { G.score += Math.round(n * G.scoreMul); }
   function killEnemy(e) {
     G.kills++;
+    addScore(e.d.boss ? 500 : e.elite ? 30 : 10);
+    if (e.d.boss) G.bossKills++;
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
     SFX(e.d.boss ? 'barrel' : 'explode');
@@ -555,7 +593,7 @@
       const pos = slotWorld(i);
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
-      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
+      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate;
       if (p.type === 'magnet' || p.type === 'booster') return;
       if (p.type === 'saw' && p.lvl >= 3) {
         p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
@@ -1212,7 +1250,8 @@
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   function dropOre(e) {
     let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 3 : 1);
-    if (G.site.oreMul) n = Math.floor(n * G.site.oreMul + (Math.random() < (n * G.site.oreMul) % 1 ? 1 : 0));
+    const om = (G.site.oreMul || 1) * G.mods.ore;
+    if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
     G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5; });
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
@@ -1364,7 +1403,8 @@
     if (keys.a || keys.arrowleft || keys.q) kd -= 1;
     if (keys.d || keys.arrowright || keys.e) kd += 1;
     if (kd) { rig.vel += kd * 9 * dt; noteRotate(dt * 2); }
-    if (kd || drag) rig.target = null;
+    if (kd || drag) { rig.target = null; G.manualT = G.t; }
+    if (G.chill && G.state === 'playing' && G.t - G.manualT > 1.6) autoTurn();
     if (!drag && rig.target != null) { // smooth turn toward a tapped direction
       const df = angDiff(rig.target, rig.angle);
       const step = clamp(df, -7 * dt, 7 * dt);
@@ -1426,9 +1466,24 @@
     }
     syncHud();
   }
+  // Chill mode: the rig faces the next pack (or the closest threat) by itself; any manual turn takes over for a moment
+  function autoTurn() {
+    let dir = null;
+    const up = G.plan.pushes.filter((p) => !p.done && p.t - G.waveT < 2.2).sort((a, b) => a.t - b.t)[0];
+    if (up) dir = up.dir.ang;
+    else {
+      let bd = 520;
+      G.enemies.forEach((e) => { if (e.hp > 0) { const d = Math.hypot(e.x, e.y) - (e.d.boss ? 120 : 0); if (d < bd) { bd = d; dir = Math.atan2(e.y, e.x); } } });
+    }
+    if (dir === null) return;
+    const want = dir + Math.PI / 2;
+    if (Math.abs(angDiff(want, G.rig.angle)) > 0.06) G.rig.target = want;
+  }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
     SFX('waveClear');
+    addScore(100 * G.wave);
+    G.rerolls += G.mods.freeReroll;
     if (G.wave >= WAVES) { endRun(true); return; }
     // the crew patches the hull between waves
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
@@ -1453,21 +1508,39 @@
     try { if (cleared > (+localStorage.getItem('rig_best') || 0)) localStorage.setItem('rig_best', String(cleared)); } catch (e) { /* fine */ }
     $('end-title').textContent = won ? 'THE DRILL HOLDS!' : 'RIG DOWN';
     if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); }
+    if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
     svk.kills += G.kills;
+    svk.bestReads = Math.max(svk.bestReads, G.reads || 0);
     const hzl = G.hz.level;
-    const scrap = Math.round((cleared * 10 + G.kills / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15));
+    const scrap = Math.round((cleared * 10 + G.kills / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
     svk.scrap += scrap;
+    // best scores: per dig site and difficulty, and per day for the Daily Dig
+    const bkey = G.daily ? null : `${G.siteId}:${G.chill ? 'chill' : hzl}`;
+    const prevBest = G.daily ? (svk.daily.best[G.daily.key] || 0) : (svk.best[bkey] || 0);
+    const newBest = G.score > prevBest;
+    if (G.daily) {
+      const yest = todayKey(new Date(Date.now() - 864e5));
+      if (svk.daily.last !== G.daily.key) svk.daily.streak = svk.daily.last === yest ? svk.daily.streak + 1 : 1;
+      svk.daily.last = G.daily.key;
+      if (newBest) svk.daily.best[G.daily.key] = G.score;
+      const keys = Object.keys(svk.daily.best).sort();
+      while (keys.length > 30) delete svk.daily.best[keys.shift()];
+    } else if (newBest) svk.best[bkey] = G.score;
+    G.endInfo = { newBest, prevBest };
     let hzNote = '';
-    if (won) {
+    if (won && !G.chill && !G.daily) {
       svk.hzWin[G.rigId] = Math.max(svk.hzWin[G.rigId] === undefined ? -1 : svk.hzWin[G.rigId], hzl);
       if (hzl + 1 < HAZ.length && svk.hz < hzl + 1) { svk.hz = hzl + 1; hzNote = `${HAZ[hzl + 1].name} unlocked`; G.newUnlocks.push(`Difficulty: ${HAZ[hzl + 1].name}`); }
     }
     writeSave(svk);
-    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''} · spend it in the Workshop</span>`;
+    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Chill mode)' : ''} · spend it in the Workshop</span>`;
+    $('end-score').innerHTML = `<div class="kicker">${G.daily ? `DAILY DIG · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
+    if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
+    $('end-goals').innerHTML = renderGoals(loadSave());
+    $('btn-again').textContent = G.daily ? '↻ Retry the Daily' : '▶ Dig again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
-    const parts = G.slots.filter((s) => s.part).length;
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Evolutions', G.evolved || (best >= 3 ? 1 : 0)]]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
@@ -1480,13 +1553,15 @@
     const avail = Object.keys(PARTS).filter((k) => PARTS[k].unlock <= w && (!PARTS[k].bp || sv.bp.includes(k)));
     const fresh = avail.filter((k) => PARTS[k].unlock === w);
     const owned = G.slots.filter((s) => s.part && s.part.lvl < 3).map((s) => s.part.type);
-    const out = [fresh[0] || pick(avail)];
-    const n = Math.min((G.rigDef && G.rigDef.cards) || 3, avail.length);
+    const R = G.rng || Math.random;
+    const rp = (arr) => arr[Math.floor(R() * arr.length)];
+    const out = [fresh[0] || rp(avail)];
+    const n = Math.min(((G.rigDef && G.rigDef.cards) || 3) + (G.mods ? G.mods.cards : 0), avail.length);
     while (out.length < n) {
       let pool = avail.filter((k) => !out.includes(k));
       const ownedPool = pool.filter((k) => owned.includes(k));
-      if (ownedPool.length && Math.random() < 0.6) pool = ownedPool;
-      out.push(pick(pool));
+      if (ownedPool.length && R() < 0.6) pool = ownedPool;
+      out.push(rp(pool));
     }
     return out;
   }
@@ -3211,6 +3286,27 @@
     toast(`<img src="${icon}" alt=""><div><small>UNLOCKED</small><b>${kind === 'bp' ? PARTS[id].name : RIGS[id].name}</b><span>${kind === 'bp' ? 'New part, offered from now on' : 'New rig, pick it on the title screen'}</span></div>`);
     SFX('buy');
   }
+  // the closest locked goals, as progress bars: a reason for one more run
+  function renderGoals(sv) {
+    let best = 0;
+    let evos = 0;
+    try { best = +localStorage.getItem('rig_best') || 0; evos = JSON.parse(localStorage.getItem('rig_evos') || '[]').length; } catch (e) { /* fresh */ }
+    const g = [];
+    const add = (label, cur, max) => { if (cur < max) g.push({ label, cur, max }); };
+    if (!sv.bp.includes('saw')) add('Saw Arm · destroy 250 enemies', sv.kills, 250);
+    if (!sv.rigs.includes('navigator')) add('Navigator rig · 10 Perfect Reads in one run', sv.bestReads, 10);
+    if (!sv.rigs.includes('trapper')) add('Trapper rig · place 10 field defenses', sv.fieldPlaced, 10);
+    if (!sv.rigs.includes('tinker')) add('Tinker rig · find 3 evolutions', evos, 3);
+    if (!sv.rigs.includes('bastion')) add('Bastion rig · clear wave 4', best, 4);
+    if (!sv.bp.includes('rocket')) add('Rocket Pod · clear wave 5', best, 5);
+    if (!sv.rigs.includes('golden')) add('Golden Rig · win a run', best, WAVES);
+    add('Evolutions found', evos, EVO_ORDER.length);
+    const ws = WORKSHOP.filter((w) => sv.ws[w.id] < w.costs.length).map((w) => ({ w, cost: w.costs[sv.ws[w.id]] })).sort((a, b) => a.cost - b.cost)[0];
+    if (ws) add(`Workshop · ${ws.w.name}`, sv.scrap, ws.cost);
+    const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 3);
+    if (!top.length) return '';
+    return `<div class="kicker">SO CLOSE</div>${top.map((q) => `<div class="goal"><span>${q.label}</span><i><b style="width:${Math.round((q.cur / q.max) * 100)}%"></b></i><em>${q.cur} / ${q.max}</em></div>`).join('')}`;
+  }
   function showUI() {
     const st = G ? G.state : 'title';
     $('title').classList.toggle('hidden', st !== 'title');
@@ -3246,8 +3342,21 @@
     });
     applySite(sv.site);
   }
+  function renderMode() {
+    const sv = loadSave();
+    $('mode-list').innerHTML = [['challenge', 'Challenge'], ['chill', 'Chill']].map(([id, nm]) => `<button class="mode-chip${(id === 'chill') === sv.chill ? ' on' : ''}" data-mode="${id}">${nm}</button>`).join('');
+    $('mode-desc').innerHTML = sv.chill ? '<b>Chill:</b> the rig turns itself, enemies are gentler and warnings come early. Tap to take over any time. Half score, less scrap.'
+      : '<b>Challenge:</b> you turn the rig. Learn the wave scripts, chase Perfect Reads and high scores.';
+    $('mode-list').querySelectorAll('.mode-chip').forEach((el) => {
+      el.onclick = () => { const s = loadSave(); s.chill = el.dataset.mode === 'chill'; writeSave(s); SFX('click'); renderMode(); renderHazards(); };
+    });
+    const d = dailyInfo();
+    const db = sv.daily.best[d.key];
+    $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>: ${d.mod.desc}${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
+  }
   function renderHazards() {
     const sv = loadSave();
+    $('hz-wrap').classList.toggle('dim', sv.chill);
     $('hz-list').innerHTML = HAZ.map((h, k) => {
       const open = k <= sv.hz;
       return `<button class="hz-chip${open ? '' : ' locked'}${sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'N' : `H${k}`}</button>`;
@@ -3302,6 +3411,7 @@
   function renderTitleMeta() {
     renderRigPicker();
     renderSites();
+    renderMode();
     renderHazards();
     const svp = loadSave();
     const partIds = Object.keys(PARTS);
@@ -3331,7 +3441,8 @@
   function syncHud() {
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = `WAVE ${G.wave} / ${WAVES}`;
-    $('hud-speed').textContent = `Enemy speed ${Math.round(SPD_MUL[G.wave] * G.hz.spd * 100)}%${G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    $('hud-score').textContent = G.score.toLocaleString();
+    $('hud-speed').textContent = `Enemy speed ${Math.round(SPD_MUL[G.wave] * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
@@ -3407,6 +3518,7 @@
       const a = Math.atan2(ev.clientY - c.y, ev.clientX - c.x);
       G.rig.target = a + Math.PI / 2;
       G.rig.vel = 0;
+      G.manualT = G.t;
       const wx = Math.cos(a) * (HULL_R + 60);
       const wy = Math.sin(a) * (HULL_R + 60);
       G.rings.push({ x: wx, y: wy, r: 6, maxR: 26, life: 0.3, max: 0.3, col: P.gold });
@@ -3414,12 +3526,13 @@
     drag = null;
   });
   window.addEventListener('pointercancel', () => { drag = null; });
-  window.addEventListener('wheel', (ev) => { if (G && G.state === 'playing') { G.rig.target = null; G.rig.vel += Math.sign(ev.deltaY) * 0.9; noteRotate(0.3); } }, { passive: true });
+  window.addEventListener('wheel', (ev) => { if (G && G.state === 'playing') { G.rig.target = null; G.manualT = G.t; G.rig.vel += Math.sign(ev.deltaY) * 0.9; noteRotate(0.3); } }, { passive: true });
   window.addEventListener('keydown', (ev) => {
     const k = ev.key.toLowerCase();
     keys[k] = true;
     if ((k === 'p' || k === 'escape') && G) togglePause();
     if (k === ' ' && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
+    if (k === 'enter' && G && (G.state === 'over' || G.state === 'won') && !$('endscreen').classList.contains('hidden')) { ev.preventDefault(); $('btn-again').click(); }
   });
   window.addEventListener('keyup', (ev) => { keys[ev.key.toLowerCase()] = false; });
   window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); if (G && G.state === 'playing') togglePause(); });
@@ -3441,7 +3554,8 @@
   };
   $('btn-art').onclick = () => { try { localStorage.setItem('mm_art_style', INK_STYLE ? 'blueprint' : 'ink'); } catch (e) { /* stays */ } location.reload(); };
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
-  $('btn-again').onclick = () => { SFX('click'); newGame(); startWave(); };
+  $('btn-again').onclick = () => { SFX('click'); newGame({ daily: !!(G && G.daily) }); startWave(); };
+  $('btn-daily').onclick = () => { unlockAudio(); SFX('click'); newGame({ daily: true }); startWave(); };
   $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
@@ -3465,5 +3579,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals };
 })();

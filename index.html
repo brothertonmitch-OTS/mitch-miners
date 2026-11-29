@@ -25,6 +25,7 @@
   <div id="hud" class="hidden">
     <div class="hud-left panel">
       <div class="hud-wave" id="hud-wave">WAVE 1</div>
+      <div class="hud-score" id="hud-score">0</div>
       <div class="hud-bar"><div id="hud-wave-fill"></div></div>
       <div class="hud-speed" id="hud-speed"></div>
     </div>
@@ -77,15 +78,22 @@
       <div id="site-list" class="site-list"></div>
       <p id="site-desc" class="rig-blurb"></p>
 
-      <div class="kicker">DIFFICULTY</div>
-      <div id="hz-list" class="hz-list"></div>
-      <p id="hz-desc" class="rig-blurb"></p>
+      <div class="kicker">MODE</div>
+      <div id="mode-list" class="hz-list mode-list"></div>
+      <p id="mode-desc" class="rig-blurb"></p>
+
+      <div id="hz-wrap">
+        <div class="kicker">DIFFICULTY</div>
+        <div id="hz-list" class="hz-list"></div>
+        <p id="hz-desc" class="rig-blurb"></p>
+      </div>
 
       <div class="title-row">
         <button id="btn-start" class="btn primary start">▶ Start run</button>
         <button id="btn-workshop" class="btn">Workshop · <span id="scrap-n">0</span> scrap</button>
         <div class="best" id="title-best"></div>
       </div>
+      <button id="btn-daily" class="daily-btn"><span class="daily-k">★ DAILY DIG</span><span id="daily-sub" class="daily-sub"></span></button>
 
       <details id="how" class="how-box">
         <summary>How to play</summary>
@@ -119,11 +127,13 @@
     <div class="card panel">
       <div class="kicker" id="end-kicker">RUN OVER</div>
       <h1 id="end-title">RIG DESTROYED</h1>
+      <div id="end-score" class="end-score"></div>
       <div class="stats" id="end-stats"></div>
       <div id="end-scrap" class="end-scrap"></div>
       <div id="end-unlocks" class="end-unlocks"></div>
+      <div id="end-goals" class="end-goals"></div>
       <div class="title-actions">
-        <button id="btn-again" class="btn primary big">Play again</button>
+        <button id="btn-again" class="btn primary big">▶ Dig again</button>
         <button id="btn-menu" class="btn">Change rig</button>
       </div>
     </div>
