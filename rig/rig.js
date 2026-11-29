@@ -6509,6 +6509,60 @@
   // drifting ambient particles, one kind per dig site (screen space, gentle parallax-free drift)
   const motes = [];
   let moteT = 0;
+  // wave events tint the whole screen a little, so you can feel which one is on without reading
+  let evMood = 0; let evMoodKind = null; let evMoodT = 0;
+  function drawEventMood() {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, evMoodT ? now - evMoodT : 0); evMoodT = now;
+    const on = G && G.state === 'playing' && G.event;
+    if (on) evMoodKind = G.event;
+    evMood = clamp(evMood + (on ? dt / 0.8 : -dt / 0.6), 0, 1);
+    if (evMood <= 0 || !evMoodKind) return;
+    const k = evMood * (calmFx ? 0.6 : 1);
+    const vign = (rgb, a, inner = 0.42) => {
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * inner, W / 2, H / 2, Math.hypot(W, H) / 2);
+      g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    };
+    ctx.save();
+    if (evMoodKind === 'gold') {
+      ctx.globalCompositeOperation = 'lighter';
+      vign('255,200,80', 0.14 * k);
+      for (let i = 0; i < Math.min(40, motes.length); i++) { // gold glitter riding on the dust
+        const m = motes[i]; const tw = Math.max(0, Math.sin(now * 2.6 + m.ph * 7));
+        if (tw < 0.2) continue;
+        const r = 1 + m.z * 1.4;
+        ctx.fillStyle = `rgba(255,214,107,${tw * 0.8 * k})`;
+        ctx.beginPath(); ctx.arc(m.x + 14, m.y - 9, r, 0, TAU); ctx.fill();
+        if (tw > 0.9) { ctx.fillRect(m.x + 14 - r * 3, m.y - 9.5, r * 6, 1); ctx.fillRect(m.x + 13.5, m.y - 9 - r * 3, 1, r * 6); }
+      }
+    } else if (evMoodKind === 'swarm') {
+      vign('200,40,40', (0.16 + Math.sin(now * 3) * 0.04) * k);
+    } else if (evMoodKind === 'giants') {
+      vign(INK_STYLE ? '60,30,20' : '10,5,30', 0.32 * k, 0.36);
+    } else if (evMoodKind === 'rush') {
+      const b = Math.max(beatPulse(), (G && G.fever > 0) ? 0.3 : 0);
+      ctx.globalCompositeOperation = 'lighter';
+      vign('200,90,255', (0.08 + b * 0.16) * k, 0.4);
+    } else if (evMoodKind === 'meteor') {
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(W, 0, 0, W, 0, Math.hypot(W, H) * 0.7);
+      g.addColorStop(0, `rgba(255,150,60,${0.2 * k})`); g.addColorStop(1, 'rgba(255,150,60,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      // far-off shooting stars streak across the sky now and then
+      for (let i = 0; i < 3; i++) {
+        const per = 2.6 + i * 0.9; const u = ((now + i * 1.7) % per) / per;
+        if (u > 0.35) continue;
+        const sx = W * (0.35 + 0.25 * i) + u * 900 * 0.53 * -1 + 300; const sy = -40 + u * 900 * 0.85;
+        const a = Math.sin((u / 0.35) * Math.PI) * 0.5 * k;
+        const gg = ctx.createLinearGradient(sx, sy, sx + 70, sy - 110);
+        gg.addColorStop(0, `rgba(255,230,180,${a})`); gg.addColorStop(1, 'rgba(255,160,80,0)');
+        ctx.strokeStyle = gg; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 70, sy - 110); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   function drawMotes() {
     const site = SITES[siteNow] || SITES.quarry;
     const kind = site.snow ? 'snow' : site.lava ? 'ember' : site.gems ? 'gem' : 'dust';
@@ -6581,6 +6635,7 @@
     drawDarkness();
     drawMotes();
     drawLighting();
+    drawEventMood();
     drawEdgeArrows();
     drawBossBar();
     if (G.state === 'playing') drawCombo();
