@@ -104,6 +104,27 @@
     barricade: { name: 'Spiked Wall', short: 'Twice as tough, and spikes hurt anything chewing on it.', st: {} },
     rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } }
   };
+  // Neighbour links: two parts in side-by-side slots work together. Bonuses ADD like the Booster's.
+  const LINKS = {
+    'frost+zapper': { name: 'Superconductor', fx: { zapper: { dmg: 0.35 } }, txt: 'Zapper hits 35% harder' },
+    'frost+laser': { name: 'Thermal Shock', fx: { laser: { dmg: 0.3 } }, txt: 'Laser hits 30% harder' },
+    'saw+shield': { name: 'Spiked Guard', fx: { saw: { dmg: 0.3 }, shield: { rate: 0.2 } }, txt: 'Saw hits 30% harder, Shield shoves 20% faster' },
+    'repair+shield': { name: 'Fortify', fx: { repair: { rate: 0.3 } }, txt: 'Repair Bay works 30% faster' },
+    'mortar+rocket': { name: 'Artillery', fx: { mortar: { rate: 0.15 }, rocket: { rate: 0.15 } }, txt: 'both fire 15% faster' },
+    'cannon+flak': { name: 'Bullet Hose', fx: { cannon: { rate: 0.12 }, flak: { rate: 0.12 } }, txt: 'both fire 12% faster' },
+    'quake+saw': { name: 'Grinder', fx: { quake: { dmg: 0.2 }, saw: { dmg: 0.2 } }, txt: 'both hit 20% harder' },
+    'drone+magnet': { name: 'Collector', fx: { drone: { rate: 0.25 } }, txt: 'Drones fire 25% faster' },
+    'laser+zapper': { name: 'Overcharge', fx: { laser: { dmg: 0.15 }, zapper: { dmg: 0.15 } }, txt: 'both hit 15% harder' },
+    'cannon+laser': { name: 'Spotter', fx: { cannon: { dmg: 0.2 } }, txt: 'Cannon hits 20% harder' },
+    'flak+frost': { name: 'Cold Snap', fx: { flak: { dmg: 0.25 } }, txt: 'Flak hits 25% harder' },
+    'mortar+quake': { name: 'Aftershock', fx: { mortar: { dmg: 0.2 }, quake: { rate: 0.15 } }, txt: 'Mortar hits 20% harder, Shockwave 15% faster' }
+  };
+  const NO_TWIN = ['magnet', 'booster'];
+  function linkOf(a, b) {
+    if (!a || !b || PARTS[a].field || PARTS[b].field) return null;
+    if (a === b) return NO_TWIN.includes(a) ? null : { name: 'Twin', fx: { [a]: { rate: 0.1 } }, txt: 'both fire 10% faster' };
+    return LINKS[[a, b].sort().join('+')] || null;
+  }
   const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'sentry', 'mine', 'barricade'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
@@ -120,15 +141,15 @@
   const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'golden'];
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
-    quarry: { name: 'Copper Quarry', seed: 0, twist: 'The classic dig. No surprises.',
+    quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
       ink: {}, bp: {} },
-    frost: { name: 'Frost Shelf', seed: 1000, spd: 0.9, extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
+    frost: { name: 'Frost Shelf', seed: 1000, spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
       ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
       bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
-    magma: { name: 'Magma Vents', seed: 2000, vents: true, how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
+    magma: { name: 'Magma Vents', seed: 2000, vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
       ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
       bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
-    crystal: { name: 'Crystal Caverns', seed: 3000, oreMul: 1.5, how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
+    crystal: { name: 'Crystal Caverns', seed: 3000, oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
       ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
       bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
   };
@@ -201,19 +222,28 @@
     mortar_crab: { hp: 65, spd: 36, dmg: 10, r: 19, kind: 'mortar', stop: 400 },
     shield_drone: { hp: 48, spd: 92, dmg: 4, bite: 3, r: 16, kind: 'melee' },
     laser_sentinel: { hp: 75, spd: 34, dmg: 18, r: 19, kind: 'beam', stop: 360 },
-    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, name: 'MK-IX CORE EXCAVATOR' },
-    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, name: 'PYROCLAST MATRIARCH' }
+    vortex_wisp: { hp: 26, spd: 82, dmg: 3, bite: 2, r: 13, kind: 'melee', weave: true },
+    swarm_brooder: { hp: 110, spd: 34, dmg: 6, bite: 4, r: 22, kind: 'melee', split: 3 },
+    shield_golem: { hp: 140, spd: 30, dmg: 8, bite: 5, r: 24, kind: 'melee', armor: 2, aura: 120 },
+    quantum_stalker: { hp: 60, spd: 46, dmg: 5, bite: 4, r: 17, kind: 'melee', blink: 150 },
+    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR' },
+    boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT' },
+    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH' },
+    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD' }
   };
+  // which sprite each enemy uses (most share their own name)
+  const ENEMY_SPRITE = { boss_dreadnought: 'elite_dreadnought' };
   const ROSTER = [null,
     ['scrap_mite'],
     ['scrap_mite', 'geode_brute'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'mortar_crab', 'shield_drone'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'mortar_crab', 'shield_drone', 'laser_sentinel'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'mortar_crab', 'shield_drone', 'laser_sentinel']
+    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp'],
+    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder'],
+    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem'],
+    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem', 'quantum_stalker']
   ];
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
-    mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)' };
+    mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
+    vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)' };
   const WAVES = 6;
   // enemies get clearly faster every wave
   const SPD_MUL = [1, 0.7, 0.85, 1.0, 1.15, 1.3, 1.45];
@@ -346,8 +376,9 @@
       pushes.push({ t: 2 + k * gap, dir, types, announced: false, spawned: 0, done: false });
     }
     let boss = null;
-    if (w === 3) boss = 'boss_excavator';
-    if (w === WAVES) boss = 'boss_pyroclast';
+    const sb = (G && G.site && G.site.bosses) || ['boss_excavator', 'boss_pyroclast'];
+    if (w === 3) boss = sb[0];
+    if (w === WAVES) boss = sb[1];
     if (boss) pushes.splice(2, 0, { t: pushes[Math.min(2, pushes.length - 1)].t + gap / 2, dir: spick(DIRS), types: [boss], boss: true, announced: false, spawned: 0, done: false });
     pushes.sort((a, b) => a.t - b.t);
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
@@ -412,6 +443,7 @@
   // ---- Damage ------------------------------------------------------------------------------------
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0) return;
+    if (!e.d.aura && G.golems) { for (const g of G.golems) if (g.hp > 0 && Math.hypot(g.x - e.x, g.y - e.y) < g.d.aura) { dmg *= 0.6; e.guardT = 0.25; break; } }
     const final = Math.max(1, Math.round(dmg - (e.d.armor || 0)));
     e.hp -= final;
     e.flash = 0.12;
@@ -431,7 +463,16 @@
     decal(e.x, e.y, e.d.r * 1.3, 'splat');
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
     if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); banner('BOSS DESTROYED!', 'good'); }
-    if (e.type === 'boss_excavator') unlock('bp', 'frost');
+    if (e.d.tier === 1) unlock('bp', 'frost');
+    // Swarm Brooder bursts into mites
+    if (e.d.split) {
+      for (let k = 0; k < e.d.split; k++) {
+        const m = spawnEnemy('scrap_mite', Math.atan2(e.y, e.x));
+        const a = rand(0, TAU);
+        m.x = e.x + Math.cos(a) * 18; m.y = e.y + Math.sin(a) * 18; m.spawnT = 0.25;
+      }
+      sparks(e.x, e.y, 10, P.danger);
+    }
     // Cryo Storm: frozen enemies shatter into the crowd
     if (e.frozen && e.slowT > 0) {
       G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 70, life: 0.3, max: 0.3, col: P.cool });
@@ -495,6 +536,14 @@
       const r = p.lvl >= 3 ? 1.6 : 1.3 + (p.lvl - 1) * 0.1;
       const dm = p.lvl >= 3 ? 1.25 : 1;
       [(i + 1) % 8, (i + 7) % 8].forEach((j) => { const q = G.slots[j].part; if (q && q.type !== 'booster') { q._br += r - 1; q._bd += dm - 1; } });
+    });
+    // neighbour links
+    G.slots.forEach((s, i) => {
+      const a = s.part;
+      const b = G.slots[(i + 1) % 8].part;
+      const ln = a && b && linkOf(a.type, b.type);
+      if (!ln) return;
+      [a, b].forEach((q) => { const f = ln.fx[q.type]; if (f) { q._br += f.rate || 0; q._bd += f.dmg || 0; } });
     });
     G.slots.forEach((slot, i) => {
       const p = slot.part;
@@ -864,15 +913,30 @@
   // ---- Enemies --------------------------------------------------------------------------------------
   function updateEnemies(dt) {
     const rig = G.rig;
+    G.golems = G.enemies.filter((o) => o.d.aura && o.hp > 0);
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
       e.spawnT += dt;
+      e.guardT = Math.max(0, (e.guardT || 0) - dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.kx) { const kd = Math.pow(0.0005, dt); e.kx *= kd; e.ky *= kd; }
       e.bob += dt * 6;
       e.slowT = Math.max(0, (e.slowT || 0) - dt);
       const slowMul = e.slowT > 0 ? 1 - e.slowAmt : 1;
       const d = e.d;
+      // Iron Dreadnought: lobs a barrage of shells at the hull every few seconds, even while clinging
+      if (d.barrage && e.spawnT > 1.5 && (e.barT = (e.barT === undefined ? 3 : e.barT) - dt * slowMul) <= 0) {
+        e.barT = 5.5;
+        const base = angDiff(Math.atan2(e.y, e.x), rig.angle);
+        for (let k = -1; k <= 1; k++) {
+          const la = base + k * 0.55;
+          const a = rig.angle + la;
+          const mx = Math.cos(a) * SLOT_R;
+          const my = Math.sin(a) * SLOT_R;
+          G.marks.push({ x: mx, y: my, r: 40, life: 1.4 + (k + 1) * 0.2, max: 1.4 + (k + 1) * 0.2, col: P.danger,
+            onDone: () => { if (!G) return; dmgSrc = 'barrage'; impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), 9, true); boom(mx, my, 40); } });
+        }
+      }
       if (e.latched) {
         const a = rig.angle + e.la;
         e.x = Math.cos(a) * e.ld;
@@ -887,7 +951,7 @@
           impactAt(e.la, d.bite || d.dmg, false); // clinging bites are smaller than rams/shots
           sparks(e.x * 0.85, e.y * 0.85, 3, P.danger);
         }
-        if (d.boss && (e.atkT -= dt) <= 0) {
+        if (d.boss && !d.barrage && (e.atkT -= dt) <= 0) {
           e.atkT = 6;
           for (let k = 0; k < 3; k++) spawnEnemy('scrap_mite', Math.atan2(e.y, e.x) + rand(-0.6, 0.6));
         }
@@ -898,6 +962,15 @@
       const ux = -e.x / (dist || 1);
       const uy = -e.y / (dist || 1);
       if (e.state === 'stun') { e.stateT -= dt; if (e.stateT <= 0) e.state = 'move'; continue; }
+      // Quantum Stalker: marks a spot closer in, then teleports there
+      if (d.blink && dist > SLOT_R + d.blink + 30 && dist < 520 && !e.blinking && (e.blinkT = (e.blinkT === undefined ? rand(1, 2.5) : e.blinkT) - dt) <= 0) {
+        e.blinkT = 3.2;
+        e.blinking = true;
+        const tx = e.x + ux * d.blink;
+        const ty = e.y + uy * d.blink;
+        G.marks.push({ ring: true, x: tx, y: ty, r: 26, life: 0.6, max: 0.6, col: P.cool,
+          onDone: () => { if (!G || e.hp <= 0) return; e.blinking = false; if (e.latched) return; sparks(e.x, e.y, 6, P.cool); e.x = tx; e.y = ty; sparks(tx, ty, 8, P.cool); SFX('dash'); } });
+      }
       if (d.kind === 'charge') {
         if (e.state === 'move') {
           const far = dist > 480 ? 2 : 1;
@@ -915,11 +988,15 @@
         }
       } else if (d.stop && dist <= d.stop) {
         e.x += -uy * 10 * dt; e.y += ux * 10 * dt;
+        // shoved in too close by the crowd: back off to firing range (never sit inside the rig's guns)
+        if (dist < d.stop - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
         e.atkT -= dt * slowMul;
         if (e.atkT <= 0) rangedAttack(e, ang);
       } else {
         const spd = e.spd * slowMul * (e.spawnT < 0.4 ? 0.4 : 1) * (dist > 480 ? (d.boss ? 1.6 : 2) : 1);
         e.x += ux * spd * dt; e.y += uy * spd * dt;
+        // Vortex Wisp: zigzags across its lane, so cones with gaps miss it
+        if (d.weave && dist > SLOT_R + 40) { const sw = Math.cos(e.bob * 0.45 + e.id) * 120 * slowMul * dt; e.x += -uy * sw; e.y += ux * sw; }
       }
       for (const b of G.field) {
         if (b.type !== 'barricade' || b.hp <= 0) continue;
@@ -1001,6 +1078,40 @@
           impactAt(angDiff(ang, G.rig.angle), d.dmg, true);
           SFX('zap');
         } });
+    } else if (d.kind === 'boss_warp') {
+      // Quantum Herald: two beams at the hull, and every third attack it warps to another side
+      e.atkT = 2.9;
+      e.warpN = (e.warpN || 0) + 1;
+      if (e.warpN % 3 === 0) {
+        const na = ang + (Math.random() < 0.5 ? -1 : 1) * rand(1.6, 2.4);
+        const dd = Math.hypot(e.x, e.y);
+        const tx = Math.cos(na) * dd;
+        const ty = Math.sin(na) * dd;
+        e.atkT = 2.2;
+        G.marks.push({ ring: true, x: tx, y: ty, r: 60, life: 1.0, max: 1.0, col: P.cool,
+          onDone: () => {
+            if (!G || e.hp <= 0) return;
+            burst(e.x, e.y, 14, P.cool, 180);
+            e.x = tx; e.y = ty;
+            burst(tx, ty, 14, P.cool, 180);
+            G.rings.push({ x: tx, y: ty, r: 10, maxR: 110, life: 0.45, max: 0.45, col: P.cool });
+            G.shake = Math.max(G.shake, 6);
+            SFX('dash');
+            for (let k = 0; k < 2; k++) spawnEnemy('vortex_wisp', na + rand(-0.3, 0.3));
+          } });
+        return;
+      }
+      [-0.22, 0.22].forEach((off, k) => {
+        const ba = ang + off;
+        G.marks.push({ line: true, x: e.x, y: e.y, x2: Math.cos(ba) * SLOT_R, y2: Math.sin(ba) * SLOT_R, life: 1.0 + k * 0.25, max: 1.0 + k * 0.25, col: P.danger,
+          onDone: () => {
+            if (!G || e.hp <= 0) return;
+            G.beams.push({ x1: e.x, y1: e.y, x2: Math.cos(ba) * SLOT_R, y2: Math.sin(ba) * SLOT_R, life: 0.2, max: 0.2, w: 9, enemy: true });
+            dmgSrc = 'herald';
+            impactAt(angDiff(ba, G.rig.angle), d.dmg, true);
+            SFX('zap');
+          } });
+      });
     } else if (d.kind === 'boss_fan') {
       e.atkT = 3.2;
       G.marks.push({ ring: true, x: e.x, y: e.y, r: 70, life: 0.7, max: 0.7, col: P.danger,
@@ -1412,10 +1523,17 @@
         path = `<div class="path">Lv 2 now · one more evolves it into <b>${evo.name}</b></div>`;
       }
       if (d.field) tag += '<span class="tag field">FIELD</span>';
-      return `<button class="reward-card${cls}" data-i="${i}">${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}</div></button>`;
+      const seen = new Set();
+      const links = owned.map((q) => ({ q, ln: linkOf(type, q.type) })).filter(({ ln }) => ln && !seen.has(ln.name) && seen.add(ln.name));
+      // only for cards you'd place as a new part (an upgrade stays where it is)
+      const linkHtml = lv ? '' : links.slice(0, 1).map(({ q, ln }) => `<div class="link">⛓ Next to your ${PARTS[q.type].name}: <b>${ln.name}</b> (${ln.txt})</div>`).join('');
+      return `<button class="reward-card${cls} dealt" data-i="${i}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
     }).join('');
-    $('reward-cards').querySelectorAll('.reward-card').forEach((el) => {
+    const dealId = (G.dealId = (G.dealId || 0) + 1);
+    $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
       el.onclick = () => { SFX('click'); beginPlacing(G.offer[+el.dataset.i]); };
+      // each card flips over in turn; evolution cards land with a flourish
+      setTimeout(() => { if (G && G.dealId === dealId && G.state === 'reward') SFX(el.classList.contains('evo') ? 'merge' : 'click'); }, (0.12 + k * 0.2 + 0.22) * 1000);
     });
     showUI();
     if (G.tut && G.wave === 1) coach('Wave cleared! <b>Pick a part</b> to add to your rig.', 0);
@@ -1479,8 +1597,31 @@
       G.rings.push({ x: w.x, y: w.y, r: 6, maxR: 44, life: 0.35, max: 0.35, col: P.line });
     }
     if (G.slots.every((o) => o.part)) unlock('bp', 'booster');
+    if (act !== 'upgrade') announceLinks(i);
     finishPlacement(evolved);
     return true;
+  }
+  function linksAt(i) {
+    const out = [];
+    const p = G.slots[i].part;
+    if (!p) return out;
+    [(i + 7) % 8, (i + 1) % 8].forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(p.type, q.type); if (ln) out.push({ j, ln }); });
+    return out;
+  }
+  function announceLinks(i) {
+    linksAt(i).forEach(({ j, ln }, k) => {
+      const a = slotWorld(i);
+      const b = slotWorld(j);
+      const mx = (a.x + b.x) / 2 * 1.35;
+      const my = (a.y + b.y) / 2 * 1.35;
+      setTimeout(() => {
+        if (!G) return;
+        addText(mx, my - 8, `LINK: ${ln.name.toUpperCase()}!`, P.cool, 15);
+        G.rings.push({ x: mx, y: my, r: 6, maxR: 50, life: 0.4, max: 0.4, col: P.cool });
+        sparks(mx, my, 10, P.cool);
+        SFX('crit');
+      }, 120 + k * 350);
+    });
   }
   function finishPlacement(evolved) {
     G.placing = null;
@@ -1987,6 +2128,7 @@
     ctx.beginPath(); ctx.arc(0, 0, HULL_R + 9, -Math.PI / 2, -Math.PI / 2 + TAU * pct); ctx.stroke();
     ctx.lineCap = 'butt';
     drawBoostLinks();
+    drawPartLinks();
     G.slots.forEach((s, i) => drawSlot(i));
   }
   // turret heads, drawn pointing along +x (rotated to their aim)
@@ -2393,6 +2535,30 @@
       });
     });
   }
+  // neighbour links: a teal chain arc just outside the two linked slots
+  function drawPartLinks() {
+    G.slots.forEach((s, i) => {
+      const j = (i + 1) % 8;
+      const a = s.part;
+      const b = G.slots[j].part;
+      if (!a || !b || !linkOf(a.type, b.type)) return;
+      const a0 = s.ang + G.rig.angle + 0.22;
+      const a1 = s.ang + G.rig.angle + Math.PI / 4 - 0.22;
+      const R = SLOT_R + 30;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = GFX.ink; ctx.globalAlpha = 0.55; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(0, 0, R, a0, a1); ctx.stroke();
+      ctx.strokeStyle = P.cool; ctx.globalAlpha = 0.95; ctx.lineWidth = 3.5;
+      ctx.setLineDash([7, 6]); ctx.lineDashOffset = -G.t * 18;
+      ctx.beginPath(); ctx.arc(0, 0, R, a0, a1); ctx.stroke();
+      const am = (a0 + a1) / 2;
+      ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.fillStyle = P.cool; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
+      ctx.translate(Math.cos(am) * R, Math.sin(am) * R); ctx.rotate(am);
+      ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(7, 0); ctx.lineTo(0, 7); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+  }
   function drawDrones() {
     G.slots.forEach((s, i) => {
       const p = s.part;
@@ -2640,6 +2806,14 @@
         const a = Math.atan2(e.y, e.x);
         ox -= Math.cos(a) * lunge; oy -= Math.sin(a) * lunge;
       }
+      if (d.aura && e.spawnT > 0.3) { // Shield Golem's protective bubble
+        ctx.save();
+        ctx.fillStyle = 'rgba(120,200,255,0.07)';
+        ctx.beginPath(); ctx.arc(e.x, e.y, d.aura, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(140,215,255,0.55)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -G.t * 20;
+        ctx.beginPath(); ctx.arc(e.x, e.y, d.aura, 0, TAU); ctx.stroke();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
@@ -2659,13 +2833,17 @@
       }
       const rise = Math.min(1, e.spawnT * 3);
       ctx.scale(face / squash, squash);
-      sprite('enemy:' + e.type, 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
+      sprite('enemy:' + (ENEMY_SPRITE[e.type] || e.type), 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
       ctx.restore();
       if (e.slowT > 0) {
         ctx.fillStyle = `rgba(190,235,255,${e.frozen ? 0.4 : 0.22})`;
         ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 0.95, 0, TAU); ctx.fill();
         ctx.strokeStyle = 'rgba(220,245,255,0.85)'; ctx.lineWidth = 1.6;
         for (let k = 0; k < 3; k++) { const a = k * 2.1 + e.id; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(a) * d.r * 0.4, e.y + Math.sin(a) * d.r * 0.4); ctx.lineTo(e.x + Math.cos(a) * d.r, e.y + Math.sin(a) * d.r); ctx.stroke(); }
+      }
+      if (e.guardT > 0) { // shielded by a golem: hits do less
+        ctx.strokeStyle = `rgba(150,220,255,${0.4 + e.guardT * 2})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 1.1, 0, TAU); ctx.stroke();
       }
       if (e.state === 'windup') {
         ctx.strokeStyle = P.danger; ctx.lineWidth = 3;
@@ -3287,5 +3465,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave };
 })();
