@@ -976,6 +976,24 @@
     ctx.restore();
   }
   const incoming = (p) => p.announced && G.waveT < p.t + p.types.length * 0.22 + 4;
+  // Wave events: about a third of normal waves (from wave 2) get a twist, so no two runs feel the same
+  const WAVE_EVENTS = {
+    gold: { name: 'GOLD VEIN', ico: '✦' },     // every kill drops double ore
+    swarm: { name: 'SWARM', ico: '⁂' },        // extra Scrap Mites in every pack
+    giants: { name: 'GIANTS', ico: '⬣' },      // half as many enemies, twice the size and health, double ore
+    rush: { name: 'RHYTHM RUSH', ico: '♫' }    // rhythm specials come twice as often
+  };
+  function rollEvent() {
+    G.event = null;
+    if (G.tut || G.plan.boss || G.wave < 2) return;
+    const R = G.rng || Math.random;
+    if (R() >= 0.33 && !G.forceEv) return;
+    const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent);
+    G.event = G.lastEvent = G.forceEv || keys[Math.floor(R() * keys.length)];
+    if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
+    if (G.event === 'giants') G.plan.pushes.forEach((p) => { if (p.types.length > 1) p.types = p.types.filter((t, i) => i % 2 === 0); });
+    if (G.event === 'rush') G.rhT = 3;
+  }
   function startWave() {
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
@@ -992,12 +1010,14 @@
     G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     startDrops();
     startSkill();
+    rollEvent();
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
     G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
     showUI();
-    banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : '');
+    const ev = G.event && WAVE_EVENTS[G.event];
+    banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : ev ? `${ev.ico} ${ev.name}` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : ev ? 'good' : '');
     music(G.plan.boss ? 'boss' : 'combat');
     if (G.tut && G.wave === 1) coach('Your rig <b>shoots on its own.</b>', 4);
   }
@@ -1094,6 +1114,7 @@
       e.affix = af;
       if (af === 'swift') e.spd *= 1.4;
     }
+    if (G.event === 'giants' && !d.boss && !d.crate && !d.loot && !d.egg) { e.giant = true; e.hp *= 2.2; e.maxHp *= 2.2; e.spd *= 0.85; }
     G.enemies.push(e);
     G.seen = G.seen || {};
     // first time EVER meeting this enemy: a short tip from the field guide
@@ -2947,7 +2968,7 @@
     if (G.tut || !G.weak) return;
     G.rhT = (G.rhT === undefined ? 6 : G.rhT) - dt;
     if (G.rhT <= 0 && !specialBusy()) {
-      G.rhT = RH.every();
+      G.rhT = RH.every() * (G.event === 'rush' ? 0.5 : 1);
       const kinds = ['seq'];
       if (G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
       if (slashPick()) kinds.push('slash');
@@ -3392,7 +3413,7 @@
     ctx.restore();
   }
   function dropOre(e) {
-    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1) * 0.5;
+    let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1) * 0.5 * (G.event === 'gold' || e.giant ? 2 : 1);
     n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
@@ -3689,6 +3710,7 @@
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
+    G.event = null;
     G.seq = null; G.hold = null; G.slash = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
     addScore(100 * G.wave);
@@ -5632,7 +5654,7 @@
         ctx.restore();
         e.blockT = Math.max(0, (e.blockT || 0) - 1 / 60);
       }
-      const size = d.r * (d.boss ? 2.8 : 3.15) * (d.boss ? 1 : vk);
+      const size = d.r * (d.boss ? 2.8 : 3.15) * (d.boss ? 1 : vk) * (e.giant ? 1.35 : 1);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
       const squash = 1 + walk * 0.06;
       const face = e.x > 0 ? -1 : 1; // they always head for the rig
@@ -5655,9 +5677,10 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
-      if (!e.elite && !d.boss && !d.loot && !d.crate) { // a warm underglow so enemies pop off the line-art terrain
+      if (!e.elite && !d.boss && !d.loot && !d.crate) { // a warm underglow so enemies pop off the line-art terrain (gold in a Gold Vein wave)
         ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? 'multiply' : 'lighter';
-        glow(0, 0, d.r * 1.7, INK_STYLE ? '200,80,60' : '255,95,75', INK_STYLE ? 0.22 : 0.2);
+        const gv = G.event === 'gold';
+        glow(0, 0, d.r * (gv ? 2 : 1.7) * (e.giant ? 1.35 : 1), gv ? '255,205,80' : INK_STYLE ? '200,80,60' : '255,95,75', gv ? 0.32 : INK_STYLE ? 0.22 : 0.2);
         ctx.restore();
       }
       if (e.elite || d.loot) {
@@ -6519,7 +6542,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29m';
+  const NEWS_VER = '2026-11-29n';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6529,8 +6552,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Calmer screen:</b> shorter tips, one at a time.</li>
-      <li><b>New:</b> mod cards, 6 parts, 8 music tracks, Fever.</li></ul>`;
+      <ul><li><b>Wave events:</b> ✦ Gold Vein, ⁂ Swarm, ⬣ Giants, ♫ Rhythm Rush.</li>
+      <li><b>Calmer, prettier screen:</b> fewer words, PERFECT starbursts.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -6612,7 +6635,7 @@
   function syncSoundBtn() { $('btn-sound').textContent = `Sound: ${soundOn() ? 'On' : 'Off'}`; }
   function syncHud() {
     if (!G || G.state !== 'playing') return;
-    $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
+    $('hud-wave').textContent = (G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`) + (G.event && G.state === 'playing' ? ` ${WAVE_EVENTS[G.event].ico}` : '');
     $('hud-score').innerHTML = G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
     const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '') + (G.twist ? G.twist.name : '');
     if (pk !== G.hudPerks) {
@@ -6894,5 +6917,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, WAVE_EVENTS, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
