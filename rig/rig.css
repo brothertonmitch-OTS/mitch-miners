@@ -540,3 +540,7 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 
 .dmg-report { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--line); border: 1.5px solid color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 9%, transparent); }
 .dmg-report span { display: block; margin-top: 3px; color: var(--soft); }
+
+#workshop .card { padding-bottom: 0; }
+#workshop .title-actions { position: sticky; bottom: 0; z-index: 3; margin: 10px -28px 0; padding: 12px 28px 16px; background: var(--panel); border-top: 1.5px solid color-mix(in srgb, var(--line) 22%, transparent); }
+@media (max-width: 640px) { #workshop .card { padding: 18px 16px 0; } #workshop .title-actions { margin: 10px -16px 0; padding: 10px 16px 14px; } }
