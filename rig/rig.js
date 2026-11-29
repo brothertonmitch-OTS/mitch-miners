@@ -482,7 +482,8 @@
     slayer: { name: 'Giant Slayer', ico: '⚒', desc: 'Giants, elites and bosses take +30% damage.' },
     nova: { name: 'Star Burst', ico: '✷', desc: 'Every PERFECT blasts enemies near it.' },
     medic: { name: 'Field Medic', ico: '✚', desc: 'Every PERFECT repairs 3 hull.' },
-    finale: { name: 'Grand Finale', ico: '✺', desc: 'Fever ends with a big chain blast.' }
+    finale: { name: 'Grand Finale', ico: '✺', desc: 'Fever ends with a big chain blast.' },
+    geode: { name: 'Geode Shells', ico: '❂', desc: 'Cracked shells explode. Tapped ones explode bigger.', need: (G) => ((G.roster || ROSTER)[WAVES] || []).includes('shellback') }
   };
   const hasMod = (id) => !!(G && G.modsHave && G.modsHave.includes(id));
   const isMod = (k) => typeof k === 'string' && k.startsWith('mod:');
@@ -1181,6 +1182,14 @@
       addScore(40);
       G.hitStop = Math.max(G.hitStop || 0, 0.04);
       hitEnemy(e, e.maxHp * 0.2);
+    }
+    if (hasMod('geode')) { // the shell bursts outward in a ring of crystal shards
+      const R = tapped ? 150 : 110;
+      G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: R, life: 0.4, max: 0.4, col: '#FFFFFF' });
+      G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.18, max: 0.18, kind: 'flash', size: R * 0.8 });
+      for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU; G.fx.push({ x: e.x, y: e.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, life: 0.26, max: 0.28, col: '#BFF2FF', size: 2, kind: 'spark' }); }
+      G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && !o.under && Math.hypot(o.x - e.x, o.y - e.y) < R + o.d.r) hitEnemy(o, rhythmDmg(tapped ? 1.4 : 0.8)); });
+      G.shake = Math.max(G.shake, 5);
     }
   }
   function shellAtScreen(sx, sy) {
@@ -4270,7 +4279,7 @@
       if (fl.length) out[out.length - 1] = rp(fl);
     }
     // about half the hands (not on the very first pick) swap one card for a MOD
-    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k));
+    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k) && (!MODS[k].need || MODS[k].need(G)));
     if (!G.tut && G.wave >= 2 && modPool.length && out.length >= 2 && R() < 0.5) {
       // never replaces a brand-new part or the Trapper's field card
       const slots = out.map((k, i) => i).filter((i) => i > 0 && PARTS[out[i]].unlock !== w && !(isRig('trapper') && PARTS[out[i]].field));
