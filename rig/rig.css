@@ -331,3 +331,21 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .reward-card.perk { border-color: color-mix(in srgb, #FFB84A 70%, transparent); }
 .reward-card .tag.perk { background: linear-gradient(90deg, #FFD66B, #FF9A3C); color: #1E1A17; }
 .btn.endless { border-color: var(--accent); color: var(--accent); }
+
+/* Pilot XP + paints */
+.paint-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.paint-chip { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 52px; padding: 5px 2px; cursor: pointer; font: inherit; font-size: 0.7rem; color: var(--soft);
+  border: 2px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.paint-chip i { width: 28px; height: 28px; border-radius: 50%; display: block; }
+.paint-chip.on { border-color: var(--accent); color: var(--line); }
+.paint-chip.locked { opacity: 0.45; cursor: default; }
+.paint-chip.locked i { filter: grayscale(1) brightness(0.6); }
+.end-xp { margin: 0 0 12px; }
+.xp-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.9rem; color: var(--soft); }
+.xp-row b { font-family: var(--fh); font-size: 1.1rem; letter-spacing: 0.06em; color: var(--line); }
+.xp-bar { display: block; height: 9px; margin-top: 4px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--line) 18%, transparent); }
+.xp-bar b { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #8FE3A8, #FFD66B); animation: xp-fill 1.1s 0.5s ease-out backwards; }
+@keyframes xp-fill { from { width: var(--from); } }
+.xp-next { margin-top: 4px; font-size: 0.8rem; color: var(--soft); }
+.lvl-up { margin-top: 6px; font-family: var(--fh); font-weight: 700; color: var(--accent); animation: pop-in 0.5s 1.2s cubic-bezier(.3,.7,.4,1.5) backwards; }
+.lvl-up b { color: var(--line); }

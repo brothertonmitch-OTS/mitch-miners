@@ -191,6 +191,20 @@
     { name: 'Lucky Dig', desc: 'A free card reroll after every wave.', fx: { freeReroll: 1 } },
     { name: 'Long Shot', desc: 'Every part reaches 25% further.', fx: { range: 1.25 } }
   ];
+  // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
+  const PAINTS = [
+    { id: 'factory', name: 'Factory', lvl: 1 },
+    { id: 'ember', name: 'Ember', lvl: 2, a: '#B94A34', b: '#E07A5F', stripe: '#FFD66B' },
+    { id: 'glacier', name: 'Glacier', lvl: 3, a: '#4C93BF', b: '#8FD3F0', stripe: '#FFFFFF' },
+    { id: 'jungle', name: 'Jungle', lvl: 5, a: '#46703A', b: '#7FAE5A', stripe: '#F2C14E' },
+    { id: 'royal', name: 'Royal', lvl: 7, a: '#553A86', b: '#8A6BC4', stripe: '#FFD66B' },
+    { id: 'hazard', name: 'Hazard', lvl: 9, a: '#D69A1E', b: '#F2C94C', stripe: '#1E1A17' },
+    { id: 'midnight', name: 'Midnight', lvl: 12, a: '#23263A', b: '#3E4363', stripe: '#FF4F6A' },
+    { id: 'chrome', name: 'Chrome', lvl: 15, a: '#A9B4BF', b: '#E6EDF2', stripe: '#3E8AFF' },
+    { id: 'gold', name: 'Solid Gold', lvl: 20, a: '#C08A22', b: '#F4D27A', stripe: '#FFFFFF' }
+  ];
+  const xpToNext = (lvl) => 150 + 100 * lvl;
+  function pilotLevel(xp) { let lvl = 1; let rest = xp; while (rest >= xpToNext(lvl)) { rest -= xpToNext(lvl); lvl++; } return { lvl, rest, need: xpToNext(lvl) }; }
   // Boss perks: after every boss you pick 1 of 3 run-wide upgrades
   const PERKS = {
     hair: { name: 'Hair Trigger', ico: '⚡', desc: 'All parts fire 15% faster.', apply: (G) => { G.mods.rate *= 1.15; } },
@@ -243,6 +257,8 @@
     s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
     s.best = s.best || {};
+    s.xp = s.xp || 0;
+    s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     s.chill = !!s.chill;
     s.daily = Object.assign({ last: '', streak: 0, best: {} }, s.daily || {});
@@ -373,6 +389,7 @@
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
+      paint: PAINTS.find((q) => q.id === sv.paint),
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
@@ -1558,7 +1575,7 @@
   }
   function keepDigging() {
     G.endless = true;
-    G.paid = { cleared: G.wave, kills: G.kills };
+    G.paid = { cleared: G.wave, kills: G.kills, score: G.score };
     G.state = 'reward';
     betweenWaves(true);
   }
@@ -1620,6 +1637,18 @@
       while (keys.length > 30) delete svk.daily.best[keys.shift()];
     } else if (newBest) svk.best[bkey] = G.score;
     G.endInfo = { newBest, prevBest };
+    // pilot XP
+    const xpGain = Math.max(10, Math.round(((G.score - (G.paid.score || 0)) / 40) * (G.daily ? 1.5 : 1)));
+    const before = pilotLevel(svk.xp);
+    svk.xp += xpGain;
+    const after = pilotLevel(svk.xp);
+    const rewards = [];
+    for (let L = before.lvl + 1; L <= after.lvl; L++) {
+      const pt = PAINTS.find((q) => q.lvl === L);
+      if (pt) rewards.push(`New paint: <b>${pt.name}</b>`);
+      else { svk.scrap += 30; rewards.push('+30 scrap'); }
+    }
+    G.xpInfo = { gain: xpGain, before, after, rewards };
     let hzNote = '';
     if (won && !G.chill && !G.daily) {
       svk.hzWin[G.rigId] = Math.max(svk.hzWin[G.rigId] === undefined ? -1 : svk.hzWin[G.rigId], hzl);
@@ -1630,6 +1659,10 @@
     $('end-score').innerHTML = `<div class="kicker">${G.daily ? `DAILY DIG · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
     $('end-goals').innerHTML = renderGoals(loadSave());
+    const xi = G.xpInfo;
+    const lvUp = xi.after.lvl > xi.before.lvl;
+    $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np ? ` · next paint: ${np.name} at Lv ${np.lvl}` : ''; })()}</div>`}`;
+    if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
     $('btn-again').textContent = G.daily ? '↻ Retry the Daily' : '▶ Dig again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
@@ -1989,12 +2022,14 @@
         g.restore();
       } else g.stroke();
     }
-    // rubble ring
-    for (let i = 0; i < 64; i++) {
+    // rubble ring (kept sparse and soft: this is where enemies crowd, so they must read clearly)
+    g.globalAlpha = 0.6;
+    for (let i = 0; i < 34; i++) {
       const a = rnd() * TAU;
       const r = 162 + rnd() * 48;
-      rock(g, Math.cos(a) * r, Math.sin(a) * r, 4 + rnd() * 10, (rnd() * 1e9) | 0);
+      rock(g, Math.cos(a) * r, Math.sin(a) * r, 3 + rnd() * 7, (rnd() * 1e9) | 0);
     }
+    g.globalAlpha = 1;
     // outcrops and ore further out
     for (let i = 0; i < 22; i++) {
       const a = rnd() * TAU;
@@ -2205,7 +2240,8 @@
       const a0 = (k / 16) * TAU + 0.02;
       const a1 = ((k + 1) / 16) * TAU - 0.02;
       sector(50, HULL_R, a0, a1);
-      ctx.fillStyle = rig.hurtT > 0 ? P.danger : (k % 2 ? GFX.metal : GFX.metalL);
+      const pj = G.paint && G.paint.a ? G.paint : null;
+      ctx.fillStyle = rig.hurtT > 0 ? P.danger : pj ? (k % 2 ? pj.a : pj.b) : (k % 2 ? GFX.metal : GFX.metalL);
       ctx.fill();
       ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW * 0.8; ctx.stroke();
       const am = (a0 + a1) / 2;
@@ -2214,7 +2250,7 @@
     ctx.beginPath(); ctx.arc(0, 0, HULL_R, 0, TAU); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW + 1.2; ctx.stroke();
     // hazard-striped collar
     ctx.lineWidth = 7;
-    ctx.strokeStyle = GFX.hazard;
+    ctx.strokeStyle = G.paint && G.paint.stripe ? G.paint.stripe : GFX.hazard;
     ctx.beginPath(); ctx.arc(0, 0, 46, 0, TAU); ctx.stroke();
     ctx.setLineDash([5, 5]);
     ctx.strokeStyle = INK_STYLE ? '#1E1A17' : '#0B2547';
@@ -2985,6 +3021,11 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
+      if (!e.elite && !d.boss) { // a warm underglow so enemies pop off the line-art terrain
+        ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? 'multiply' : 'lighter';
+        glow(0, 0, d.r * 1.7, INK_STYLE ? '200,80,60' : '255,95,75', INK_STYLE ? 0.22 : 0.2);
+        ctx.restore();
+      }
       if (e.elite) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         glow(0, 0, d.r * 1.9, '255,200,70', 0.45 + Math.sin(G.t * 6 + e.id) * 0.12);
@@ -3301,6 +3342,38 @@
       ctx.fillRect(0, 0, W, H);
     }
   }
+  // drifting ambient particles, one kind per dig site (screen space, gentle parallax-free drift)
+  const motes = [];
+  let moteT = 0;
+  function drawMotes() {
+    const site = SITES[siteNow] || SITES.quarry;
+    const kind = site.snow ? 'snow' : site.lava ? 'ember' : site.gems ? 'gem' : 'dust';
+    const n = Math.round((kind === 'snow' ? 110 : kind === 'dust' ? 45 : 60) * Math.min(1.4, (W * H) / (1280 * 800)));
+    while (motes.length < n) motes.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.9, ph: Math.random() * TAU });
+    motes.length = n;
+    const t = performance.now() / 1000;
+    const dt = Math.min(0.05, moteT ? t - moteT : 0);
+    moteT = t;
+    ctx.save();
+    if (kind !== 'snow' && kind !== 'dust') ctx.globalCompositeOperation = 'lighter';
+    for (const m of motes) {
+      let vx;
+      let vy;
+      if (kind === 'snow') { vx = 16 + Math.sin(t * 0.7 + m.ph) * 12; vy = 30 * m.z; }
+      else if (kind === 'ember') { vx = Math.sin(t * 1.3 + m.ph) * 10; vy = -26 * m.z; }
+      else { vx = 7 * m.z + Math.sin(t * 0.5 + m.ph) * 5; vy = Math.cos(t * 0.4 + m.ph) * 5 - 2; }
+      m.x += vx * dt; m.y += vy * dt;
+      if (m.x < -10) m.x += W + 20; else if (m.x > W + 10) m.x -= W + 20;
+      if (m.y < -10) m.y += H + 20; else if (m.y > H + 10) m.y -= H + 20;
+      const r = (kind === 'snow' ? 1.3 : 1) * (0.8 + m.z * 1.6);
+      if (kind === 'snow') ctx.fillStyle = `rgba(255,255,255,${0.35 + m.z * 0.35})`;
+      else if (kind === 'ember') { const fl = 0.5 + 0.5 * Math.sin(t * 6 + m.ph * 3); ctx.fillStyle = `rgba(255,${120 + fl * 80 | 0},50,${0.35 + fl * 0.45})`; }
+      else if (kind === 'gem') { const tw = Math.max(0, Math.sin(t * 2.2 + m.ph * 5)); ctx.fillStyle = `rgba(255,190,255,${tw * 0.8})`; if (tw > 0.85) { ctx.fillRect(m.x - r * 2.5, m.y - 0.5, r * 5, 1); ctx.fillRect(m.x - 0.5, m.y - r * 2.5, 1, r * 5); } }
+      else ctx.fillStyle = INK_STYLE ? `rgba(90,70,50,${0.12 + m.z * 0.12})` : `rgba(234,242,255,${0.1 + m.z * 0.14})`;
+      ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
   function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = GFX.ground;
@@ -3329,6 +3402,7 @@
     drawEffects();
     drawRockets();
     ctx.restore();
+    drawMotes();
     drawLighting();
     drawEdgeArrows();
     drawBossBar();
@@ -3360,6 +3434,7 @@
     drawRig();
     drawDrones();
     ctx.restore();
+    drawMotes();
     drawLighting();
     G = keep;
   }
@@ -3471,6 +3546,20 @@
     const db = sv.daily.best[d.key];
     $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>: ${d.mod.desc}${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
   }
+  function renderPaints() {
+    const sv = loadSave();
+    const pl = pilotLevel(sv.xp);
+    $('pilot-lv').textContent = `PILOT LV ${pl.lvl} · ${pl.rest} / ${pl.need} XP`;
+    $('paint-list').innerHTML = PAINTS.map((q) => {
+      const got = pl.lvl >= q.lvl;
+      const sw = q.a ? `background:linear-gradient(135deg, ${q.b} 0 50%, ${q.a} 50%);box-shadow: inset 0 0 0 3px ${q.stripe}` : 'background:linear-gradient(135deg,#C9CCC4 0 50%,#9A9D96 50%);box-shadow: inset 0 0 0 3px #E0AE35';
+      return `<button class="paint-chip${got ? '' : ' locked'}${sv.paint === q.id ? ' on' : ''}" data-paint="${q.id}" ${got ? '' : 'disabled'} title="${got ? q.name : `Reach pilot level ${q.lvl}`}"><i style="${sw}"></i><span>${got ? q.name : `Lv ${q.lvl}`}</span></button>`;
+    }).join('');
+    $('paint-list').querySelectorAll('.paint-chip:not(.locked)').forEach((el) => {
+      el.onclick = () => { const s = loadSave(); s.paint = el.dataset.paint; writeSave(s); SFX('click'); renderPaints(); demoRig.paint = PAINTS.find((q) => q.id === s.paint); };
+    });
+    demoRig.paint = PAINTS.find((q) => q.id === sv.paint);
+  }
   function renderHazards() {
     const sv = loadSave();
     $('hz-wrap').classList.toggle('dim', sv.chill);
@@ -3529,6 +3618,7 @@
     renderRigPicker();
     renderSites();
     renderMode();
+    renderPaints();
     renderHazards();
     const svp = loadSave();
     const partIds = Object.keys(PARTS);
