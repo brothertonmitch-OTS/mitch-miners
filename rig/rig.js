@@ -1735,7 +1735,7 @@
   // ---- Main update ------------------------------------------------------------------------------------------
   const keys = {};
   function update(dt) {
-    if (!G) return;
+    if (!G || (G.state === 'playing' && !G.plan)) return; // a run that hasn't started its first wave yet
     if (G.bossIntro) { G.bossIntro.t -= dt; if (G.bossIntro.t <= 0) G.bossIntro = null; }
     // hit-stop: the whole fight freezes for a beat on big moments
     if (G.hitStop > 0) { G.hitStop -= dt; return; }
