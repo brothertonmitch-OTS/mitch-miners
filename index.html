@@ -68,7 +68,7 @@
       <div class="place-ico" id="place-ico"></div>
       <div class="place-text">
         <b id="place-name">Cannon</b>
-        <span id="place-help">Tap a glowing slot on the rig to put it there.</span>
+        <span id="place-help">Tap a glowing slot.</span>
       </div>
       <button id="btn-skip" class="btn small">← Back</button>
     </div>
@@ -83,26 +83,22 @@
       <details id="how" class="how-box">
         <summary>How to play</summary>
         <div class="features">
-          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It aims and shoots by itself</b><span>Your job: tap the targets.</span></div></div>
-          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>Add parts</b><span>After each wave, pick a card and tap a slot. More slots open as you go.</span></div></div>
-          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Stack to evolve</b><span>Same part on top levels it up. The third copy evolves.</span></div></div>
+          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It aims and shoots</b><span>You tap the targets.</span></div></div>
+          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>Add parts</b><span>Pick a card, tap a slot.</span></div></div>
+          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Stack to evolve</b><span>Third copy evolves.</span></div></div>
           <details class="how-more">
             <summary>More tips</summary>
             <div class="features">
-              <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Kills drop ore. Spend it with the bottom-left button.</span></div></div>
-              <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Repulse</b><span>Tap the rig to knock off all clingers, or tap one to flick it.</span></div></div>
-              <div class="feature"><img data-icon="laser:3" alt="" /><div><b>Gold targets</b><span>Tap them on enemies. When the rings meet: PERFECT.</span></div></div>
-              <div class="feature"><img data-icon="shield:3" alt="" /><div><b>Parry</b><span>Tap a warning circle just before it lands.</span></div></div>
-              <div class="feature"><img data-icon="flame:2" alt="" /><div><b>Vent</b><span>When a gun shows an arrow, tap it. Gold = speed boost, red = overheated.</span></div></div>
-              <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>On the beat</b><span>PERFECT moments land on the music's beat. Numbers: tap in order. Blue ring: hold, let go when full. Dotted line: swipe across.</span></div></div>
-              <div class="feature"><img data-icon="flame:3" alt="" /><div><b>Fever</b><span>PERFECTs in a row (the diamonds) start Fever: faster guns, double tap ore.</span></div></div>
-              <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Neighbours</b><span>Some parts boost the part beside them.</span></div></div>
-              <div class="feature"><img data-icon="frost:1" alt="" /><div><b>Mix it up</b><span>4 or more different parts hit harder.</span></div></div>
-              <div class="feature"><img data-icon="laser:2" alt="" /><div><b>15 waves</b><span>A boss every 3 waves. Beat one to pick a perk.</span></div></div>
-              <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Field defenses</b><span>These go on the ground, not the rig.</span></div></div>
+              <div class="feature"><img data-icon="laser:3" alt="" /><div><b>Gold target</b><span>Tap when the rings meet.</span></div></div>
+              <div class="feature"><img data-icon="shield:3" alt="" /><div><b>Warning circle</b><span>Tap just before it lands.</span></div></div>
+              <div class="feature"><img data-icon="flame:2" alt="" /><div><b>Arrow on a gun</b><span>Tap to vent.</span></div></div>
+              <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Clingers</b><span>Tap the rig or flick them.</span></div></div>
+              <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>On the beat</b><span>Numbers: tap. Blue ring: hold. Line: swipe.</span></div></div>
+              <div class="feature"><img data-icon="flame:3" alt="" /><div><b>Fever</b><span>PERFECTs in a row.</span></div></div>
+              <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Ore fills the round button.</span></div></div>
+              <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Neighbours</b><span>Some parts boost the next one.</span></div></div>
             </div>
           </details>
-          <p class="how-tip">Easy: gentler, no heat. Harder levels: every tap counts.</p>
           <div id="enemy-guide"></div>
         </div>
       </details>
@@ -154,6 +150,7 @@
       </section>
 
       <section id="sec-shelves" class="t-sec">
+      <details class="how-box"><summary>Collection</summary>
       <div class="evo-shelf">
         <div class="kicker">PARTS · <span id="bp-count">-</span></div>
         <div id="bp-list" class="evo-list"></div>
@@ -162,6 +159,7 @@
         <div class="kicker">EVOLUTIONS FOUND · <span id="evo-count">-</span></div>
         <div id="evo-list" class="evo-list"></div>
       </div>
+      </details>
       </section>
       <div class="title-row settings">
         <button id="btn-art" class="btn small"></button>

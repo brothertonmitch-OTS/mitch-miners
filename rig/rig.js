@@ -133,6 +133,24 @@
   const LVL_DMG = [0, 1, 1.7, 2.6];
   const LVL_CD = [0, 1, 0.85, 0.72];
   // Level 3 = EVOLVED: a new named part with its own look and behaviour
+  // card text: one short line per part (the full text stays in the part inspector)
+  const CARD_TXT = {
+    cannon: 'Shoots the closest enemy.', shield: 'Blocks shots from its side.', repair: 'Slowly repairs the rig.',
+    mortar: 'Lobs shells at far groups.', zapper: 'Zaps 3 nearby enemies.', laser: 'A beam through a whole line.',
+    flak: 'Pellet spray. Brutal up close.', magnet: 'More ore from kills.', frost: 'Slows everything in its cone.',
+    drone: 'A drone circles and shoots.', saw: 'Shreds anything close.', quake: 'Slams back everything near.',
+    booster: 'Neighbours fire 30% faster.', sentry: 'A gun tower in the field.', mine: 'Blows up when enemies near.',
+    barricade: 'A wall that blocks a lane.', rocket: 'Homing rockets.', grav: 'Pulls enemies into a clump.',
+    flame: 'Sets enemies burning.', boomer: 'A blade that flies out and back.', reso: 'Every PERFECT sends a blast.',
+    ricochet: 'Shots bounce to 3 more enemies.', acid: 'Soaked enemies take +25% damage.', metro: 'Neighbours reload on the beat.',
+    rail: 'Pierces a line. 2× vs bosses.', pylon: 'Zaps enemies near it in the field.'
+  };
+  const EVO_CARD_TXT = {
+    shield: 'Bounces shots back.', magnet: 'More ore. Ore repairs the hull.', frost: 'Freezes. Frozen enemies shatter.',
+    saw: 'Twin blades plus saw discs.', quake: 'A huge slam that stuns.', barricade: 'Tougher, with spikes.',
+    grav: 'A black hole that crushes packs.', flame: 'Fire spreads between enemies.', reso: 'A bigger blast that stuns.',
+    acid: '+40% damage, and acid splashes.', metro: 'Faster beats. Fever boosts all.', pylon: 'Arcs reach 6 enemies, far.'
+  };
   const EVO = {
     cannon: { name: 'Gatling Rig', short: 'Spins up a non-stop stream of bullets.', st: { dmg: 10, cd: 0.1, range: 430, arc: 1.2 } },
     shield: { name: 'Bulwark', short: 'Bounces enemy shots back at them and shoves twice as hard.', st: { dmg: 30, cd: 1.6 } },
@@ -212,25 +230,25 @@
   // ---- Rig identities: every rig has a signature trait, specialty parts (offered more often, with a twist only
   // that rig gets) and two rig-only boss perks (see PERKS, `rig:`), so each one pushes toward its own kind of build
   const IDENT = {
-    prospector: { trait: ['Prospector’s Eye', 'Mixed Rig bonuses need one part type fewer (3 for +10% damage, 5 for Full Toolkit).'],
+    prospector: { trait: ['Prospector’s Eye', 'Mix bonuses need one fewer part type.'],
       spec: { cannon: { txt: 'shots pierce one extra enemy', pierce: 1 }, magnet: { txt: 'its ore bonus is doubled', magnet2: 1 } } },
-    bastion: { trait: ['Mirror Plating', 'Shields bounce enemy shots back from level 1, and every Shield adds +40 max hull.'],
+    bastion: { trait: ['Mirror Plating', 'Shields bounce shots back. +40 hull each.'],
       spec: { shield: { txt: 'bounces shots back from level 1, +40 hull', reflect: 1 }, repair: { txt: 'repairs 40% faster', rate: 0.4 } } },
-    overclocker: { trait: ['Redline', 'Overdrive needs 30% less ore, and while one is charged or running, every part fires 15% faster.'],
+    overclocker: { trait: ['Redline', 'Overdrive needs 30% less ore. Charged = fire faster.'],
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
-    tinker: { trait: ['Tinkerer', 'Picks from 4 cards, and every 4th part you place arrives one level higher.'],
+    tinker: { trait: ['Tinkerer', '4 cards to pick from. Every 4th part arrives a level up.'],
       spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
-    navigator: { trait: ['Spotlight', 'The front slot (gold notch) and the two beside it hit 25% harder. Every PERFECT tap gives +2 ore.'],
+    navigator: { trait: ['Spotlight', 'Front slots hit 25% harder. PERFECT gives +2 ore.'],
       spec: { laser: { txt: 'charges and fires 30% faster', rate: 0.3, charge: 0.6 }, rocket: { txt: 'fires one extra rocket', rockets: 1 } } },
-    trapper: { trait: ['Fieldcraft', 'Starts with a Sentry and a Mine. Field defenses hit 30% harder, you get 2 more field spots, and every hand has a field defense.'],
+    trapper: { trait: ['Fieldcraft', 'Starts with a Sentry and Mine. Stronger field defenses.'],
       spec: { sentry: { txt: 'reaches 25% further', range: 0.25 }, mine: { txt: 'blasts set enemies on fire', burn: 1 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 } } },
-    contractor: { trait: ['Reputation', 'A contract every wave that pays double, and each one you complete makes every part hit 6% harder for the run.'],
+    contractor: { trait: ['Reputation', 'A contract every wave, paying double. Each one done: +6% damage.'],
       spec: { mortar: { txt: 'blasts are 30% bigger', blast: 0.3 }, flak: { txt: 'fires 3 extra pellets', pellets: 3 } } },
-    pulsar: { trait: ['Nova', 'Repulse recharges almost twice as fast, hits 50% harder and sets off every Shockwave Emitter at once.'],
+    pulsar: { trait: ['Nova', 'Repulse recharges 2× faster and hits harder.'],
       spec: { quake: { txt: 'reaches 20% further', qr: 0.2 }, frost: { txt: 'slows 15% more', slow: 0.15 } } },
-    daredevil: { trait: ['Adrenaline', 'Thin hull, but every point of combo makes parts fire 1% faster (up to +40%), and combos score up to ×3.'],
+    daredevil: { trait: ['Adrenaline', 'Combo makes parts fire faster (up to +40%).'],
       spec: { saw: { txt: 'hurls saw discs from level 2', disc: 1 }, flame: { txt: 'burns last 50% longer', burnT: 0.5 } } },
-    golden: { trait: ['Gold Standard', 'Starts with a Gatling Rig, and every evolution repairs 25% hull and pays 300 score.'],
+    golden: { trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
       spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
   };
   const specOf = (type) => (G && G.rigId && IDENT[G.rigId] && IDENT[G.rigId].spec[type]) || null;
@@ -395,38 +413,38 @@
     hair: { name: 'Hair Trigger', ico: '⚡', desc: 'All parts fire 15% faster.', apply: (G) => { G.mods.rate *= 1.15; } },
     heavy: { name: 'Heavy Rounds', ico: '⬢', desc: 'All parts hit 20% harder.', apply: (G) => { G.mods.dmg *= 1.2; } },
     barrels: { name: 'Long Barrels', ico: '➹', desc: 'All parts reach 15% further.', apply: (G) => { G.mods.range *= 1.15; } },
-    plating: { name: 'Armor Plating', ico: '▣', desc: '+150 max hull, and the hull is fully repaired now.', apply: (G) => { G.rig.maxHp += 150; G.rig.hp = G.rig.maxHp; } },
+    plating: { name: 'Armor Plating', ico: '▣', desc: '+150 max hull. Full repair now.', apply: (G) => { G.rig.maxHp += 150; G.rig.hp = G.rig.maxHp; } },
     hound: { name: 'Ore Hound', ico: '◆', desc: 'Enemies drop 40% more ore.', apply: (G) => { G.mods.ore *= 1.4; } },
     drill: { name: 'Salvage Drill', ico: '✚', desc: 'Every kill repairs 1 hull.' },
-    chain: { name: 'Chain Reaction', ico: '✸', desc: 'Destroyed enemies explode, hurting others close by.' },
-    capacitor: { name: 'Big Capacitor', ico: '◉', desc: 'Overdrive lasts 40% longer, and each wave starts with 20 ore.' },
+    chain: { name: 'Chain Reaction', ico: '✸', desc: 'Kills explode and hurt nearby enemies.' },
+    capacitor: { name: 'Big Capacitor', ico: '◉', desc: 'Overdrive lasts 40% longer. +20 ore each wave.' },
     linkage: { name: 'Linkage', ico: '⛓', desc: 'Neighbour link bonuses are doubled.' },
     lucky: { name: 'Lucky Shots', ico: '✦', desc: '12% of hits deal double damage.' },
-    oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Every PERFECT tap gives +2 ore and +100 score.' },
+    oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Every PERFECT: +2 ore, +100 score.' },
     choice: { name: 'Wide Selection', ico: '❖', desc: 'See one extra card every pick.', apply: (G) => { G.mods.cards += 1; } },
-    spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Enemies clinging to the hull take triple grinding damage.' },
-    wind: { name: 'Second Wind', ico: '❤', desc: 'Once this run, a hit that would destroy the rig leaves it at 30% hull instead.' },
+    spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Clingers take triple damage.' },
+    wind: { name: 'Second Wind', ico: '❤', desc: 'Once per run, survive a killing hit.' },
     pulse2: { name: 'Repulse Mk II', ico: '◎', desc: 'Repulse recharges 40% faster, reaches further and hits twice as hard.' },
-    glass: { name: 'Glass Cannon', ico: '✧', desc: 'All parts hit 40% harder, but max hull drops by 25%.', apply: (G) => { G.mods.dmg *= 1.4; G.rig.maxHp = Math.round(G.rig.maxHp * 0.75); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); } },
-    engineer: { name: 'Field Engineer', ico: '⚒', desc: 'Field defenses hit 35% harder and you get 2 more field spots.' },
+    glass: { name: 'Glass Cannon', ico: '✧', desc: 'Parts hit 40% harder. Max hull −25%.', apply: (G) => { G.mods.dmg *= 1.4; G.rig.maxHp = Math.round(G.rig.maxHp * 0.75); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); } },
+    engineer: { name: 'Field Engineer', ico: '⚒', desc: 'Field defenses hit 35% harder. +2 field spots.' },
     hands: { name: 'Quick Hands', ico: '↻', desc: 'Get a free card reroll after every wave.', apply: (G) => { G.mods.freeReroll += 1; G.rerolls += 1; } },
     // rig-only perks: only offered to that rig, and every boss offers at least one of them while any are left
-    motherlode: { rig: 'prospector', name: 'Mother Lode', ico: '⛏', desc: 'Every 8th kill drops a gold nugget: +8 ore and +150 score.' },
-    jack: { rig: 'prospector', name: 'Jack of All Trades', ico: '✪', desc: 'All parts hit 6% harder for every different part type on the rig.' },
-    fortress: { rig: 'bastion', name: 'Fortress', ico: '♜', desc: 'All parts hit 10% harder for every Shield and Repair Bay on the rig.' },
-    mirror: { rig: 'bastion', name: 'Mirror Finish', ico: '◈', desc: 'Shields soak 15% more, and bounced shots hit three times as hard and pierce.' },
-    feedback: { rig: 'overclocker', name: 'Feedback Loop', ico: '∞', desc: 'Every kill during Overdrive tops it back up by 0.25s.' },
-    surge: { rig: 'overclocker', name: 'Surge', ico: '☄', desc: 'Firing Overdrive blasts and shoves back every enemy near the rig.' },
+    motherlode: { rig: 'prospector', name: 'Mother Lode', ico: '⛏', desc: 'Every 8th kill drops a gold nugget.' },
+    jack: { rig: 'prospector', name: 'Jack of All Trades', ico: '✪', desc: '+6% damage per different part type.' },
+    fortress: { rig: 'bastion', name: 'Fortress', ico: '♜', desc: '+10% damage per Shield and Repair Bay.' },
+    mirror: { rig: 'bastion', name: 'Mirror Finish', ico: '◈', desc: 'Tougher Shields. Bounced shots hit 3× and pierce.' },
+    feedback: { rig: 'overclocker', name: 'Feedback Loop', ico: '∞', desc: 'Kills during Overdrive extend it.' },
+    surge: { rig: 'overclocker', name: 'Surge', ico: '☄', desc: 'Overdrive blasts back nearby enemies.' },
     proto: { rig: 'tinker', name: 'Prototype Lab', ico: '⚗', desc: 'Evolved parts hit 30% harder.' },
     workbench: { rig: 'tinker', name: 'Workbench', ico: '⚙', desc: 'One extra part pick after every wave.' },
-    lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every PERFECT tap makes all parts hit 30% harder for 4 seconds.' },
-    longsight: { rig: 'navigator', name: 'Long Sight', ico: '👁', desc: 'Warnings come 0.6s earlier, and PERFECT windows are wider.' },
-    killzone: { rig: 'trapper', name: 'Killzone', ico: '◎', desc: 'Enemies near any field defense take 30% more damage from everything.' },
-    airdrop: { rig: 'trapper', name: 'Air Drop', ico: '🪂', desc: 'A free Sentry Post lands in the field after every wave (or a field defense levels up if it is full).' },
-    hazardpay: { rig: 'contractor', name: 'Hazard Pay', ico: '💼', desc: 'Every completed contract also gives an extra part pick and repairs 15% hull.' },
+    lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every PERFECT: +30% damage for 4s.' },
+    longsight: { rig: 'navigator', name: 'Long Sight', ico: '👁', desc: 'Earlier warnings. Wider PERFECT windows.' },
+    killzone: { rig: 'trapper', name: 'Killzone', ico: '◎', desc: 'Enemies near field defenses take +30% damage.' },
+    airdrop: { rig: 'trapper', name: 'Air Drop', ico: '🪂', desc: 'A free Sentry Post after every wave.' },
+    hazardpay: { rig: 'contractor', name: 'Hazard Pay', ico: '💼', desc: 'Contracts also give a part pick and 15% hull.' },
     demo: { rig: 'contractor', name: 'Demolition', ico: '💥', desc: 'Every explosion is 35% bigger.' },
-    echo: { rig: 'pulsar', name: 'Echo Pulse', ico: '◉', desc: 'Repulse fires a second time 0.6s later, for free.' },
-    static: { rig: 'pulsar', name: 'Static Charge', ico: 'ϟ', desc: 'Repulse fires by itself when 3 or more enemies cling to the hull.' },
+    echo: { rig: 'pulsar', name: 'Echo Pulse', ico: '◉', desc: 'Repulse fires twice.' },
+    static: { rig: 'pulsar', name: 'Static Charge', ico: 'ϟ', desc: 'Repulse fires itself when 3+ enemies cling.' },
     bloodrush: { rig: 'daredevil', name: 'Bloodrush', ico: '♥', desc: 'Every 10 combo repairs 8 hull.' },
     closecall: { rig: 'daredevil', name: 'Close Call', ico: '⚠', desc: 'Enemies close to the rig take 30% more damage.' },
     midas: { rig: 'golden', name: 'Midas Touch', ico: '♛', desc: 'Kills score 50% more, and elites burst into 10 extra ore.' },
@@ -440,18 +458,18 @@
     fevchip: { name: 'Fever Chip', ico: '♫', desc: 'Fever needs 2 fewer PERFECTs in a row.' },
     longfever: { name: 'Long Fever', ico: '♪', desc: 'Fever lasts 3 seconds longer.' },
     plating: { name: 'Scrap Plating', ico: '▣', desc: '+100 max hull, and repairs 100 now.', apply: (G) => { G.rig.maxHp += 100; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 100); } },
-    gloves: { name: 'Magnet Gloves', ico: '✋', desc: 'Pickups last 50% longer, and Vaults need one tap fewer.' },
-    swatter: { name: 'Return Swat', ico: '↩', desc: 'Swatted shots fly back and hit the nearest enemy.' },
+    gloves: { name: 'Magnet Gloves', ico: '✋', desc: 'Pickups last longer. Vaults need 1 tap less.' },
+    swatter: { name: 'Return Swat', ico: '↩', desc: 'Swatted shots fly back at enemies.' },
     spring: { name: 'Flick Spring', ico: '➶', desc: 'Flicked clingers take triple damage.' },
-    encore: { name: 'Encore', ico: '❺', desc: 'Tap sequences have 5 notes, and FULL COMBO chains through 10 enemies.' },
+    encore: { name: 'Encore', ico: '❺', desc: '5-note sequences. Bigger FULL COMBO.' },
     edge: { name: 'Sharp Edge', ico: '⚔', desc: 'Slash lines hit twice as hard.' },
     drillbit: { name: 'Diamond Bit', ico: '◆', desc: 'Hold targets fill faster and hit 30% harder.' },
     goldrush: { name: 'Gold Rush', ico: '✦', desc: 'Gold targets turn up 30% more often.' },
     fork: { name: 'Tuning Fork', ico: 'Ψ', desc: 'Every PERFECT window is 20% wider.' },
     funnel: { name: 'Ore Funnel', ico: '⛛', desc: '+1 ore from every tap that pays ore.' },
-    chain2: { name: 'Chain Bolts', ico: 'ϟ', desc: 'A PERFECT on a gold target chains two new targets.' },
+    chain2: { name: 'Chain Bolts', ico: 'ϟ', desc: 'PERFECT gold targets chain 2 more.' },
     hotstreak: { name: 'Hot Streak', ico: '🔥', desc: 'During Fever, all parts hit 20% harder.' },
-    shrapnel: { name: 'Shrapnel Hull', ico: '✶', desc: 'Enemies that grab the hull take a burst of damage.' },
+    shrapnel: { name: 'Shrapnel Hull', ico: '✶', desc: 'Clingers take a burst of damage.' },
     bounty: { name: 'Bounty Board', ico: '✪', desc: 'Elites drop a pickup when they die.' },
     reload: { name: 'Quick Reload', ico: '↻', desc: 'All parts fire 8% faster.', apply: (G) => { G.mods.rate *= 1.08; } },
     caliber: { name: 'Heavy Caliber', ico: '⬢', desc: 'All parts hit 10% harder.', apply: (G) => { G.mods.dmg *= 1.1; } }
@@ -621,7 +639,7 @@
     swarm_brooder: ['Swarm Brooder', 'Bursts into three Scrap Mites when destroyed.'],
     shield_golem: ['Shield Golem', 'Enemies inside its bubble take 40% less damage. Kill it first.'],
     quantum_stalker: ['Quantum Stalker', 'Marks a spot closer in, then teleports there.'],
-    cryo_beetle: ['Cryo Beetle', 'Frost Shelf. While clinging it freezes the hull, so turning is slower.'],
+    cryo_beetle: ['Cryo Beetle', 'Frost Shelf. Freezes the hull while clinging.'],
     magma_slime: ['Magma Slime', 'Magma Vents. Splits into two fast Mini Cinders.'],
     mini_cinder: ['Mini Cinder', 'Tiny and fast.'],
     void_weaver: ['Void Weaver', 'Crystal Caverns. Its purple shots drain Overdrive ore.'],
@@ -918,7 +936,7 @@
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.04);
     SFX('ultReady');
     try { window.RigMusic.setFever(true); } catch (e) { /* fine */ }
-    teachOnce('rig_fever_taught', '<b>FEVER!</b> PERFECTs in a row: faster guns, double tap ore, more targets. Keep the streak going for the next one.');
+    teachOnce('rig_fever_taught', '<b>FEVER!</b> Faster guns, double ore.');
   }
   // streak pips above the Overdrive button; in Fever they drain and the screen edges glow gold
   function drawFever() {
@@ -976,7 +994,7 @@
     showUI();
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
-    if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots on its own.</b> Each gun covers the faint cone in front of it.', 5);
+    if (G.tut && G.wave === 1) coach('Your rig <b>shoots on its own.</b>', 4);
   }
   // REPULSE: tap the rig (or R) to blast clinging enemies off and stun everything close. 12s cooldown.
   const PULSE_CD = 12;
@@ -1074,7 +1092,7 @@
     G.enemies.push(e);
     G.seen = G.seen || {};
     // first time EVER meeting this enemy: a short tip from the field guide
-    if (!G.seen[type] && G.seenBefore && !G.seenBefore.has(type) && !G.tut && GUIDE[type] && type !== 'scrap_mite' && !d.boss) {
+    if (!G.seen[type] && G.seenBefore && !G.seenBefore.has(type) && !G.tut && GUIDE[type] && type !== 'scrap_mite' && !d.boss && tipOk()) {
       G.seenBefore.add(type);
       setTimeout(() => { if (G && G.state === 'playing') coach(`<b>New enemy: ${GUIDE[type][0]}</b>. ${GUIDE[type][1]}`, 5); }, 600);
     }
@@ -1126,7 +1144,7 @@
     G.shake = Math.max(G.shake, 10);
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.04);
     G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: e.d.r * 4, life: 0.5, max: 0.5, col: P.danger });
-    banner(`${e.d.name} IS ENRAGED`, 'danger');
+    banner(`${e.d.name} ENRAGED`, 'danger');
     SFX('bossWarn');
     const ang = Math.atan2(e.y, e.x);
     const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
@@ -1206,7 +1224,7 @@
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
     dmg *= G.hz.dmg || 1;
     if (!G.chill) dmg *= CHALLENGE.dmg;
-    if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED: you took a hit', 'danger'); }
+    if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
     G.rig.hurtT = 0.2;
@@ -1771,7 +1789,7 @@
     const rig = G.rig;
     G.golems = G.enemies.filter((o) => o.d.aura && o.hp > 0);
     const frozen = G.enemies.filter((o) => o.d.freeze && o.latched && o.hp > 0).length;
-    if (frozen && !G.frozenHull && !G.frozenTold) { G.frozenTold = true; banner('HULL FROZEN: turning is slow until the beetles die', 'danger'); }
+    if (frozen && !G.frozenHull && !G.frozenTold) { G.frozenTold = true; banner('HULL FROZEN', 'danger'); }
     G.frozenHull = frozen;
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
@@ -1854,7 +1872,7 @@
         const a2 = ang + ((e.tdir || 1) * step * 0.9) / Math.max(dist, 1);
         e.x = Math.cos(a2) * rr; e.y = Math.sin(a2) * rr;
         if (Math.random() < 0.3) sparks(e.x, e.y, 1, P.gold);
-        if (leaving && dist >= spawnR) { e.hp = 0; banner('The goblin got away', ''); }
+        if (leaving && dist >= spawnR) { e.hp = 0; banner('GOBLIN ESCAPED', ''); }
         continue;
       }
       // Quantum Stalker: marks a spot closer in, then teleports there
@@ -2319,14 +2337,14 @@
       if (G.drops.filter((d) => !d.coin && !d.seq).length < 2 && !G.drops.some((d) => d.seq)) {
         spawnDrop(pickDrop());
         SFX('ultReady');
-        teachOnce('rig_drop_taught', '<b>Tap the glowing pickup</b> before it fades for a bonus.');
+        teachOnce('rig_drop_taught', '<b>Tap the pickup</b> before it fades.');
       }
     }
     // Scrap Shower: coins rain in one after another, catch as many as you can
     if (G.showerAt && G.waveT >= G.showerAt) {
       G.showerAt = null;
       G.shower = { left: SHOWER_N, next: 0.4, caught: 0, done: false };
-      banner('SCRAP SHOWER! TAP THE COINS', 'good');
+      banner('TAP THE COINS!', 'good');
       SFX('levelUp');
     }
     const sh = G.shower;
@@ -2337,7 +2355,7 @@
         if (sh.caught >= SHOWER_N) {
           G.od.charge = Math.min(odT(3), G.od.charge + odT(1));
           addScore(1500);
-          banner('PERFECT SHOWER! OVERDRIVE CHARGED', 'good');
+          banner('PERFECT SHOWER!', 'good');
           G.zoomPunch = 0.05;
           SFX('levelUp');
         } else banner(`SHOWER ${sh.caught} / ${SHOWER_N}`, sh.caught >= SHOWER_N / 2 ? 'good' : '');
@@ -2524,13 +2542,13 @@
           // prefer tougher enemies (they're worth it)
           pool.sort((a, b) => b.hp - a.hp);
           addWeak(pool[Math.floor(Math.random() * Math.min(pool.length, 4))]);
-          teachOnce('rig_weak_taught', '<b>Tap the gold target</b> on an enemy. Tap when the rings meet for PERFECT.');
+          teachOnce('rig_weak_taught', '<b>Tap the gold target.</b> Rings meet = PERFECT.');
         }
       }
     }
     if (!G.parryTold && G.marks.some((m) => m.hit && m.onDone)) {
       G.parryTold = true;
-      teachOnce('rig_parry_taught', '<b>Tap a warning circle</b> just before it lands to block it. At the last moment it bounces back!');
+      teachOnce('rig_parry_taught', '<b>Tap the circle</b> just before it lands.');
     }
     // heat
     const heatOn = SK.heatOn();
@@ -2550,7 +2568,7 @@
         SFX('hit');
       }
       if (p.hot && p.heat <= 0.3) p.hot = false;
-      if (p.hot || p.heat >= SK.ventSweet) teachOnce('rig_vent_taught2', 'A gun with an <b>arrow</b> is getting hot: <b>tap it</b> to vent. Gold = speed boost, red = overheated.');
+      if (p.hot || p.heat >= SK.ventSweet) teachOnce('rig_vent_taught2', '<b>Arrow on a gun? Tap it</b> to vent.');
     });
   }
   // fire-rate factor from heat (used where parts count down their cooldown)
@@ -2601,7 +2619,7 @@
     if (G.swats % 3 === 0) skillOre(1, s.x, s.y, 'SWAT! +1', '#FFFFFF');
     else addText(s.x, s.y - 18, 'SWAT!', '#FFFFFF', 14);
     SFX('hit');
-    teachOnce('rig_swat_taught', '<b>Tap enemy shots</b> to swat them out of the air.');
+    teachOnce('rig_swat_taught', '<b>Tap enemy shots</b> to swat them.');
   }
   // FLICK: tap a clinging enemy to knock it off the hull
   function clingerAtScreen(sx, sy) {
@@ -2966,7 +2984,7 @@
     }
     G.seq = { notes, i: 0, clean: true };
     SFX('ultReady');
-    teachOnce('rig_seq_taught', '<b>Tap the numbers in order</b>, each one as its ring closes, on the beat.');
+    teachOnce('rig_seq_taught', '<b>Tap the numbers in order</b>, on the beat.');
   }
   function seqAtScreen(sx, sy) {
     if (!G.seq) return null;
@@ -3002,7 +3020,7 @@
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
     G.hold = { e: pool[0], t: 0, life: G.chill ? 5.5 : 4.5, down: false, at0: 0, fullAt: 0 };
-    teachOnce('rig_hold_taught', '<b>Press and hold</b> the blue ring. Let go when it\'s full, on the beat, for a huge drill shot.');
+    teachOnce('rig_hold_taught', '<b>Hold the blue ring.</b> Let go when full.');
   }
   function holdAtScreen(sx, sy) {
     const h = G.hold;
@@ -3060,7 +3078,7 @@
     const b = slashPick();
     if (!b) return;
     G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 5.5 : 4.5 };
-    teachOnce('rig_slash_taught', '<b>Swipe across the dotted line</b> to slash every enemy on it. On the beat is PERFECT.');
+    teachOnce('rig_slash_taught', '<b>Swipe across the line.</b>');
   }
   function slashEnds() {
     const sl = G.slash;
@@ -3400,11 +3418,11 @@
     const after = odTier();
     if (after > before && !(G.od.active > 0)) {
       SFX('ultReady');
-      if (G.state === 'playing') banner(after < 3 ? `${OD[after].name} READY · or keep saving for more` : 'MELTDOWN READY · gauge full!', 'good');
+      if (G.state === 'playing') banner(after < 3 ? `${OD[after].name} READY` : 'MELTDOWN READY', 'good');
       if (!odTaught) {
         odTaught = true;
         try { localStorage.setItem('rig_od_taught', '1'); } catch (e) { /* fine */ }
-        coach('<b>Overdrive is ready.</b> Tap the round button bottom left, or keep saving ore for a bigger blast.', 7);
+        coach('<b>Overdrive ready.</b> Tap the round button, or save up.', 5);
       }
     }
   }
@@ -3562,7 +3580,7 @@
             SFX('ultReady');
             if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
               G.tut.step = 1;
-              coach(`Enemies from the ${p.dir.name.toLowerCase()}. The rig turns by itself. <b>Your job: tap.</b>`, 4);
+              coach('The rig aims itself. <b>Your job: tap.</b>', 4);
             }
           }
         }
@@ -3582,14 +3600,14 @@
         const cr = spawnEnemy('supply_crate', a);
         const rr = rand(260, 380);
         cr.x = Math.cos(a) * rr; cr.y = Math.sin(a) * rr; cr.drop = 1; cr.life = 0; cr.hp = cr.maxHp = 60 + ST() * 15;
-        banner('SUPPLY DROP: shoot it open', 'good');
+        banner('SUPPLY DROP', 'good');
         SFX('deploy');
       }
       if (G.goblinAt && G.waveT >= G.goblinAt) {
         G.goblinAt = null;
         const gb = spawnEnemy('loot_goblin', rand(0, TAU));
         gb.tdir = Math.random() < 0.5 ? -1 : 1;
-        banner('LOOT GOBLIN: catch it before it runs', 'good');
+        banner('LOOT GOBLIN!', 'good');
         SFX('ultReady');
       }
       G.pulseCd = Math.max(0, G.pulseCd - dt);
@@ -3598,7 +3616,7 @@
       if (G.echoT > 0 && (G.echoT -= dt) <= 0) pulseBlast();
       if (!G.pulseCd && clingers >= 3) {
         if (G.chill || hasPerk('static')) repulse();
-        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are stuck to your hull. <b>Tap the rig</b> to knock them off.', 6); }
+        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Stuck enemies? <b>Tap the rig.</b>', 4); }
       }
       watchBeat();
       updateParts(dt);
@@ -3622,7 +3640,7 @@
         G.stallT = (G.stallT || 0) - dt;
         if (G.stallT <= 0) {
           G.stallT = 1;
-          if (!G.stallTold) { G.stallTold = true; banner('Clearing the stragglers', ''); }
+          if (!G.stallTold) { G.stallTold = true; banner('MOPPING UP', ''); }
           G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, e.maxHp * 0.08 + 5); sparks(e.x, e.y, 4, P.gold); } });
         }
       }
@@ -3734,13 +3752,23 @@
     el.classList.remove('hidden');
     el.classList.toggle('on', on);
     el.innerHTML = `<div class="ct-text"><b>📜 ${c.name}</b> <span>Optional · Risk: ${c.risk}. Reward: <em>${c.reward}</em></span></div><button class="btn small${on ? ' primary' : ''}" id="btn-contract">${on ? 'Signed ✓' : 'Sign it'}</button>`;
-    teachOnce('rig_contract_taught', 'New: an optional <b>contract</b>. Sign it to take on a risk next wave for a reward. Ignore it if you just want to play.');
+    teachOnce('rig_contract_taught', 'Optional <b>contract</b>: take a risk for a reward.');
     $('btn-contract').onclick = () => { G.contract = on ? null : id; SFX(on ? 'click' : 'buy'); renderContract(); };
+  }
+  // At most one tip per wave while playing (none in the tutorial wave). A tip that misses its turn is
+  // not marked as seen, so it comes back the next time its moment happens.
+  function tipOk() {
+    if (!G || G.state !== 'playing') return true;
+    if (G.tut || G.tipWave === G.wave) return false;
+    G.tipWave = G.wave;
+    return true;
   }
   function teachOnce(key, html) {
     let done = false;
-    try { done = localStorage.getItem(key) === '1'; if (!done) localStorage.setItem(key, '1'); } catch (e) { done = true; }
-    if (!done) coach(html, 7);
+    try { done = localStorage.getItem(key) === '1'; } catch (e) { done = true; }
+    if (done || !tipOk()) return;
+    try { localStorage.setItem(key, '1'); } catch (e) { /* fine */ }
+    coach(html, 5);
   }
   function openPerks() {
     $('reward-contract').classList.add('hidden');
@@ -3753,7 +3781,7 @@
     if (own.length) { const k = own[Math.floor(R() * own.length)]; offer.push(k); pool.splice(pool.indexOf(k), 1); }
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
-    teachOnce('rig_perk_taught', 'Boss down! <b>Perks</b> last for the whole run. Pick one that suits your build.');
+    teachOnce('rig_perk_taught', '<b>Perks</b> last the whole run.');
     $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
     $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
     $('btn-reroll').classList.add('hidden');
@@ -3869,7 +3897,7 @@
       if (hzl + 1 < HAZ.length && svk.hz < hzl + 1) { svk.hz = hzl + 1; hzNote = `${HAZ[hzl + 1].name} unlocked`; G.newUnlocks.push(`Difficulty: ${HAZ[hzl + 1].name}`); }
     }
     writeSave(svk);
-    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Easy)' : ''} · spend it in the Workshop</span>`;
+    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Easy)' : ''}</span>`;
     $('end-score').innerHTML = `<div class="kicker">${G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily && !G.daily.weekly ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
     // confetti for wins and new bests
@@ -3892,11 +3920,11 @@
     }
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
-    $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np ? ` · next paint: ${np.name} at Lv ${np.lvl}` : ''; })()}</div>`}`;
+    $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np && np.lvl === xi.after.lvl + 1 ? ` · unlocks ${np.name} paint` : ''; })()}</div>`}`;
     if (xi.mastery) {
       const m = xi.mastery;
       const next = MASTERY[m.to];
-      $('end-xp').innerHTML += `<div class="xp-next">${G.rigDef.name} mastery <b>Lv ${m.to}</b>${next !== undefined ? ` · ${m.xp} / ${next} to Lv ${m.to + 1} (${MASTERY_PERKS[m.to + 1]})` : ' · MAX'}</div>`;
+      $('end-xp').innerHTML += `<div class="xp-next">${G.rigDef.name} mastery <b>Lv ${m.to}</b>${next !== undefined ? ` · ${m.xp} / ${next}` : ' · MAX'}</div>`;
     }
     if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
     $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Dig again';
@@ -3987,14 +4015,14 @@
       let tag = isNew ? '<span class="tag">NEW</span>' : '';
       let icon = partIcon(type, 1);
       let nm = d.name;
-      let ds = d.short;
+      let ds = CARD_TXT[type] || d.short;
       let path = '';
       let cls = '';
       if (lv === 2) {
         tag = '<span class="tag evo">★ EVOLVES!</span>';
         icon = partIcon(type, 3);
         nm = `${d.name} → ${evo.name}`;
-        ds = evo.short;
+        ds = EVO_CARD_TXT[type] || evo.short;
         cls = ' evo';
       } else if (lv === 1) {
         tag = '<span class="tag up">LV 2</span>';
@@ -4024,7 +4052,7 @@
     });
     renderContract();
     showUI();
-    if (G.tut && G.wave === 1) coach('Wave cleared. <b>Pick a part</b> for your rig.', 0);
+    if (G.tut && G.wave === 1) coach('<b>Pick a part.</b>', 0);
   }
   function beginPlacing(type) {
     G.state = 'placing';
@@ -4036,20 +4064,20 @@
       const same = G.field.some((f) => f.type === type && f.lvl < 3);
       const full = G.field.length >= fieldCap();
       $('place-help').textContent = full
-        ? `Field is full (${fieldCap()}). Tap ${same ? `your ${d.name} to upgrade it, or ` : ''}a field defense to replace it.`
-        : `Tap anywhere in the glowing ring to place it${same ? `, or tap your ${d.name} to upgrade it` : ''}. Tip: put it in a lane you know enemies use.`;
+        ? (same ? `Field full. Tap your ${d.name} to upgrade, or another to replace.` : 'Field full. Tap one to replace it.')
+        : same ? `Tap the glowing ring, or your ${d.name} to upgrade.` : 'Tap inside the glowing ring.';
       showUI();
       return;
     }
     const hasMatch = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl < 3);
     const hasEmpty = G.slots.some((s) => s.open && !s.part);
     const evoReady = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl === 2);
-    $('place-help').textContent = evoReady ? `Tap your glowing Lv 2 ${d.name} to EVOLVE it into ${EVO[type].name}!`
-      : hasEmpty && hasMatch ? 'Tap an empty slot to add it, or a matching part to upgrade it.'
-      : hasEmpty ? 'Tap an empty slot on the rig to add it.'
-      : hasMatch ? 'Tap a matching part to upgrade it.' : 'No room: tap a part to replace it.';
+    $('place-help').textContent = evoReady ? `Tap your glowing ${d.name} to EVOLVE!`
+      : hasEmpty && hasMatch ? 'Tap a slot, or a match to upgrade.'
+      : hasEmpty ? 'Tap a glowing slot.'
+      : hasMatch ? 'Tap a match to upgrade.' : 'Full: tap a part to replace it.';
     showUI();
-    if (G.tut && G.wave === 1) coach('Now tap a <b>glowing slot</b>. The part will face that way.', 0);
+    if (G.tut && G.wave === 1) coach('Tap a <b>glowing slot</b>.', 0);
   }
   // what happens if the current part is placed on slot i
   function placeAction(i) {
@@ -6268,18 +6296,18 @@
     if (!total) return '';
     const [top, val] = Object.entries(groups).sort((a, b) => b[1] - a[1])[0];
     const info = {
-      chew: ['enemies clinging to the hull', 'Tap a clinger to flick it off, or tap the rig to Repulse them all. Saws and Shields help too.'],
-      shot: ['enemy shots and spit', 'Tap enemy shots to swat them. Shields soak shots, and long-range parts reach the shooters.'],
-      mortar: ['Mortar Crab shells', 'Mortar Crabs sit far away: Lasers, Mortars and Rockets reach them. Shields soak the shells.'],
-      beam: ['Laser Sentinel beams', 'Sentinels warn with a red line before firing. Long-range parts kill them; Shields soak the beams.'],
-      barrage: ["the Dreadnought's barrages", 'Kill it fast: save Overdrive for the boss wave.'],
-      storm: ["the Storm Titan's lightning", 'Strikes land on blue circles: tap them to parry. Keep guns all round to kill it fast.'],
-      phalanx: ["the Phalanx's shells", 'Its gold shield blocks hits. Save Overdrive for when the shield swings away.'],
-      colossus: ["the Core Colossus", 'Save Overdrive for wave 15 and keep Shields on the side it attacks from.'],
-      herald: ["the Quantum Herald's beams", 'It warps around the rig. Keep guns on every side, and save Overdrive for it.'],
-      ram: ['Bore Charger rams', 'Chargers flash a red line before they dash. Tap their gold targets, or put Shields round the hull.']
-    }[top] || ['enemy attacks', 'Tap gold targets and warning circles, and keep upgrading your best parts.'];
-    return `<div class="dmg-report"><b>Most damage: ${info[0]}</b> (${Math.round((val / total) * 100)}%)<span>Tip: ${info[1]}</span></div>`;
+      chew: ['clingers', 'Tap them off.'],
+      shot: ['enemy shots', 'Tap shots to swat them.'],
+      mortar: ['Mortar Crabs', 'Long-range parts reach them.'],
+      beam: ['Laser Sentinels', 'Long-range parts reach them.'],
+      barrage: ['the Dreadnought', 'Save Overdrive for bosses.'],
+      storm: ['the Storm Titan', 'Tap the blue circles.'],
+      phalanx: ['the Phalanx', 'Overdrive when its shield swings away.'],
+      colossus: ['the Core Colossus', 'Save Overdrive for wave 15.'],
+      herald: ['the Quantum Herald', 'Cover every side.'],
+      ram: ['Bore Chargers', 'Tap their gold targets.']
+    }[top] || ['enemy attacks', 'Tap the gold targets.'];
+    return `<div class="dmg-report"><b>Hurt most by ${info[0]}</b> · ${info[1]}</div>`;
   }
   // the closest locked goals, as progress bars: a reason for one more run
   function renderGoals(sv) {
@@ -6302,7 +6330,7 @@
     if (!sm.g) { const top = Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k])); add(`🥇 ${SITES[site].name} · score ${GOLD_SCORE.toLocaleString()}`, top, GOLD_SCORE); }
     const ws = WORKSHOP.filter((w) => sv.ws[w.id] < w.costs.length).map((w) => ({ w, cost: w.costs[sv.ws[w.id]] })).sort((a, b) => a.cost - b.cost)[0];
     if (ws) add(`Workshop · ${ws.w.name}`, sv.scrap, ws.cost);
-    const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 3);
+    const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 2);
     if (!top.length) return '';
     return `<div class="kicker">SO CLOSE</div>${top.map((q) => `<div class="goal"><span>${q.label}</span><i><b style="width:${Math.round((q.cur / q.max) * 100)}%"></b></i><em>${q.cur} / ${q.max}</em></div>`).join('')}`;
   }
@@ -6455,7 +6483,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29l';
+  const NEWS_VER = '2026-11-29m';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6465,12 +6493,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>20 MOD cards</b> now turn up in part hands: one-off upgrades that change how a run plays.</li>
-      <li><b>6 new parts</b>: Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun (each evolves), plus 6 new links.</li>
-      <li><b>8 music tracks</b>, a random one each wave. PERFECT moments land <b>on the beat</b>.</li>
-      <li>New: <b>tap sequences</b> (numbers), <b>hold targets</b> (blue ring) and <b>slash lines</b> (swipe).</li>
-      <li>PERFECTs in a row start <b>FEVER</b>. Also: swat shots, flick clingers, and the rig aims itself.</li>
-      <li>Easier timing: every target lasts a bit longer, and <b>guns show an arrow</b> when it's time to vent.</li></ul>`;
+      <ul><li><b>Calmer screen:</b> shorter tips, one at a time.</li>
+      <li><b>New:</b> mod cards, 6 parts, 8 music tracks, Fever.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
