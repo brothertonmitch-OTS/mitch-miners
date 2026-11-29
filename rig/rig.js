@@ -2021,7 +2021,13 @@
         conf.appendChild(el);
       }
     }
-    $('end-goals').innerHTML = renderGoals(loadSave());
+    const svg = loadSave();
+    $('end-goals').innerHTML = renderGoals(svg);
+    // struggling new player? offer Chill mode (once they've lost 2+ runs without a win)
+    if (!won && !G.chill && !G.daily && !G.endless && svg.rec.wins === 0 && svg.rec.runs >= 2) {
+      $('end-goals').innerHTML += `<div class="chill-tip"><span>Tough dig? <b>Chill mode</b> turns the rig for you and the enemies go easier. You still unlock parts and rigs.</span><button class="btn small" id="btn-try-chill">Try Chill</button></div>`;
+      $('btn-try-chill').onclick = () => { const s2 = loadSave(); s2.chill = true; writeSave(s2); SFX('click'); newGame(); startWave(); };
+    }
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
     $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np ? ` · next paint: ${np.name} at Lv ${np.lvl}` : ''; })()}</div>`}`;

@@ -470,3 +470,6 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .mastery-line { display: block; margin-top: 3px; color: var(--good); font-size: 0.85em; }
 
 #workshop .card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+
+.chill-tip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--soft); border: 1.5px solid color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 10%, transparent); }
+.chill-tip b { color: var(--line); }
