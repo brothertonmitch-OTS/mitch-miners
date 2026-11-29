@@ -261,18 +261,18 @@
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
       ink: {}, bp: {} },
-    frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 6', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
+    frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 6', twist: 'Slower enemies, but an extra pack each wave.',
       ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
       bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
-    magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
+    magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents burn enemies on them.',
       ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
       bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
-    crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
+    crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Enemies drop 50% more ore.',
       ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
       bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
   };
   SITES.shaft = { name: 'Deep Shaft', seed: 4000, dark: true, native: 'vortex_wisp', bosses: ['boss_excavator', 'boss_quantum'], how: 'Win on Crystal Caverns',
-    twist: 'Pitch dark underground: you only see what your lights reach. Muzzle flashes and blasts light the way, and enemy eyes glow.',
+    twist: 'Pitch dark. Only your lights show the way.',
     ink: { ground: '#4A4038', ground2: '#3A322C', groundL: '#5A4E44', rock: '#3A3430', rockD: '#211D1A', rockL: '#5E5550', crystal: '#7FE0C8', crystalD: '#3A9C84' },
     bp: { ground: '#14284A', ground2: '#0F1F3A', groundL: '#1C3459', rock: '#18305A', rockD: '#0C1830', rockL: '#2A4878', crystal: '#9FF5E0' } };
   const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal', 'shaft'];
@@ -280,10 +280,10 @@
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
     { name: 'Hazard 1', desc: 'Tougher enemies.', hp: 1.3 },
-    { name: 'Hazard 2', desc: 'Faster, tougher enemies. Later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
-    { name: 'Hazard 3', desc: 'Elites appear, and enemies hit 25% harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
-    { name: 'Hazard 4', desc: 'An extra pack every wave, and less repair between waves.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
-    { name: 'Hazard 5', desc: 'Huge bosses, and everything hits harder again.', boss: 1.35, dmg: 1.25, hp: 1.15 }
+    { name: 'Hazard 2', desc: 'Faster enemies, later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
+    { name: 'Hazard 3', desc: 'Elites. Enemies hit harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
+    { name: 'Hazard 4', desc: 'Extra packs, less repair.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
+    { name: 'Hazard 5', desc: 'Huge bosses. Everything hits harder.', boss: 1.35, dmg: 1.25, hp: 1.15 }
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -403,10 +403,10 @@
   ];
   // Contracts: an optional risk for the next wave, paid out if you clear it
   const CONTRACTS = {
-    swarm: { name: 'Swarm Contract', risk: '2 extra packs next wave', reward: '+1 extra part pick' },
-    bounty: { name: 'Bounty Contract', risk: '30% of next wave are elites', reward: '+30 ore and +500 score' },
-    rush: { name: 'Rush Contract', risk: 'next wave is 25% faster', reward: '×1.5 score for the wave, +300' },
-    clean: { name: 'Clean Job', risk: 'take no hull damage next wave', reward: '+1 reroll and +800 score' }
+    swarm: { name: 'Swarm Contract', risk: '2 extra packs', reward: '+1 part pick' },
+    bounty: { name: 'Bounty Contract', risk: 'lots of elites', reward: '+30 ore, +500' },
+    rush: { name: 'Rush Contract', risk: '25% faster', reward: '×1.5 score' },
+    clean: { name: 'Clean Job', risk: 'no hull damage', reward: '+1 reroll, +800' }
   };
   // Boss perks: after every boss you pick 1 of 3 run-wide upgrades
   const PERKS = {
@@ -579,15 +579,15 @@
     loot_goblin: { hp: 80, spd: 125, dmg: 0, r: 15, kind: 'runner', loot: true },
     supply_crate: { hp: 60, spd: 0, dmg: 0, r: 18, kind: 'crate', crate: true },
     brood_egg: { hp: 34, spd: 0, dmg: 0, r: 15, kind: 'egg', egg: true },
-    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', summon: true, boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds into your hull and calls Scrap Mites. Repulse it off!' },
-    boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT', tip: 'Armoured. Drops shell barrages on red circles: kill it fast.' },
-    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH', tip: 'Fires fans of fireballs from range. Shields soak them.' },
-    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Tap the beam warnings to parry!' },
-    boss_brood: { hp: 820, spd: 24, dmg: 6, r: 42, kind: 'boss_brood', stop: 330, orbit: 0.16, boss: true, tier: 1, name: 'THE BROOD QUEEN', tip: 'Lays eggs that hatch into mites. Shoot the eggs!' },
-    boss_worm: { hp: 780, spd: 34, dmg: 16, bite: 7, r: 40, kind: 'charge', burrow: true, boss: true, tier: 1, name: 'BEDROCK WYRM', tip: 'Burrows, pops up on a new side and charges. Watch the red line!' },
-    boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Circles the rig and calls lightning on blue circles. Tap the circles to parry!' },
-    boss_phalanx: { hp: 2000, spd: 22, dmg: 12, r: 44, kind: 'boss_phalanx', stop: 300, armor: 2, phalanx: true, boss: true, tier: 2, name: 'BULWARK PHALANX', tip: 'Its gold shield swings round. Hit it when the shield faces away!' },
-    boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'The final boss. It uses every trick. Save your Overdrive for it!' }
+    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', summon: true, boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds the hull. Tap the rig to Repulse it!' },
+    boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT', tip: 'Shell barrages. Kill it fast!' },
+    boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH', tip: 'Fireball fans. Swat them!' },
+    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps and fires beams. Tap the warnings!' },
+    boss_brood: { hp: 820, spd: 24, dmg: 6, r: 42, kind: 'boss_brood', stop: 330, orbit: 0.16, boss: true, tier: 1, name: 'THE BROOD QUEEN', tip: 'Shoot the eggs!' },
+    boss_worm: { hp: 780, spd: 34, dmg: 16, bite: 7, r: 40, kind: 'charge', burrow: true, boss: true, tier: 1, name: 'BEDROCK WYRM', tip: 'Burrows, then charges. Watch the red line!' },
+    boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Lightning! Tap the blue circles.' },
+    boss_phalanx: { hp: 2000, spd: 22, dmg: 12, r: 44, kind: 'boss_phalanx', stop: 300, armor: 2, phalanx: true, boss: true, tier: 2, name: 'BULWARK PHALANX', tip: 'Hit it when the shield swings away!' },
+    boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'Every trick at once. Save Overdrive!' }
   };
   // which sprite each enemy uses (most share their own name)
   const ENEMY_SPRITE = { boss_dreadnought: 'elite_dreadnought' };
@@ -975,7 +975,7 @@
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
     refreshMix(false);
-    if (G.wave === 1 && G.twist) { const g0 = G; setTimeout(() => { if (G === g0 && G.state === 'playing') coach(runDrawHtml(), 7); }, 400); }
+    if (G.wave === 1 && G.twist) { const g0 = G; setTimeout(() => { if (G === g0 && G.state === 'playing') { G.tipWave = G.wave; coach(runDrawHtml(), 5); } }, 400); }
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
     G.waveLen = G.plan.len;
@@ -3751,7 +3751,7 @@
     const on = G.contract === id;
     el.classList.remove('hidden');
     el.classList.toggle('on', on);
-    el.innerHTML = `<div class="ct-text"><b>📜 ${c.name}</b> <span>Optional · Risk: ${c.risk}. Reward: <em>${c.reward}</em></span></div><button class="btn small${on ? ' primary' : ''}" id="btn-contract">${on ? 'Signed ✓' : 'Sign it'}</button>`;
+    el.innerHTML = `<div class="ct-text"><b>📜 ${c.name}</b> <span>${c.risk} → <em>${c.reward}</em></span></div><button class="btn small${on ? ' primary' : ''}" id="btn-contract">${on ? 'Signed ✓' : 'Sign it'}</button>`;
     teachOnce('rig_contract_taught', 'Optional <b>contract</b>: take a risk for a reward.');
     $('btn-contract').onclick = () => { G.contract = on ? null : id; SFX(on ? 'click' : 'buy'); renderContract(); };
   }
@@ -3782,8 +3782,8 @@
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     teachOnce('rig_perk_taught', '<b>Perks</b> last the whole run.');
-    $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
-    $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
+    $('reward-kicker').textContent = `BOSS DOWN · WAVE ${G.wave}`;
+    $('reward-title').textContent = 'Pick a perk';
     $('btn-reroll').classList.add('hidden');
     $('btn-pass').classList.add('hidden');
     $('reward-next').innerHTML = G.perks.length ? `<b>Your perks:</b> ${G.perks.map((k) => PERKS[k].name).join(' · ')}` : '';
@@ -6373,7 +6373,7 @@
     }).join('');
     const sm = sv.medals[sv.site] || {};
     const nextMedal = MEDALS.find((q) => !sm[q.id]);
-    $('site-desc').innerHTML = `<b>${SITES[sv.site].name}:</b> ${SITES[sv.site].twist} Wave scripts are different on every site.${nextMedal ? ` <span class="medal-next">Next medal ${nextMedal.ico}: ${nextMedal.how}.</span>` : ' <span class="medal-next">All medals won here!</span>'}`;
+    $('site-desc').innerHTML = `<b>${SITES[sv.site].name}:</b> ${SITES[sv.site].twist}${nextMedal ? ` <span class="medal-next">Next medal ${nextMedal.ico}: ${nextMedal.how}.</span>` : ' <span class="medal-next">All medals won here!</span>'}`;
     $('site-list').querySelectorAll('.site-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.site = el.dataset.site; writeSave(s); SFX('click'); renderSites(); };
     });
@@ -6427,9 +6427,9 @@
       return `<button class="hz-chip${open ? '' : ' locked'}${!sv.chill && sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'Normal' : `H${k}`}</button>`;
     }).join('');
     const cur = HAZ[sv.hazard];
-    $('hz-desc').innerHTML = sv.chill ? '<b>Easy:</b> gentler enemies, no overheating. Half score, less scrap.'
-      : sv.hazard ? `<b>${cur.name}:</b> ${HAZ.slice(1, sv.hazard + 1).map((h) => h.desc).join(' ')} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
-      : `<b>Normal:</b> tougher enemies, and guns overheat. ${sv.hz ? '' : 'Win a run to unlock Hazard 1.'}`;
+    $('hz-desc').innerHTML = sv.chill ? '<b>Easy:</b> gentle, no overheating. Half score.'
+      : sv.hazard ? `<b>${cur.name}:</b> ${cur.desc} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
+      : `<b>Normal:</b> guns overheat. ${sv.hz ? '' : 'Win to unlock Hazard.'}`;
     $('hz-list').querySelectorAll('.hz-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); const v = +el.dataset.hz; s.chill = v < 0; if (v >= 0) s.hazard = v; writeSave(s); SFX('click'); renderHazards(); };
     });
@@ -6682,11 +6682,11 @@
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
       ['Difficulty', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Easy' : HAZ[G.hz.level].name],
-      ...(G.twist ? [['Twist', `${G.twist.name}: ${G.twist.desc}`], ['Hot part', `${PARTS[G.hot].name}, 25% more damage`], ['Missing', PARTS[G.banned].name]] : []),
-      ['Mods', G.modsHave.length ? G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(', ') : 'none yet'],
-      ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
-      ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
-    ];
+      ...(G.twist ? [['Twist', G.twist.name], ['Hot', PARTS[G.hot].name], ['Missing', PARTS[G.banned].name]] : []),
+      ['Mods', G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(', ')],
+      ['Perks', G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ')],
+      ['Links', links.join(', ')]
+    ].filter(([, v]) => v);
     if (G.contract) rows.push(['Contract', `${CONTRACTS[G.contract].name}: ${CONTRACTS[G.contract].risk}`]);
     const guide = document.querySelector('#how .features');
     if (guide && !$('pause-how').children.length) $('pause-how').appendChild(guide.cloneNode(true));

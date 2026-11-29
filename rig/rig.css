@@ -627,3 +627,10 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .reward-card::after { content: none; }
 .rig-ident .spec-icons { display: flex; align-items: center; gap: 6px; }
 .rig-ident .spec-icons img { width: 30px; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--line) 8%, transparent); }
+
+/* Smooth entrances (2026-11-29, PC build #5) */
+@keyframes fade-in { from { opacity: 0; } }
+.overlay { animation: fade-in 0.25s ease-out; }
+.overlay > .card { animation: rise 0.32s ease-out; }
+@media (max-width: 640px) { .banner { animation: fade-in 0.25s ease-out; } }
+@media (prefers-reduced-motion: reduce) { .overlay, .overlay > .card, .banner { animation: none; } }
