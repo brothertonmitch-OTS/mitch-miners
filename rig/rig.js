@@ -2669,6 +2669,7 @@
     $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
     $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
     $('btn-reroll').classList.add('hidden');
+    $('btn-pass').classList.add('hidden');
     $('reward-next').innerHTML = G.perks.length ? `<b>Your perks:</b> ${G.perks.map((k) => PERKS[k].name).join(' · ')}` : '';
     $('reward-cards').innerHTML = offer.map((k, i) => `<button class="reward-card perk dealt" data-k="${k}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${PERKS[k].rig ? `<span class="tag perk rigp">${RIGS[G.rigId].name.toUpperCase()} ONLY</span>` : '<span class="tag perk">PERK</span>'}<div class="ico perk-ico">${PERKS[k].ico}</div><div><div class="nm">${PERKS[k].name}</div><div class="ds">${PERKS[k].desc}</div></div></button>`).join('');
     $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
@@ -2867,13 +2868,14 @@
     G.heldToasts = [];
     q.forEach((h, i) => setTimeout(() => toast(h), 500 + i * 2200));
   }
-  function openReward() {
+  function openReward(keep) {
     G.state = 'reward';
     flushToasts();
-    G.offer = offerFor(G.wave);
+    if (!keep || !G.offer) G.offer = offerFor(G.wave);
     $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · +1 level' : '');
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
+    $('btn-pass').classList.toggle('hidden', !!G.tut);
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
     $('reward-next').innerHTML = `<b>Next</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
@@ -5681,7 +5683,16 @@
   $('btn-weekly').onclick = () => { unlockAudio(); SFX('click'); newGame({ weekly: true }); startWave(); };
   $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
   $('btn-daily').onclick = () => { unlockAudio(); SFX('click'); newGame({ daily: true }); startWave(); };
-  $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
+  // Back: return to the same cards (the pick is NOT used up)
+  $('btn-skip').onclick = () => { if (!G || G.state !== 'placing') return; SFX('click'); G.placing = null; openReward(true); };
+  // Skip on the card screen: pass on this pick for a little ore
+  $('btn-pass').onclick = () => {
+    if (!G || G.state !== 'reward' || G.tut) return;
+    SFX('buy');
+    G.od.charge = Math.min(odT(3), G.od.charge + 15);
+    addText(0, -HULL_R - 40, '+15 ORE', P.gold, 18);
+    finishPlacement(false);
+  };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('hud-perks').addEventListener('pointerdown', (ev) => {

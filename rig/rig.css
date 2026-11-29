@@ -222,6 +222,8 @@ h1 span { color: var(--accent); }
 #workshop .card { max-height: calc(100vh - 32px); overflow-y: auto; }
 /* Reward reroll + end scrap */
 .reward-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.reward-btns { display: flex; gap: 6px; flex-shrink: 0; }
+#btn-pass { opacity: 0.8; }
 .end-scrap { margin: -4px 0 14px; color: var(--soft); font-size: 0.9rem; }
 .end-scrap b { font-family: var(--fh); font-size: 1.5rem; color: var(--accent); margin-right: 4px; }
 
