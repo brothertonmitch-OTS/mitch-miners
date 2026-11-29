@@ -143,13 +143,13 @@
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
       ink: {}, bp: {} },
-    frost: { name: 'Frost Shelf', seed: 1000, spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
+    frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
       ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
       bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
-    magma: { name: 'Magma Vents', seed: 2000, vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
+    magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
       ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
       bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
-    crystal: { name: 'Crystal Caverns', seed: 3000, oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
+    crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Glittering ore everywhere: enemies drop 50% more ore.',
       ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
       bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
   };
@@ -303,6 +303,12 @@
     swarm_brooder: { hp: 110, spd: 34, dmg: 6, bite: 4, r: 22, kind: 'melee', split: 3 },
     shield_golem: { hp: 140, spd: 30, dmg: 8, bite: 5, r: 24, kind: 'melee', armor: 2, aura: 120 },
     quantum_stalker: { hp: 60, spd: 46, dmg: 5, bite: 4, r: 17, kind: 'melee', blink: 150 },
+    // site natives (from wave 2 on their own dig site) and the rare Loot Goblin
+    cryo_beetle: { hp: 50, spd: 48, dmg: 4, bite: 3, r: 16, kind: 'melee', freeze: true },
+    magma_slime: { hp: 72, spd: 40, dmg: 6, bite: 4, r: 19, kind: 'melee', split: 2, splitInto: 'mini_cinder' },
+    mini_cinder: { hp: 14, spd: 105, dmg: 2, bite: 2, r: 11, kind: 'melee' },
+    void_weaver: { hp: 55, spd: 44, dmg: 6, r: 17, kind: 'spit', stop: 300, drain: 6 },
+    loot_goblin: { hp: 80, spd: 125, dmg: 0, r: 15, kind: 'runner', loot: true },
     boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR' },
     boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT' },
     boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH' },
@@ -320,7 +326,8 @@
   ];
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
-    vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)' };
+    vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
+    cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
   const WAVES = 6;
   // enemies get clearly faster every wave
   const SPD_MUL = [1, 0.7, 0.85, 1.0, 1.15, 1.3, 1.45];
@@ -440,8 +447,15 @@
 
   // ---- Waves ------------------------------------------------------------------------------------
   function planWave(w) {
-    const roster = ROSTER[Math.min(w, WAVES)];
-    const prev = w > WAVES ? roster : (ROSTER[w - 1] || []);
+    const rosterFor = (k) => {
+      if (k < 1) return [];
+      const r = ROSTER[Math.min(k, WAVES)].slice();
+      const nat = G && G.site && G.site.native;
+      if (nat && k >= 2) r.push(nat);
+      return r;
+    };
+    const roster = rosterFor(w);
+    const prev = w > WAVES ? roster : rosterFor(w - 1);
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
     const n = 3 + w + ((G && G.site && G.site.extraPack) || 0);
@@ -505,6 +519,7 @@
     G.waveDmgStart = G.dmgTaken;
     G.contractOffer = null;
     if (G.contract) startContract();
+    G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -615,10 +630,17 @@
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
     if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DESTROYED!', 'good'); }
     if (e.d.tier === 1) unlock('bp', 'frost');
+    if (e.d.loot) {
+      for (let k = 0; k < 14; k++) { const a = rand(0, TAU); const v = rand(80, 220); G.ore.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, rot: rand(0, TAU) }); }
+      addScore(300);
+      banner('💰 LOOT GOBLIN CAUGHT! +14 ore', 'good');
+      G.zoomPunch = 0.05;
+      SFX('levelUp');
+    }
     // Swarm Brooder bursts into mites
     if (e.d.split) {
       for (let k = 0; k < e.d.split; k++) {
-        const m = spawnEnemy('scrap_mite', Math.atan2(e.y, e.x));
+        const m = spawnEnemy(e.d.splitInto || 'scrap_mite', Math.atan2(e.y, e.x));
         const a = rand(0, TAU);
         m.x = e.x + Math.cos(a) * 18; m.y = e.y + Math.sin(a) * 18; m.spawnT = 0.25;
       }
@@ -1069,6 +1091,9 @@
   function updateEnemies(dt) {
     const rig = G.rig;
     G.golems = G.enemies.filter((o) => o.d.aura && o.hp > 0);
+    const frozen = G.enemies.filter((o) => o.d.freeze && o.latched && o.hp > 0).length;
+    if (frozen && !G.frozenHull && !G.frozenTold) { G.frozenTold = true; banner('❄ HULL FROZEN · turning is slower until the beetles are gone', 'danger'); }
+    G.frozenHull = frozen;
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
       e.spawnT += dt;
@@ -1117,6 +1142,19 @@
       const ux = -e.x / (dist || 1);
       const uy = -e.y / (dist || 1);
       if (e.state === 'stun') { e.stateT -= dt; if (e.stateT <= 0) e.state = 'move'; continue; }
+      // Loot Goblin: dashes in, circles the rig at a distance, then runs off with its loot
+      if (d.kind === 'runner') {
+        e.life = (e.life || 0) + dt;
+        const leaving = e.life > 7.5;
+        const targetR = leaving ? spawnR + 120 : 330;
+        const step = e.spd * slowMul * dt;
+        const rr = dist + clamp(targetR - dist, -step, step);
+        const a2 = ang + ((e.tdir || 1) * step * 0.9) / Math.max(dist, 1);
+        e.x = Math.cos(a2) * rr; e.y = Math.sin(a2) * rr;
+        if (Math.random() < 0.3) sparks(e.x, e.y, 1, P.gold);
+        if (leaving && dist >= spawnR) { e.hp = 0; banner('The Loot Goblin got away…', ''); }
+        continue;
+      }
       // Quantum Stalker: marks a spot closer in, then teleports there
       if (d.blink && dist > SLOT_R + d.blink + 30 && dist < 520 && !e.blinking && (e.blinkT = (e.blinkT === undefined ? rand(1, 2.5) : e.blinkT) - dt) <= 0) {
         e.blinkT = 3.2;
@@ -1214,7 +1252,7 @@
       e.atkT = 2.6;
       const a = ang + Math.PI;
       G.marks.push({ line: true, x: e.x, y: e.y, x2: e.x + Math.cos(a) * 70, y2: e.y + Math.sin(a) * 70, life: 0.45, max: 0.45, col: P.danger, thin: true,
-        onDone: () => { if (G && e.hp > 0) { G.eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, dmg: d.dmg, r: 7, col: P.danger }); SFX('pet'); } } });
+        onDone: () => { if (G && e.hp > 0) { G.eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, dmg: d.dmg, r: 7, col: d.drain ? '#C77DFF' : P.danger, drain: d.drain || 0 }); SFX('pet'); } } });
     } else if (d.kind === 'mortar') {
       e.atkT = 3.4;
       const la = angDiff(ang, G.rig.angle) + rand(-0.25, 0.25);
@@ -1348,7 +1386,10 @@
     updateOre(dt);
     G.eshots.forEach((s) => {
       s.x += s.vx * dt; s.y += s.vy * dt;
-      if (Math.hypot(s.x, s.y) <= SLOT_R + 6) { s.dead = true; dmgSrc = 'shot'; impactAt(angDiff(Math.atan2(s.y, s.x), G.rig.angle), s.dmg, true); }
+      if (Math.hypot(s.x, s.y) <= SLOT_R + 6) {
+        s.dead = true; dmgSrc = 'shot'; impactAt(angDiff(Math.atan2(s.y, s.x), G.rig.angle), s.dmg, true);
+        if (s.drain && G.od.charge > 0) { G.od.charge = Math.max(0, G.od.charge - s.drain); addText(s.x, s.y - 14, `-${s.drain} ore`, '#C77DFF', 13); }
+      }
     });
     G.eshots = G.eshots.filter((s) => !s.dead && Math.hypot(s.x, s.y) < spawnR + 200);
     G.marks.forEach((m) => { m.life -= dt; if (m.life <= 0 && m.onDone) { const f = m.onDone; m.onDone = null; f(); } });
@@ -1527,12 +1568,13 @@
     let kd = 0;
     if (keys.a || keys.arrowleft || keys.q) kd -= 1;
     if (keys.d || keys.arrowright || keys.e) kd += 1;
-    if (kd) { rig.vel += kd * 9 * dt; noteRotate(dt * 2); }
+    const fm = 1 / (1 + 0.45 * (G.frozenHull || 0)); // Cryo Beetles stiffen the turning
+    if (kd) { rig.vel += kd * 9 * dt * fm; noteRotate(dt * 2); }
     if (kd || drag) { rig.target = null; G.manualT = G.t; }
     if (G.chill && G.state === 'playing' && G.t - G.manualT > 1.6) autoTurn();
     if (!drag && rig.target != null) { // smooth turn toward a tapped direction
       const df = angDiff(rig.target, rig.angle);
-      const step = clamp(df, -7 * dt, 7 * dt);
+      const step = clamp(df, -7 * dt * fm, 7 * dt * fm);
       rig.angle += step;
       rig.vel = 0;
       noteRotate(Math.abs(step));
@@ -1541,7 +1583,7 @@
     if (!drag) {
       rig.angle += rig.vel * dt;
       rig.vel *= Math.pow(0.02, dt);
-      rig.vel = clamp(rig.vel, -3.2, 3.2);
+      rig.vel = clamp(rig.vel, -3.2 * fm, 3.2 * fm);
     }
     if (G.state === 'playing') {
       G.waveT += dt;
@@ -1570,6 +1612,13 @@
         }
       });
       if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice! The rig keeps fighting whether you turn it or not.', 3.5); }
+      if (G.goblinAt && G.waveT >= G.goblinAt) {
+        G.goblinAt = null;
+        const gb = spawnEnemy('loot_goblin', rand(0, TAU));
+        gb.tdir = Math.random() < 0.5 ? -1 : 1;
+        banner('💰 LOOT GOBLIN! Catch it before it escapes!', 'good');
+        SFX('ultReady');
+      }
       updateParts(dt);
       updateField(dt);
       if (G.site.vents) updateVents(dt);
@@ -2363,6 +2412,12 @@
     // gold notch marks the rig's front so turning is easy to read
     ctx.beginPath(); ctx.moveTo(0, -HULL_R - 4); ctx.lineTo(-8, -HULL_R + 9); ctx.lineTo(8, -HULL_R + 9); ctx.closePath();
     ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.5; ctx.stroke();
+    if (G.frozenHull) { // frozen by Cryo Beetles
+      ctx.strokeStyle = `rgba(190,235,255,${0.55 + Math.sin(t * 5) * 0.15})`; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(0, 0, HULL_R + 1, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < 10; k++) { const a = k * 0.63; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (HULL_R - 6), Math.sin(a) * (HULL_R - 6)); ctx.lineTo(Math.cos(a + 0.08) * (HULL_R + 6), Math.sin(a + 0.08) * (HULL_R + 6)); ctx.stroke(); }
+    }
     // damage: cracks appear as the hull weakens
     const pct = rig.hp / rig.maxHp;
     if (pct < 0.66) {
@@ -3111,12 +3166,12 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
-      if (!e.elite && !d.boss) { // a warm underglow so enemies pop off the line-art terrain
+      if (!e.elite && !d.boss && !d.loot) { // a warm underglow so enemies pop off the line-art terrain
         ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? 'multiply' : 'lighter';
         glow(0, 0, d.r * 1.7, INK_STYLE ? '200,80,60' : '255,95,75', INK_STYLE ? 0.22 : 0.2);
         ctx.restore();
       }
-      if (e.elite) {
+      if (e.elite || d.loot) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         glow(0, 0, d.r * 1.9, '255,200,70', 0.45 + Math.sin(G.t * 6 + e.id) * 0.12);
         ctx.restore();
@@ -3832,7 +3887,7 @@
     if (drag.moved < 10) return;
     // touch: a sideways swipe anywhere turns the rig (much easier than circling a small rig with a thumb)
     if (drag.touch && !drag.onDial) {
-      const da = (ev.clientX - drag.px) * 0.013;
+      const da = (ev.clientX - drag.px) * 0.013 / (1 + 0.45 * (G.frozenHull || 0));
       const now = performance.now();
       drag.px = ev.clientX;
       G.rig.angle += da;
