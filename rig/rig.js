@@ -4229,8 +4229,21 @@
   });
   window.addEventListener('keyup', (ev) => { keys[ev.key.toLowerCase()] = false; });
   window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); if (G && G.state === 'playing') togglePause(); });
+  function pauseInfo() {
+    const links = [];
+    G.slots.forEach((sl, i) => { const a = sl.part; const b = G.slots[(i + 1) % 8].part; const ln = a && b && linkOf(a.type, b.type); if (ln && !links.includes(ln.name)) links.push(ln.name); });
+    const rows = [
+      ['Score', G.score.toLocaleString()],
+      ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
+      ['Mode', G.daily ? `Daily · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
+      ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
+      ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
+    ];
+    if (G.contract) rows.push(['Contract', `${CONTRACTS[G.contract].name}: ${CONTRACTS[G.contract].risk}`]);
+    $('pause-info').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  }
   function togglePause() {
-    if (G.state === 'playing') { G.state = 'paused'; showUI(); } else if (G.state === 'paused') { G.state = 'playing'; showUI(); }
+    if (G.state === 'playing') { G.state = 'paused'; pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; showUI(); }
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
@@ -4285,6 +4298,7 @@
   $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
+  $('btn-restart').onclick = () => { SFX('click'); const daily = !!(G && G.daily); hideCoach(); newGame({ daily }); startWave(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-workshop').onclick = () => { SFX('click'); renderWorkshop(); $('workshop').classList.remove('hidden'); };
