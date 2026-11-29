@@ -596,6 +596,7 @@
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
       od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      dirSeed: daily ? (daily.seed ^ 0x2c1b3c6d) >>> 0 : Math.floor(Math.random() * 1e9),
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
     // the first (guided) run and the seeded Daily / Weekly stay as they are
@@ -652,8 +653,9 @@
     const n = 3 + w + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0);
     const gap = Math.max(2.0, 4.2 - w * 0.4);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
-    // the direction sequence is the SAME every run, so players can learn it
-    const script = seeded(4242 + ((G && G.site && G.site.seed) || 0) + w * 7919);
+    // directions are shuffled per run (Daily/Weekly: per challenge, so everyone faces the same ones).
+    // The pick screen previews the next wave's order, so you can still plan, just not memorize.
+    const script = seeded(((G && G.dirSeed) || 4242) + ((G && G.site && G.site.seed) || 0) + w * 7919);
     const spick = (arr) => arr[Math.floor(script() * arr.length)];
     let lastDir = null;
     for (let k = 0; k < n; k++) {
@@ -678,8 +680,8 @@
     pushes.sort((a, b) => a.t - b.t);
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
   }
-  // warnings get shorter each wave: knowing the script lets you turn early
-  const warnLead = () => Math.max(0.6, 2.2 - G.wave * 0.25 - G.hz.warn);
+  // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
+  const warnLead = () => Math.max(1.1, 2.4 - G.wave * 0.18 - G.hz.warn);
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECT READ: the gold notch (front) already faces a pack as it arrives
   function checkRead(p) {
@@ -720,7 +722,7 @@
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
     if (G.wave === 2 && !readTaught) {
       try { localStorage.setItem('rig_read_taught', '1'); } catch (e) { /* fine */ }
-      setTimeout(() => { if (G && G.state === 'playing') coach('Each wave comes from the <b>same directions every run</b>. Point the <b>gold notch</b> at the next pack <b>before</b> it arrives for a Perfect Read (bonus ore).', 7); }, 300);
+      setTimeout(() => { if (G && G.state === 'playing') coach('Packs come from <b>new directions every run</b>. The pick screen shows the next wave\'s order: point the <b>gold notch</b> at each pack <b>before</b> it arrives for a Perfect Read (bonus ore).', 7); }, 300);
     }
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
@@ -2346,7 +2348,7 @@
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
-    $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} packs, in order</b> (the same every run, the arrows show where): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
+    $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} packs, in order</b> (shuffled every run, the arrows show where): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
       const d = PARTS[type];
@@ -4637,6 +4639,7 @@
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
       <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
+      <li><b>Wave directions are shuffled every run</b>: no more memorizing. The pick screen still previews the next wave's order, and warnings come a bit earlier</li>
       <li><b>Run draw</b>: every run rolls a random <b>twist</b>, a 🔥 <b>hot part</b> (+25% damage) and a ⛔ part that's <b>out of stock</b>. Tap 🎲 on the HUD to see yours</li>
       <li><b>Flak Cannon, Frost Vent and Saw Arm</b> are now unlocked from the start, and a <b>Mixed Rig</b> bonus: 4 different part types = +10% damage, 6 = +20% damage and faster fire</li>
       <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li>
