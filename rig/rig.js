@@ -221,6 +221,31 @@
     { name: 'Swarm Season', desc: 'An extra pack every wave, but enemies have 15% less health.', fx: { packs: 1, hp: 0.85 } },
     { name: 'Hair Trigger Day', desc: 'Parts fire 35% faster, but the hull is 25% thinner.', fx: { rate: 1.35, hull: 0.75 } }
   ];
+  // Run draw: every normal run rolls a twist, a hot part and an out-of-stock part, so no two runs play the same
+  // (wave directions stay fixed on purpose: learning them is part of the game)
+  const RUN_TWISTS = DAILY_MODS.filter((m) => !/Day$/.test(m.name)).concat([
+    { name: 'Big Spender', desc: 'An extra card every pick, but 20% less ore.', fx: { cards: 1, ore: 0.8 } },
+    { name: 'Bounty Season', desc: 'More elites, and all ore drops are 25% bigger.', fx: { elite: 0.12, ore: 1.25 } },
+    { name: 'Brawler', desc: 'Parts hit 25% harder but reach 15% less far.', fx: { dmg: 1.25, range: 0.85 } },
+    { name: 'Steady Rig', desc: 'Parts reach 15% further and fire 10% faster, enemies have 15% more health.', fx: { range: 1.15, rate: 1.1, hp: 1.15 } },
+    { name: 'Thin Ranks', desc: 'One extra pack every wave, but each enemy is 25% weaker.', fx: { packs: 1, hp: 0.75 } },
+    { name: 'Reinforced', desc: '+30% hull, but 15% less ore.', fx: { hull: 1.3, ore: 0.85 } }
+  ]);
+  const HOT_DMG = 1.25;
+  function rollRunDraw(sv) {
+    const R = Math.random;
+    const rp = (a) => a[Math.floor(R() * a.length)];
+    const pool = Object.keys(PARTS).filter((k) => !PARTS[k].field && (!PARTS[k].bp || sv.bp.includes(k)));
+    const start = new Set(G.slots.filter((q) => q.part).map((q) => q.part.type));
+    G.hot = rp(pool.filter((k) => !start.has(k) && PARTS[k].unlock <= 3 && !['shield', 'repair', 'magnet', 'booster'].includes(k)));
+    G.banned = rp(pool.filter((k) => k !== G.hot && !start.has(k) && k !== 'cannon' && k !== 'shield'));
+    const tw = rp(RUN_TWISTS);
+    G.twist = tw;
+    Object.entries(tw.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll', 'packs'].includes(k)) G.mods[k] += v; else G.mods[k] *= v; });
+    if (tw.fx.hull) { G.rig.maxHp = Math.round(G.rig.maxHp * tw.fx.hull); G.rig.hp = G.rig.maxHp; }
+    if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
+  }
+  const runDrawHtml = () => `<b>This run</b>: 🎲 <b>${G.twist.name}</b> (${G.twist.desc}) · 🔥 Hot part: <b>${PARTS[G.hot].name}</b> (+25% damage, shows up more) · ⛔ Out of stock: <b>${PARTS[G.banned].name}</b>`;
   // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
   const PAINTS = [
     { id: 'factory', name: 'Factory', lvl: 1 },
@@ -573,6 +598,8 @@
       od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
+    // the first (guided) run and the seeded Daily / Weekly stay as they are
+    if (!daily && !G.tut) rollRunDraw(sv);
   }
 
   // ---- Slots ----------------------------------------------------------------------------------
@@ -599,6 +626,7 @@
     if (p._bd) s.dmg *= p._bd;
     if (G && G.mods) { s.dmg *= G.mods.dmg; s.range *= G.mods.range; }
     if (G && G.mix) s.dmg *= G.mix.dmg;
+    if (G && G.hot === p.type) s.dmg *= HOT_DMG;
     return s;
   }
   // is a local hull angle covered by a shield?
@@ -677,6 +705,7 @@
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
     refreshMix(false);
+    if (G.wave === 1 && G.twist) setTimeout(() => { if (G && G.state === 'playing') coach(runDrawHtml(), 7); }, 400);
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
     G.waveLen = G.plan.len;
@@ -2272,17 +2301,20 @@
   // ---- Reward & placing --------------------------------------------------------------------------------------
   function offerFor(w) {
     const sv = loadSave();
-    const avail = Object.keys(PARTS).filter((k) => PARTS[k].unlock <= w && (!PARTS[k].bp || sv.bp.includes(k)));
+    const avail = Object.keys(PARTS).filter((k) => PARTS[k].unlock <= w && (!PARTS[k].bp || sv.bp.includes(k)) && k !== G.banned);
     const fresh = avail.filter((k) => PARTS[k].unlock === w);
     const owned = G.slots.filter((s) => s.part && s.part.lvl < 3).map((s) => s.part.type);
     const R = G.rng || Math.random;
     const rp = (arr) => arr[Math.floor(R() * arr.length)];
     const n = Math.min(((G.rigDef && G.rigDef.cards) || 3) + (G.mods ? G.mods.cards : 0), avail.length);
     // one newly unlocked part (picked at random if several) leads the hand
-    const out = fresh.length ? [rp(fresh)] : [];
+    const recent = G.recentOffer || [];
+    const freshNew = fresh.filter((k) => !recent.includes(k));
+    const out = fresh.length ? [rp(freshNew.length ? freshNew : fresh)] : [];
+    // the run's hot part turns up often
+    if (G.hot && avail.includes(G.hot) && !out.includes(G.hot) && out.length < n && R() < 0.4) out.push(G.hot);
     const have = new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
     // parts seen in recent hands are less likely to come back, so every run sees more of the catalogue
-    const recent = G.recentOffer || [];
     while (out.length < n) {
       const fieldIn = out.some((k) => PARTS[k].field);
       let pool = avail.filter((k) => !out.includes(k) && !(fieldIn && PARTS[k].field)); // max 1 field defense per hand
@@ -2346,6 +2378,7 @@
       // would this be the part type that reaches the next Mixed Rig bonus?
       const types = rigTypes();
       const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1);
+      if (type === G.hot) linkHtml += '<div class="link hot">🔥 Hot part this run: +25% damage</div>';
       if (mixHit) linkHtml += `<div class="link mix">${mixHit.ico} ${mixHit.n}th part type: <b>${mixHit.name}</b> (${mixHit.txt})</div>`;
       const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
       const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
@@ -4604,6 +4637,7 @@
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
       <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
+      <li><b>Run draw</b>: every run rolls a random <b>twist</b>, a 🔥 <b>hot part</b> (+25% damage) and a ⛔ part that's <b>out of stock</b>. Tap 🎲 on the HUD to see yours</li>
       <li><b>Flak Cannon, Frost Vent and Saw Arm</b> are now unlocked from the start, and a <b>Mixed Rig</b> bonus: 4 different part types = +10% damage, 6 = +20% damage and faster fire</li>
       <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li>
       <li><b>View: Close / Wide / Widest</b> (settings or pause menu): the camera pulls back so you see packs coming sooner</li></ul>`;
@@ -4690,10 +4724,10 @@
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
     $('hud-score').innerHTML = '<span class="lbl">SCORE</span> ' + G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
-    const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '');
+    const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '') + (G.twist ? G.twist.name : '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
-      $('hud-perks').innerHTML = (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
+      $('hud-perks').innerHTML = (G.twist ? '<span data-k="draw" title="This run\'s twist, hot part and missing part">🎲</span>' : '') + (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
@@ -4817,6 +4851,7 @@
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
       ['Mode', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
+      ...(G.twist ? [['Twist', `🎲 ${G.twist.name}: ${G.twist.desc}`], ['Hot part', `🔥 ${PARTS[G.hot].name} (+25% damage)`], ['Out of stock', `⛔ ${PARTS[G.banned].name}`]] : []),
       ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
     ];
@@ -4946,6 +4981,7 @@
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('hud-perks').addEventListener('pointerdown', (ev) => {
     const k = ev.target && ev.target.dataset && ev.target.dataset.k;
+    if (k === 'draw' && G && G.twist) { ev.stopPropagation(); coach(runDrawHtml(), 7); return; }
     if (k === 'mix' && G && G.mix) {
       ev.stopPropagation();
       const nx = MIX.find((m) => m.n > G.mix.n);

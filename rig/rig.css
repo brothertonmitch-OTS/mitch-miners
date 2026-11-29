@@ -563,3 +563,4 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
     box-shadow: 2px 2px 0 var(--shadow); max-width: calc(100vw - 20px); opacity: 0.93; }
 }
 .reward-card .link.mix { color: var(--accent); }
+.reward-card .link.hot { color: #FF9A3C; }
