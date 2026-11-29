@@ -1249,10 +1249,10 @@
     burst(e.x, e.y, e.d.boss ? 40 : 9, e.d.boss ? P.gold : P.line, e.d.boss ? 260 : 140);
     burst(e.x, e.y, e.d.boss ? 16 : 4, GFX.rock, e.d.boss ? 200 : 110);
     G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.16, max: 0.16, kind: 'flash', size: e.d.r * 2.2 });
-    if (e.d.boss) for (let k = 0; k < 14; k++) fire(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(14, 26));
+    if (e.d.boss) { for (let k = 0; k < 6; k++) fire(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(14, 22)); startWreck(e); }
     decal(e.x, e.y, e.d.r * 1.3, 'splat');
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
-    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DOWN', 'good'); }
+    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 8); }
     if (e.d.tier === 1) unlock('bp', 'frost');
     if (e.d.crate) {
       const roll = Math.floor(Math.random() * 4);
@@ -3692,6 +3692,52 @@
     banner(`${o.name}${o.heal ? ', HULL REPAIRED' : ''}`, 'good');
     return true;
   }
+  // boss death throes: the wreck shudders and pops with chain blasts, then goes up in one big gold blast
+  function startWreck(e) {
+    const w = Object.assign({}, e, { latched: false, kx: 0, ky: 0, flash: 0 });
+    G.wreck = { e: w, t: 0, dur: calmFx ? 1.0 : 1.5, popT: 0.05 };
+    G.slowT = Math.max(G.slowT, 0.6);
+  }
+  function updateWreck(dt) {
+    const k = G.wreck; if (!k) return;
+    const e = k.e; const r = e.d.r;
+    k.t += dt;
+    const u = k.t / k.dur;
+    const j = (2 + u * 6) * (calmFx ? 0.4 : 1);
+    e.kx = rand(-j, j); e.ky = rand(-j, j);
+    e.flash = Math.max(0, (e.flash || 0) - dt);
+    k.popT -= dt;
+    if (k.popT <= 0) { // the pops come faster as it falls apart
+      k.popT = 0.2 - u * 0.13;
+      const a = rand(0, TAU); const d = rand(0.2, 0.95) * r;
+      const x = e.x + Math.cos(a) * d; const y = e.y + Math.sin(a) * d;
+      G.fx.push({ x, y, vx: 0, vy: 0, life: 0.14, max: 0.14, kind: 'flash', size: r * rand(0.7, 1.1) });
+      for (let q = 0; q < 3; q++) fire(x + rand(-8, 8), y + rand(-8, 8), rand(r * 0.25, r * 0.42));
+      sparks(x, y, 6, P.gold);
+      burst(x, y, 4, GFX.rock, 160);
+      smoke(x, y, 2);
+      e.flash = 0.06;
+      G.shake = Math.max(G.shake, 4 + u * 5);
+      SFX('explode');
+    }
+    if (k.t >= k.dur) { // the big one
+      G.wreck = null;
+      const x = e.x; const y = e.y;
+      G.fx.push({ x, y, vx: 0, vy: 0, life: 0.35, max: 0.35, kind: 'flash', size: r * 5 });
+      G.fx.push({ x, y, vx: 0, vy: 0, life: 1.1, max: 1.1, kind: 'rays', size: r * 6, a0: rand(0, TAU) });
+      G.rings.push({ x, y, r: r, maxR: r * 7, life: 0.55, max: 0.55, col: '#FFFFFF' });
+      G.rings.push({ x, y, r: r * 0.5, maxR: r * 4.5, life: 0.8, max: 0.8, col: P.gold });
+      for (let q = 0; q < 16; q++) fire(x + rand(-r, r) * 0.8, y + rand(-r, r) * 0.8, rand(r * 0.35, r * 0.65));
+      burst(x, y, 46, P.gold, 320);
+      burst(x, y, 22, GFX.rock, 240);
+      sparks(x, y, 24, '#FFF6D2');
+      smoke(x, y, 10);
+      decal(x, y, r * 2.2, 'scorch');
+      G.shake = Math.max(G.shake, 18); G.zoomPunch = 0.1; G.hitStop = 0.12;
+      SFX('barrel');
+      banner('BOSS DOWN', 'good');
+    }
+  }
   function burst(x, y, n, col, sp = 140) {
     for (let k = 0; k < n; k++) {
       const a = rand(0, TAU);
@@ -3788,6 +3834,7 @@
     const rig = G.rig;
     if (G.slowT > 0) { G.slowT -= dt; dt *= 0.3; }
     G.t += dt;
+    if (G.wreck) updateWreck(dt);
     rig.drill += dt * (G.state === 'playing' ? (G.od.active > 0 ? 28 : 9) : 2);
     rig.hurtT = Math.max(0, rig.hurtT - dt);
     G.shake = Math.max(0, G.shake - dt * 30);
@@ -3887,7 +3934,7 @@
           G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, e.maxHp * 0.08 + 5); sparks(e.x, e.y, 4, P.gold); } });
         }
       }
-      if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && G.state === 'playing') {
+      if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing') {
         G.clearT = (G.clearT || 0) + dt;
         if (G.clearT > 0.6) { G.clearT = 0; waveCleared(); }
       }
@@ -5901,7 +5948,13 @@
   function drawEnemies() {
     // phones zoom the world way out, so enemy art is drawn up to 30% bigger there (hit sizes don't change)
     const vk = clamp(0.5 / VS(), 1, 1.3);
-    G.enemies.forEach((e) => {
+    if (G.wreck) { // a dark smoky glow under the dying boss
+      const w = G.wreck.e; const u = G.wreck.t / G.wreck.dur;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      glow(w.x, w.y, w.d.r * (2 + u * 1.5), '255,150,60', 0.25 + u * 0.35);
+      ctx.restore();
+    }
+    (G.wreck ? G.enemies.concat([G.wreck.e]) : G.enemies).forEach((e) => {
       const d = e.d;
       if (e.under) { // tunnelling: a rolling mound of dirt
         ctx.save(); ctx.translate(e.x, e.y);
@@ -6082,7 +6135,7 @@
     });
     // smoke and debris (normal blending)
     G.fx.forEach((f) => {
-      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost' || f.kind === 'star' || f.kind === 'sweep') return;
+      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost' || f.kind === 'star' || f.kind === 'sweep' || f.kind === 'rays') return;
       const a = clamp(f.life / f.max, 0, 1);
       if (f.kind === 'smoke') {
         ctx.globalAlpha = a * 0.45;
@@ -6174,6 +6227,19 @@
         }
         ctx.strokeStyle = `rgba(255,246,210,${0.55 * fade})`; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(Math.cos(head) * HULL_R, Math.sin(head) * HULL_R); ctx.lineTo(Math.cos(head) * f.size, Math.sin(head) * f.size); ctx.stroke();
+        ctx.restore();
+      } else if (f.kind === 'rays') { // boss blast: tapered gold light beams that grow and slowly turn
+        const u = 1 - a; const L = f.size * (0.35 + 0.65 * (1 - (1 - u) * (1 - u)));
+        const fade = Math.min(1, a * 1.6);
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a0 + u * 0.35);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 12; k++) {
+          const aa = (k / 12) * TAU; const len = L * (k % 2 ? 0.62 : 1); const wd = k % 2 ? 0.05 : 0.085;
+          const g = ctx.createLinearGradient(0, 0, Math.cos(aa) * len, Math.sin(aa) * len);
+          g.addColorStop(0, `rgba(255,246,210,${0.55 * fade})`); g.addColorStop(1, 'rgba(255,190,90,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, len, aa - wd, aa + wd); ctx.closePath(); ctx.fill();
+        }
         ctx.restore();
       } else if (f.kind === 'star') { // four-point twinkle that swells and fades
         const u = 1 - a;
