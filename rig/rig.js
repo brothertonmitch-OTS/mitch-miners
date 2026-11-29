@@ -1912,7 +1912,13 @@
     el.classList.remove('hidden');
     el.classList.toggle('on', on);
     el.innerHTML = `<div class="ct-text"><b>📜 ${c.name}</b> <span>Optional · Risk: ${c.risk}. Reward: <em>${c.reward}</em></span></div><button class="btn small${on ? ' primary' : ''}" id="btn-contract">${on ? 'Signed ✓' : 'Sign it'}</button>`;
+    teachOnce('rig_contract_taught', 'New: an optional <b>contract</b>. Sign it to take on a risk next wave for a reward. Ignore it if you just want to play.');
     $('btn-contract').onclick = () => { G.contract = on ? null : id; SFX(on ? 'click' : 'buy'); renderContract(); };
+  }
+  function teachOnce(key, html) {
+    let done = false;
+    try { done = localStorage.getItem(key) === '1'; if (!done) localStorage.setItem(key, '1'); } catch (e) { done = true; }
+    if (!done) coach(html, 7);
   }
   function openPerks() {
     $('reward-contract').classList.add('hidden');
@@ -1922,6 +1928,7 @@
     const offer = [];
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
+    teachOnce('rig_perk_taught', 'Boss down! <b>Perks</b> last for the whole run. Pick one that suits your build.');
     $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
     $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
     $('btn-reroll').classList.add('hidden');
