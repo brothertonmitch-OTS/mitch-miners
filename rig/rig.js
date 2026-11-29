@@ -4126,6 +4126,11 @@
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
     $('hud-score').textContent = G.score.toLocaleString();
+    const pk = G.perks.join(',') + (G.contract || '');
+    if (pk !== G.hudPerks) {
+      G.hudPerks = pk;
+      $('hud-perks').innerHTML = G.perks.map((k) => `<span title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
+    }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
