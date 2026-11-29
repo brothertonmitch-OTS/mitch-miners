@@ -4728,6 +4728,31 @@
       const r = (site.gems ? 200 : 260) + rnd() * (R - 300);
       crystal(g, Math.cos(a) * r, Math.sin(a) * r, (site.gems ? 0.9 : 0.8) + rnd() * (site.gems ? 1.1 : 0.7), rnd);
     }
+    if (siteNow === 'quarry') { // Copper Quarry: copper veins in the rock, and survey stakes with little flags
+      for (let i = 0; i < 7; i++) {
+        let a = rnd() * TAU; let r = 280 + rnd() * (R - 360);
+        let x = Math.cos(a) * r; let y = Math.sin(a) * r;
+        const dir = rnd() * TAU; const pts = [[x, y]];
+        for (let s2 = 0; s2 < 6 + rnd() * 5; s2++) { x += Math.cos(dir + (rnd() - 0.5) * 1.1) * 16; y += Math.sin(dir + (rnd() - 0.5) * 1.1) * 16; pts.push([x, y]); }
+        const line = () => { g.beginPath(); pts.forEach(([px2, py2], j) => g[j ? 'lineTo' : 'moveTo'](px2, py2)); };
+        g.strokeStyle = INK_STYLE ? 'rgba(120,64,30,0.55)' : 'rgba(255,150,90,0.18)'; g.lineWidth = 8; line(); g.stroke();
+        g.strokeStyle = INK_STYLE ? '#D9692B' : 'rgba(255,170,110,0.7)'; g.lineWidth = 2.6; line(); g.stroke();
+        pts.forEach(([px2, py2], j) => { // glints and green patina flecks along the vein
+          if (j % 2) { g.fillStyle = INK_STYLE ? 'rgba(255,220,170,0.95)' : 'rgba(255,225,190,0.9)'; g.fillRect(px2 - 1.2, py2 - 1.2, 2.4, 2.4); }
+          if (rnd() < 0.35) { g.fillStyle = INK_STYLE ? 'rgba(92,192,154,0.8)' : 'rgba(120,230,190,0.45)'; g.beginPath(); g.arc(px2 + (rnd() - 0.5) * 12, py2 + (rnd() - 0.5) * 12, 2 + rnd() * 1.5, 0, TAU); g.fill(); }
+        });
+      }
+      for (let i = 0; i < 8; i++) { // survey stakes ring
+        const a = (i / 8) * TAU + rnd() * 0.4; const r = 250 + rnd() * 30;
+        const x = Math.cos(a) * r; const y = Math.sin(a) * r;
+        g.strokeStyle = INK_STYLE ? '#5C3A21' : 'rgba(234,242,255,0.55)'; g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 25); g.stroke();
+        g.fillStyle = INK_STYLE ? '#D9692B' : 'rgba(255,154,74,0.85)';
+        g.beginPath(); g.moveTo(x, y - 25); g.lineTo(x + 14, y - 20); g.lineTo(x, y - 15); g.closePath(); g.fill();
+        if (INK_STYLE) { g.strokeStyle = '#1E1A17'; g.lineWidth = 1; g.stroke(); }
+        g.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.25)' : 'rgba(4,14,32,0.3)'; g.beginPath(); g.ellipse(x + 2, y + 1, 4, 1.6, 0, 0, TAU); g.fill();
+      }
+    }
     if (site.goldDust) { // Gold Rush: old mine-cart tracks running in from the dark, carts full of gold, nugget piles
       const tieC = INK_STYLE ? 'rgba(92,58,33,0.8)' : 'rgba(234,242,255,0.26)';
       const railC = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(234,242,255,0.62)';
