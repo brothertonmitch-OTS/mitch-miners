@@ -413,7 +413,7 @@
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
-      contract: null, contractOffer: null, bonusPick: 0,
+      contract: null, contractOffer: null, bonusPick: 0, pulseCd: 0,
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
@@ -534,6 +534,34 @@
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS!` : `WAVE ${G.wave}${G.wave > 1 ? ' · ENEMIES FASTER ▲' : ''}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
     if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots by itself.</b> Each part covers the faint cone in front of it.', 5);
+  }
+  // REPULSE: tap the rig (or R) to blast clinging enemies off and stun everything close. 12s cooldown.
+  const PULSE_CD = 12;
+  const PULSE_R = 230;
+  let pulseTaught = false;
+  try { pulseTaught = localStorage.getItem('rig_pulse_taught') === '1'; } catch (e) { /* teach */ }
+  function repulse() {
+    if (!G || G.state !== 'playing') return false;
+    if (G.pulseCd > 0) { SFX('click'); return false; }
+    G.pulseCd = PULSE_CD;
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0 || e.d.loot) return;
+      const d = Math.hypot(e.x, e.y);
+      if (d > PULSE_R + e.d.r && !e.latched) return;
+      const a = Math.atan2(e.y, e.x);
+      const out = e.d.boss ? 30 : e.latched ? 110 : 70;
+      e.latched = false;
+      e.x = Math.cos(a) * (d + out); e.y = Math.sin(a) * (d + out);
+      if (!e.d.boss) { e.state = 'stun'; e.stateT = 0.8; }
+      hitEnemy(e, 15 + G.wave * 3);
+    });
+    for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: PULSE_R + k * 40, life: 0.35 + k * 0.1, max: 0.35 + k * 0.1, col: P.cool });
+    sparks(0, 0, 18, P.cool);
+    G.shake = Math.max(G.shake, 7);
+    G.zoomPunch = Math.max(G.zoomPunch || 0, 0.035);
+    SFX('seismic');
+    if (!pulseTaught) { pulseTaught = true; try { localStorage.setItem('rig_pulse_taught', '1'); } catch (e) { /* fine */ } }
+    return true;
   }
   function startContract() {
     const c = G.contract;
@@ -1619,6 +1647,12 @@
         banner('💰 LOOT GOBLIN! Catch it before it escapes!', 'good');
         SFX('ultReady');
       }
+      G.pulseCd = Math.max(0, G.pulseCd - dt);
+      const clingers = G.enemies.filter((e) => e.latched && e.hp > 0).length;
+      if (!G.pulseCd && clingers >= 3) {
+        if (G.chill) repulse();
+        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are clinging to the hull! <b>Tap the rig itself</b> (or press R) to fire a <b>Repulse</b> blast.', 6); }
+      }
       updateParts(dt);
       updateField(dt);
       if (G.site.vents) updateVents(dt);
@@ -2412,6 +2446,12 @@
     // gold notch marks the rig's front so turning is easy to read
     ctx.beginPath(); ctx.moveTo(0, -HULL_R - 4); ctx.lineTo(-8, -HULL_R + 9); ctx.lineTo(8, -HULL_R + 9); ctx.closePath();
     ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.5; ctx.stroke();
+    if (G.state === 'playing' || G.state === 'paused') { // Repulse charge: a cyan ring on the deck, glowing when ready
+      const ready = !G.pulseCd;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = ready ? `rgba(168,236,255,${0.6 + Math.sin(t * 6) * 0.3})` : 'rgba(168,236,255,0.35)';
+      ctx.beginPath(); ctx.arc(0, 0, 38, -Math.PI / 2 - rig.angle, -Math.PI / 2 - rig.angle + TAU * (1 - G.pulseCd / PULSE_CD)); ctx.stroke();
+    }
     if (G.frozenHull) { // frozen by Cryo Beetles
       ctx.strokeStyle = `rgba(190,235,255,${0.55 + Math.sin(t * 5) * 0.15})`; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.arc(0, 0, HULL_R + 1, 0, TAU); ctx.stroke();
@@ -3909,7 +3949,10 @@
   });
   window.addEventListener('pointerup', (ev) => {
     // a quick tap on the field: turn the rig so its gold notch (front) faces that spot
-    if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350) {
+    if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350
+      && Math.hypot(ev.clientX - viewCenter().x, ev.clientY - viewCenter().y) < (HULL_R + 8) * S) {
+      repulse();
+    } else if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350) {
       const c = viewCenter();
       const a = Math.atan2(ev.clientY - c.y, ev.clientX - c.x);
       G.rig.target = a + Math.PI / 2;
@@ -3928,6 +3971,7 @@
     keys[k] = true;
     if ((k === 'p' || k === 'escape') && G) togglePause();
     if (k === ' ' && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
+    if (k === 'r' && G && G.state === 'playing') repulse();
     if (k === 'enter' && G && (G.state === 'over' || G.state === 'won') && !$('endscreen').classList.contains('hidden')) { ev.preventDefault(); $('btn-again').click(); }
   });
   window.addEventListener('keyup', (ev) => { keys[ev.key.toLowerCase()] = false; });
@@ -4012,5 +4056,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
