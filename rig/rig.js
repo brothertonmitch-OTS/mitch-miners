@@ -4728,6 +4728,53 @@
       const r = (site.gems ? 200 : 260) + rnd() * (R - 300);
       crystal(g, Math.cos(a) * r, Math.sin(a) * r, (site.gems ? 0.9 : 0.8) + rnd() * (site.gems ? 1.1 : 0.7), rnd);
     }
+    if (site.goldDust) { // Gold Rush: old mine-cart tracks running in from the dark, carts full of gold, nugget piles
+      const tieC = INK_STYLE ? 'rgba(92,58,33,0.8)' : 'rgba(234,242,255,0.26)';
+      const railC = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(234,242,255,0.62)';
+      const nug = (x, y, s) => { // a little gold nugget with a shine
+        g.fillStyle = INK_STYLE ? '#E0AE35' : 'rgba(255,214,107,0.85)';
+        blob(g, x, y, s, rnd, 6, 0.35); g.fill();
+        g.strokeStyle = INK_STYLE ? '#1E1A17' : 'rgba(255,240,200,0.7)'; g.lineWidth = INK_STYLE ? 1.4 : 1; g.stroke();
+        g.fillStyle = 'rgba(255,250,225,0.8)'; g.beginPath(); g.arc(x - s * 0.3, y - s * 0.3, s * 0.22, 0, TAU); g.fill();
+      };
+      const a0 = rnd() * TAU;
+      for (let t = 0; t < 2; t++) {
+        const a = a0 + t * (2.4 + rnd() * 1.2);
+        const bend = (rnd() < 0.5 ? -1 : 1) * (0.18 + rnd() * 0.15);
+        const r0 = R * 0.98; const r1 = 330 + rnd() * 50;
+        const at = (u) => { const r = r0 + (r1 - r0) * u; const aa = a + Math.sin(u * Math.PI * 0.9) * bend; return [Math.cos(aa) * r, Math.sin(aa) * r]; };
+        const N = Math.ceil((r0 - r1) / 15);
+        const rails = [[], []];
+        for (let i = 0; i <= N; i++) {
+          const u = i / N; const [x, y] = at(u); const [x2, y2] = at(Math.min(1, u + 0.01)); const [x1, y1] = at(Math.max(0, u - 0.01));
+          const dx = x2 - x1; const dy = y2 - y1; const dl = Math.hypot(dx, dy) || 1; const nx = -dy / dl; const ny = dx / dl;
+          if (rnd() > 0.12) { g.strokeStyle = tieC; g.lineWidth = 6; g.beginPath(); g.moveTo(x - nx * 15, y - ny * 15); g.lineTo(x + nx * 15, y + ny * 15); g.stroke(); }
+          rails[0].push([x - nx * 9, y - ny * 9]); rails[1].push([x + nx * 9, y + ny * 9]);
+        }
+        g.strokeStyle = railC; g.lineWidth = 2.6;
+        rails.forEach((rl) => { g.beginPath(); rl.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); });
+        // the cart at the end of the line, heaped with nuggets
+        const [cx, cy] = at(0.93); const [ex, ey] = at(1);
+        const ca = Math.atan2(ey - cy, ex - cx);
+        g.save(); g.translate(cx, cy); g.rotate(ca); g.scale(1.5, 1.5);
+        g.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.25)' : 'rgba(4,14,32,0.35)'; g.fillRect(-15, -13, 34, 30);
+        g.fillStyle = INK_STYLE ? '#6C6F6A' : 'rgba(20,48,88,0.95)'; g.strokeStyle = INK_STYLE ? '#1E1A17' : 'rgba(234,242,255,0.6)'; g.lineWidth = 2;
+        g.beginPath(); g.rect(-17, -14, 34, 28); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(-17, -4); g.lineTo(17, -4); g.moveTo(-17, 6); g.lineTo(17, 6); g.lineWidth = 1; g.stroke();
+        g.restore();
+        for (let q = 0; q < 8; q++) nug(cx + (rnd() - 0.5) * 32, cy + (rnd() - 0.5) * 24, 5 + rnd() * 3.5);
+        // buffer stop
+        g.strokeStyle = railC; g.lineWidth = 3;
+        const nx = -Math.sin(ca); const ny = Math.cos(ca);
+        g.beginPath(); g.moveTo(ex - nx * 16, ey - ny * 16); g.lineTo(ex + nx * 16, ey + ny * 16); g.stroke();
+      }
+      // loose nugget piles further out
+      for (let i = 0; i < 9; i++) {
+        const a = rnd() * TAU; const r = 300 + rnd() * (R - 340);
+        const x = Math.cos(a) * r; const y = Math.sin(a) * r;
+        for (let q = 0; q < 3 + Math.floor(rnd() * 3); q++) nug(x + (rnd() - 0.5) * 26, y + (rnd() - 0.5) * 18, 4 + rnd() * 3.5);
+      }
+    }
     if (site.snow) { // drifts and frost sparkle
       for (let i = 0; i < 26; i++) {
         g.globalAlpha = INK_STYLE ? 0.55 : 0.18;
