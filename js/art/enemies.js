@@ -303,6 +303,65 @@
     )
   };
 
+  // ---- Salvage Rig bosses (new for the 15-wave run; the classic game never uses these keys) ----
+  // Brood Queen: a bloated hive mother, egg sacs glowing on her back, a little crown
+  EN.boss_brood = wrap(
+    legPair('M30 62 Q14 60 8 72', C.purpleD, 3.2) + legPair('M32 70 Q20 78 16 90', C.purpleD, 3.2) + legPair('M34 52 Q18 44 10 50', C.purpleD, 3.2) +
+    part('M20 66 Q18 40 48 36 Q78 40 76 66 Q74 90 48 92 Q22 90 20 66Z', C.pink, { sh: 'M62 40 Q78 46 76 66 Q74 88 50 92 Q70 76 62 40Z', hl: 'M27 58 Q30 46 40 42 Q32 50 32 62Z' }) +
+    cracks('M26 72 Q48 80 70 72 M28 82 Q48 88 68 82') +
+    [[36, 62, 6], [52, 58, 7], [62, 70, 5.5], [42, 76, 5]].map(([x, y, r]) => part(circ(x, y, r), C.lavaL, { w: 2.2, hl: circ(x - r * 0.35, y - r * 0.35, r * 0.35), hlo: 0.6 })).join('') +
+    part('M32 38 Q32 14 48 14 Q64 14 64 38 Q48 44 32 38Z', C.purple, { sh: 'M56 16 Q64 22 64 38 L56 40 Q60 26 56 16Z' }) +
+    eye(41, 27, 5.5, 3.6, { col: C.hatYL, dx: 0.8 }) + eye(55, 27, 5.5, 3.6, { col: C.hatYL, dx: 0.8 }) + brows('M35 21 L45 24 M61 21 L51 24', 2.6) +
+    part('M38 36 L42 40 L46 36 L50 40 L54 36 L58 40', 'none', { w: 2 }) +
+    part('M36 15 L38 5 L43 11 L48 3 L53 11 L58 5 L60 15Z', C.gold, { w: 2.4, sh: 'M48 3 L53 11 L58 5 L60 15 L48 15Z', shc: C.goldD })
+  );
+  // Bedrock Wyrm: a tunnelling worm seen head-on, a round maw ringed with drill teeth
+  EN.boss_worm = wrap(
+    part('M14 80 Q8 56 20 38 Q34 16 48 16 Q62 16 76 38 Q88 56 82 80 Q66 92 48 92 Q30 92 14 80Z', C.brown, { sh: 'M66 24 Q86 44 82 80 Q70 90 56 92 Q80 64 66 24Z', hl: 'M20 56 Q24 38 36 28 Q28 42 28 58Z' }) +
+    cracks('M18 62 Q48 54 78 62 M16 74 Q48 66 80 74 M24 44 Q48 36 72 44') +
+    part(circ(48, 58, 21), C.brownD, { w: 2.8 }) +
+    part(circ(48, 58, 14), DEEP, { w: 2.4 }) +
+    Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; const x0 = 48 + Math.cos(a) * 20; const y0 = 58 + Math.sin(a) * 20; const x1 = 48 + Math.cos(a) * 11; const y1 = 58 + Math.sin(a) * 11; const ax = Math.cos(a + 0.3) * 6; const ay = Math.sin(a + 0.3) * 6;
+      return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} L${x1.toFixed(1)} ${y1.toFixed(1)} L${(x0 + ax).toFixed(1)} ${(y0 + ay).toFixed(1)}Z" fill="${C.steelL}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/>`; }).join('') +
+    part(circ(48, 58, 5), C.lava, { w: 1.6 }) +
+    eye(30, 30, 5, 3.4, { col: C.lavaL, dx: 0.5 }) + eye(66, 30, 5, 3.4, { col: C.lavaL, dx: -0.5 }) + brows('M23 24 L35 28 M73 24 L61 28', 2.8)
+  );
+  // Storm Titan: a walking tesla tower, copper coils and a crackling crown
+  EN.boss_storm = wrap(
+    legPair('M34 74 L24 92', C.steelDD, 4) +
+    part('M24 78 L30 40 L66 40 L72 78Z', C.blue, { sh: 'M58 40 L66 40 L72 78 L62 78Z', hl: 'M30 70 L34 46 L38 46 L34 70Z' }) +
+    [48, 58, 68].map((y) => part(`M27 ${y} L69 ${y} L70 ${y + 5} L26 ${y + 5}Z`, C.orange, { w: 2 })).join('') +
+    part('M32 40 L36 22 L60 22 L64 40Z', C.steelD, { sh: 'M54 22 L60 22 L64 40 L57 40Z' }) +
+    part('M38 26 L58 26 L56 34 L40 34Z', DEEP, { w: 2.2 }) + eye(44, 30, 4.5, 3, { col: C.screen }) + eye(53, 30, 4.5, 3, { col: C.screen }) +
+    part(circ(48, 12, 8), C.blueL, { w: 2.6, hl: circ(45, 9, 3), hlo: 0.7 }) +
+    L('M40 12 L30 6 L34 12 L22 10 M56 12 L66 6 L62 12 L74 10 M48 4 L46 -2', C.hatYL, 2.4) +
+    L('M20 50 L12 44 L16 52 L6 50 M76 50 L84 44 L80 52 L90 50', C.screen, 2.4) +
+    rivet(30, 74) + rivet(66, 74)
+  );
+  // Bulwark Phalanx: an armoured siege crab behind a huge riveted tower shield
+  EN.boss_phalanx = wrap(
+    legPair('M28 70 Q12 72 8 86', C.steelDD, 3.4) + legPair('M30 60 Q14 56 6 64', C.steelDD, 3.4) +
+    part('M22 72 Q20 40 48 32 Q76 40 74 72 Q48 84 22 72Z', C.steel, { sh: 'M62 38 Q76 46 74 72 Q66 76 58 78 Q72 60 62 38Z', hl: 'M28 62 Q30 46 40 40 Q34 50 34 64Z' }) +
+    part('M36 42 L60 42 L58 52 L38 52Z', DEEP, { w: 2.2 }) + eye(43, 47, 4.5, 3, { col: C.lava }) + eye(53, 47, 4.5, 3, { col: C.lava }) +
+    part('M10 52 Q12 26 30 20 L30 88 Q12 82 10 52Z', C.gold, { sh: 'M22 22 L30 20 L30 88 L22 85Z', shc: C.goldD, w: 2.8 }) +
+    part('M86 52 Q84 26 66 20 L66 88 Q84 82 86 52Z', C.gold, { sh: 'M74 22 L66 20 L66 88 L74 85Z', shc: C.goldD, w: 2.8 }) +
+    rivet(18, 36) + rivet(18, 54) + rivet(18, 72) + rivet(78, 36) + rivet(78, 54) + rivet(78, 72) +
+    part('M40 32 L48 16 L56 32Z', C.red, { w: 2.4 })
+  );
+  // The Core Colossus: the final boss, a molten heart in a crown of drills, three eyes
+  EN.boss_colossus = wrap(
+    Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2 - Math.PI / 2; const x = 48 + Math.cos(a) * 34; const y = 50 + Math.sin(a) * 34; const tx = 48 + Math.cos(a) * 47; const ty = 50 + Math.sin(a) * 47; const px = Math.cos(a + Math.PI / 2) * 6; const py = Math.sin(a + Math.PI / 2) * 6;
+      return part(`M${(x + px).toFixed(1)} ${(y + py).toFixed(1)} L${tx.toFixed(1)} ${ty.toFixed(1)} L${(x - px).toFixed(1)} ${(y - py).toFixed(1)}Z`, C.steelL, { w: 2.2 }); }).join('') +
+    part(circ(48, 50, 36), C.redD, { w: 3, sh: 'M70 22 A36 36 0 0 1 48 86 Q74 62 70 22Z', shc: '#5A1A16' }) +
+    part(circ(48, 50, 28), C.red, { w: 2.4, hl: 'M26 46 Q28 30 42 24 Q32 34 32 48Z' }) +
+    L('M24 58 Q36 52 40 62 M72 40 Q62 46 58 36 M50 78 Q46 68 56 66', C.lava, 3) +
+    part(circ(48, 52, 15), DEEP, { w: 2.4 }) +
+    eye(48, 52, 10, 6.5, { col: C.lavaL, slit: true, r: 4, dx: 0 }) +
+    eye(34, 34, 5, 3.4, { col: C.hatYL, dx: 0.6 }) + eye(62, 34, 5, 3.4, { col: C.hatYL, dx: -0.6 }) +
+    brows('M27 28 L39 32 M69 28 L57 32', 2.8) +
+    part('M38 72 L42 76 L46 72 L50 76 L54 72 L58 76', 'none', { w: 2 })
+  );
+
   function wrap(inner) {
     return window.MM.Art.wrap(inner);
   }

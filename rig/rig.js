@@ -33,10 +33,19 @@
   // ---- Rig ------------------------------------------------------------------------
   const HULL_R = 64;
   const SLOT_R = 92;
-  // 8 slots around the hull; N/E/S/W open at the start, diagonals unlock later
-  const SLOT_ANGS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => -Math.PI / 2 + (k * Math.PI) / 4);
+  // 8 slots around the hull (N/E/S/W open at the start, diagonals unlock early), plus 4 OUTRIGGER slots on long
+  // booms between them (indices 8-11) that open later in the run
+  const OUT_R = 152;
+  const SLOT_ANGS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => -Math.PI / 2 + (k * Math.PI) / 4).concat([0, 2, 4, 6].map((k) => -Math.PI / 2 + ((k + 0.5) * Math.PI) / 4));
+  const SLOT_RS = SLOT_ANGS.map((a, i) => (i < 8 ? SLOT_R : OUT_R));
   const START_OPEN = [0, 2, 4, 6];
-  const UNLOCK_AFTER = { 1: 1, 2: 5, 3: 3, 4: 7 }; // after wave N, open slot index (so a new part always has room)
+  const UNLOCK_AFTER = { 1: 1, 2: 5, 4: 3, 5: 7, 7: 8, 9: 10, 11: 9, 13: 11 }; // after wave N, open slot index (so a new part always has room)
+  // who sits next to whom: the inner ring links round, and each outrigger links to the two inner slots it sits between
+  // (outrigger 8 sits between inner 0 and 1, 9 between 2 and 3, and so on)
+  const NEIGH = SLOT_ANGS.map((a, i) => (i < 8 ? [(i + 7) % 8, (i + 1) % 8, 8 + Math.floor(i / 2)] : [(i - 8) * 2, (i - 8) * 2 + 1]));
+  const PAIRS = [];
+  NEIGH.forEach((ns, i) => ns.forEach((j) => { if (j > i) PAIRS.push([i, j]); }));
+  const nb = (i) => NEIGH[i] || [];
   const DIRS = [
     { name: 'NORTH', ang: -Math.PI / 2 }, { name: 'NORTH-EAST', ang: -Math.PI / 4 }, { name: 'EAST', ang: 0 }, { name: 'SOUTH-EAST', ang: Math.PI / 4 },
     { name: 'SOUTH', ang: Math.PI / 2 }, { name: 'SOUTH-WEST', ang: (3 * Math.PI) / 4 }, { name: 'WEST', ang: Math.PI }, { name: 'NORTH-WEST', ang: (-3 * Math.PI) / 4 }
@@ -149,10 +158,10 @@
   const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'sentry', 'mine', 'barricade', 'pylon'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
-    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo', pylon: 'Place 5 field defenses in one run' };
+    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill 8 slots in one run', rocket: 'Clear wave 10', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo', pylon: 'Place 5 field defenses in one run' };
   const RIGS = {
     prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'The all-rounder. Mix lots of different parts.' },
-    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
+    bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 6', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
     overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
     golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'The show-off. Starts with a Gatling Rig already evolved.' },
@@ -196,7 +205,7 @@
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
       ink: {}, bp: {} },
-    frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 4', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
+    frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 6', twist: 'Enemies are 10% slower, but every wave has an extra pack.',
       ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
       bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
     magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents erupt now and then, burning any enemy standing on them.',
@@ -314,7 +323,7 @@
     { id: 'b', ico: '🥉', name: 'Bronze', how: 'Win a run here' },
     { id: 's', ico: '🥈', name: 'Silver', how: 'Win here on Hazard 3 or higher' },
     { id: 'g', ico: '🥇', name: 'Gold', how: 'Score 25,000 in one run here' },
-    { id: 'e', ico: '💎', name: 'Diamond', how: 'Reach Endless wave 15 here' }
+    { id: 'e', ico: '💎', name: 'Diamond', how: 'Reach Endless wave 20 here' }
   ];
   const GOLD_SCORE = 25000;
   // Feats: one-time achievements, each pays 50 scrap. Checked at the end of a run (r = run facts, sv = save).
@@ -328,7 +337,7 @@
     { id: 'contracts', ico: '📜', name: 'Contract Killer', desc: '3 contracts in one run', ok: (r) => r.contracts >= 3 },
     { id: 'melt', ico: '☢', name: 'Triple Meltdown', desc: '3 Meltdowns in one run', ok: (r) => r.meltdowns >= 3 },
     { id: 'goblin', ico: '💰', name: 'Goblin Hunter', desc: 'Catch 5 Loot Goblins (all runs)', ok: (r, sv) => sv.rec.goblins >= 5 },
-    { id: 'deep', ico: '∞', name: 'Deep Diver', desc: 'Reach Endless wave 12', ok: (r) => r.endless && r.wave >= 12 },
+    { id: 'deep', ico: '∞', name: 'Deep Diver', desc: 'Reach Endless wave 20', ok: (r) => r.endless && r.wave >= 20 },
     { id: 'dark', ico: '🔦', name: 'Lights Out', desc: 'Win in the Deep Shaft', ok: (r) => r.won && r.site === 'shaft' },
     { id: 'hz5', ico: '☠', name: 'Hazard Pro', desc: 'Win on Hazard 5', ok: (r) => r.won && r.hz >= 5 },
     { id: 'glass', ico: '✧', name: 'Glass Jaw', desc: 'Win with the Glass Cannon perk', ok: (r) => r.won && r.perks.includes('glass') },
@@ -388,7 +397,7 @@
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
   // endless: enemies keep getting faster and tougher past wave 6
   const spdMul = (w) => (w <= WAVES ? SPD_MUL[w] : Math.min(1.9, SPD_MUL[WAVES] + (w - WAVES) * 0.06));
-  const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_pyroclast', 'boss_quantum'];
+  const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_colossus'];
   function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function dailyInfo(key = todayKey()) {
     let h = 7;
@@ -488,21 +497,19 @@
     void_weaver: { hp: 55, spd: 44, dmg: 6, r: 17, kind: 'spit', stop: 300, drain: 6 },
     loot_goblin: { hp: 80, spd: 125, dmg: 0, r: 15, kind: 'runner', loot: true },
     supply_crate: { hp: 60, spd: 0, dmg: 0, r: 18, kind: 'crate', crate: true },
-    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds into your hull and calls Scrap Mites. Repulse it off!' },
+    brood_egg: { hp: 34, spd: 0, dmg: 0, r: 15, kind: 'egg', egg: true },
+    boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', summon: true, boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR', tip: 'Grinds into your hull and calls Scrap Mites. Repulse it off!' },
     boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT', tip: 'Armoured. Drops shell barrages on red circles: kill it fast.' },
     boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH', tip: 'Fires fans of fireballs from range. Shields soak them.' },
-    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Keep turning!' }
+    boss_quantum: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 340, boss: true, tier: 2, name: 'QUANTUM HERALD', tip: 'Warps to a new side (cyan ring) and fires twin beams. Keep turning!' },
+    boss_brood: { hp: 820, spd: 24, dmg: 6, r: 42, kind: 'boss_brood', stop: 330, orbit: 0.16, boss: true, tier: 1, name: 'THE BROOD QUEEN', tip: 'Lays eggs that hatch into mites. Shoot the eggs!' },
+    boss_worm: { hp: 780, spd: 34, dmg: 16, bite: 7, r: 40, kind: 'charge', burrow: true, boss: true, tier: 1, name: 'BEDROCK WYRM', tip: 'Burrows, pops up on a new side and charges. Watch the red line!' },
+    boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Circles the rig and calls lightning on blue circles. Turn a Shield into it.' },
+    boss_phalanx: { hp: 2000, spd: 22, dmg: 12, r: 44, kind: 'boss_phalanx', stop: 300, armor: 2, phalanx: true, boss: true, tier: 2, name: 'BULWARK PHALANX', tip: 'Its gold shield swings round. Hit it when the shield faces away!' },
+    boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'The final boss. It uses every trick. Save your Overdrive for it!' }
   };
   // which sprite each enemy uses (most share their own name)
   const ENEMY_SPRITE = { boss_dreadnought: 'elite_dreadnought' };
-  const ROSTER = [null,
-    ['scrap_mite'],
-    ['scrap_mite', 'geode_brute'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem'],
-    ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem', 'quantum_stalker']
-  ];
   // per run: enemies join in a shuffled order inside their tier (easy ones early, nasty ones late),
   // and one late enemy sits the run out, so the waves don't unfold the same way twice
   function rollRoster(R) {
@@ -510,17 +517,30 @@
     const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp']);
     const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder']);
     const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker']);
-    const adds = [[], ['scrap_mite'], [early[0]], [early[1], early[2]], [early[3], mid[0], mid[1]], [mid[2], late[0]], [late[1]]];
+    return rosterFrom(early, mid, late);
+  }
+  // 15 waves: a new enemy joins most waves (none on boss waves), and one late enemy sits the run out
+  function rosterFrom(early, mid, late) {
+    const adds = [[], ['scrap_mite'], [early[0]], [early[1]], [early[2]], [early[3]], [], [mid[0]], [mid[1]], [], [mid[2]], [late[0]], [], [late[1]], [], []];
     const out = [null];
     for (let w = 1; w <= WAVES; w++) out.push((out[w - 1] || []).concat(adds[w]));
     return out;
   }
-  // per run: each boss slot is the dig site's own boss or its same-tier rival
+  // per run: five bosses (waves 3, 6, 9, 12, 15). The first of each tier is the dig site's own boss half the time;
+  // the second is a different one from the same tier; wave 15 is always the Core Colossus.
+  const BOSS_T1 = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm'];
+  const BOSS_T2 = ['boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx'];
   function rollBosses(site, R) {
     const sb = site.bosses || ['boss_excavator', 'boss_pyroclast'];
-    const rival = { boss_excavator: 'boss_dreadnought', boss_dreadnought: 'boss_excavator', boss_pyroclast: 'boss_quantum', boss_quantum: 'boss_pyroclast' };
-    return sb.map((b) => (R() < 0.5 ? b : rival[b] || b));
+    const two = (own, pool) => {
+      const a = R() < 0.5 ? own : pool[Math.floor(R() * pool.length)];
+      const rest = pool.filter((b) => b !== a);
+      return [a, rest[Math.floor(R() * rest.length)]];
+    };
+    return [...two(sb[0], BOSS_T1), ...two(sb[1], BOSS_T2), 'boss_colossus'];
   }
+  // boss HP by wave: the second boss of each tier comes back tougher
+  const BOSS_MUL = { 3: 1, 6: 1.6, 9: 1.1, 12: 1.55, 15: 1.3 };
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
     vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
@@ -547,11 +567,25 @@
     boss_excavator: ['MK-IX Core Excavator', 'Boss. Grinds into the hull and calls Scrap Mites.'],
     boss_dreadnought: ['Iron Dreadnought', 'Boss. Armoured, drops shell barrages.'],
     boss_pyroclast: ['Pyroclast Matriarch', 'Boss. Fires fans of fireballs from range.'],
-    boss_quantum: ['Quantum Herald', 'Boss. Warps around the rig and fires twin beams.']
+    boss_quantum: ['Quantum Herald', 'Boss. Warps around the rig and fires twin beams.'],
+    brood_egg: ['Brood Egg', 'Laid by the Brood Queen. Hatches into three mites unless you pop it.'],
+    boss_brood: ['The Brood Queen', 'Boss. Circles at range and lays eggs that hatch into mites.'],
+    boss_worm: ['Bedrock Wyrm', 'Boss. Burrows under the rig, surfaces on a new side and charges.'],
+    boss_storm: ['Storm Titan', 'Boss. Circles the rig and calls lightning onto the hull.'],
+    boss_phalanx: ['Bulwark Phalanx', 'Boss. A swinging gold shield blocks hits from the front.'],
+    boss_colossus: ['The Core Colossus', 'Final boss. Fireballs, barrages, beams and escorts, in turn.']
   };
-  const WAVES = 6;
+  const WAVES = 15;
+  // STAGE: how hard a wave is. A 15-wave run climbs a little each wave (wave 15 sits a bit past where the old
+  // 6-wave run ended, since you have more parts by then). Endless keeps climbing a full step per wave.
+  const STAGE_K = 0.55;
+  const STAGE_MAX = 1 + (WAVES - 1) * STAGE_K;
+  const stageOf = (w) => 1 + (Math.min(w, WAVES) - 1) * STAGE_K + Math.max(0, w - WAVES);
+  const ST = () => stageOf((G && G.wave) || 1);
+  const PICK2_UNTIL = 3; // waves 2..4 give two picks, later waves one
   // enemies get clearly faster every wave
-  const SPD_MUL = [1, 0.7, 0.85, 1.0, 1.15, 1.3, 1.45];
+  const SPD_MUL = [1].concat(Array.from({ length: WAVES }, (_, k) => +(0.7 + k * 0.055).toFixed(3)));
+  const ROSTER = rosterFrom(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp'], ['mortar_crab', 'shield_drone', 'swarm_brooder'], ['laser_sentinel', 'shield_golem', 'quantum_stalker']);
 
   // ---- Canvas & view --------------------------------------------------------------------
   const cv = $('game');
@@ -604,7 +638,8 @@
     const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
     camT = now;
     const placingRig = G && G.state === 'placing' && G.placing && PARTS[G.placing] && !PARTS[G.placing].field;
-    const want = placingRig ? clamp(0.95 / S, 1, 3.4) : 1;
+    // pull back a little once an outrigger slot is open, so the long booms still fit on a phone
+    const want = placingRig ? clamp((G.slots.some((s, i) => i >= 8 && s.open) ? 0.8 : 0.95) / S, 1, 3.4) : 1;
     camZ += (want - camZ) * Math.min(1, dt * 7);
     if (Math.abs(want - camZ) < 0.002) camZ = want;
   }
@@ -641,7 +676,7 @@
     return p;
   }
   function newGame(opts = {}) {
-    const slots = SLOT_ANGS.map((ang, i) => ({ ang, part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
+    const slots = SLOT_ANGS.map((ang, i) => ({ ang, r: SLOT_RS[i], part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
     const sv = loadSave();
     const daily = opts.daily ? dailyInfo() : opts.weekly ? weeklyInfo() : null;
     const rigId = daily ? daily.rig : sv.choice;
@@ -659,13 +694,13 @@
     const hull = Math.round((def.hp + sv.ws.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
       seenBefore: new Set(sv.seen || []),
-      ghost: (sv.pace || {})[daily ? daily.key : `${siteId}:${chill ? 'chill' : hz.level}`] || null,
+      ghost: (sv.pace || {})[daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`] || null,
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
       contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
-      paceKey: daily ? daily.key : `${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
+      paceKey: daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
@@ -678,13 +713,15 @@
     // the first (guided) run and the seeded Daily / Weekly stay as they are
     G.slots.forEach((q) => { if (q.part && q.part.type === 'shield') shieldHull(); });
     if (!daily && !G.tut) rollRunDraw(sv);
-    if (!G.tut) { G.roster = rollRoster(G.rng); G.bosses = rollBosses(G.site, G.rng); }
+    if (!G.tut) G.roster = rollRoster(G.rng);
+    G.bosses = rollBosses(G.site, G.rng || Math.random);
   }
 
   // ---- Slots ----------------------------------------------------------------------------------
   function slotWorld(i) {
     const a = G.rig.angle + G.slots[i].ang;
-    return { x: Math.cos(a) * SLOT_R, y: Math.sin(a) * SLOT_R, a };
+    const r = G.slots[i].r || SLOT_R;
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r, a, r };
   }
   const rigTypes = () => new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
   function refreshMix(announce) {
@@ -727,7 +764,7 @@
     if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
     if (G.surgeT > 0) r *= 1.4;
     G.idRate = r;
-    G.slots.forEach((s, i) => { if (s.part) s.part._spot = isRig('navigator') && (i === 0 || i === 1 || i === 7); });
+    G.slots.forEach((s, i) => { if (s.part) s.part._spot = isRig('navigator') && (i === 0 || i === 1 || i === 7 || i === 8 || i === 11); });
   }
   // Bastion: every Shield on the rig adds hull
   function shieldHull(n = 1) {
@@ -755,8 +792,9 @@
     const prev = w > WAVES ? roster : rosterFor(w - 1);
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
-    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
-    const gap = Math.max(2.0, 4.2 - w * 0.4);
+    const st = stageOf(w);
+    const n = 3 + Math.round(st) + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
+    const gap = Math.max(2.0, 4.2 - st * 0.4);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
     // directions are shuffled per run (Daily/Weekly: per challenge, so everyone faces the same ones).
     // The pick screen previews the next wave's order, so you can still plan, just not memorize.
@@ -768,7 +806,7 @@
       if (dir === lastDir) dir = spick(pool.filter((d) => d !== lastDir));
       lastDir = dir;
       const R = (G && G.rng) || Math.random;
-      const count = 2 + Math.ceil(w * 0.8) + Math.floor(R() * 2);
+      const count = 2 + Math.ceil(st * 0.8) + Math.floor(R() * 2);
       const types = [];
       for (let c = 0; c < count; c++) {
         if (fresh.length && c === 0 && k % 2 === 0) types.push(fresh[(k / 2) % fresh.length]);
@@ -778,15 +816,14 @@
     }
     let boss = null;
     const sb = (G && G.bosses) || (G && G.site && G.site.bosses) || ['boss_excavator', 'boss_pyroclast'];
-    if (w === 3) boss = sb[0];
-    if (w === WAVES) boss = sb[1];
+    if (w <= WAVES && w % 3 === 0) boss = sb.length >= 5 ? sb[w / 3 - 1] : (w === WAVES ? 'boss_colossus' : w <= 6 ? sb[0] : sb[1]);
     if (w > WAVES && w % 3 === 0) boss = ALL_BOSSES[(w / 3) % ALL_BOSSES.length];
     if (boss) pushes.splice(2, 0, { t: pushes[Math.min(2, pushes.length - 1)].t + gap / 2, dir: spick(DIRS), types: [boss], boss: true, announced: false, spawned: 0, done: false });
     pushes.sort((a, b) => a.t - b.t);
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
   }
   // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
-  const warnLead = () => Math.max(1.1, 2.4 - G.wave * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
+  const warnLead = () => Math.max(1.1, 2.4 - ST() * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
   const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
   // PERFECT READ: the gold notch (front) already faces a pack as it arrives
   function checkRead(p) {
@@ -870,7 +907,7 @@
       e.latched = false;
       e.x = Math.cos(a) * (d + out); e.y = Math.sin(a) * (d + out);
       if (!e.d.boss) { e.state = 'stun'; e.stateT = 0.8; }
-      hitEnemy(e, (15 + G.wave * 3) * (mk2 ? 2 : 1) * (isRig('pulsar') ? 1.5 : 1));
+      hitEnemy(e, (15 + ST() * 3) * (mk2 ? 2 : 1) * (isRig('pulsar') ? 1.5 : 1));
       hits++;
     });
     if (hits >= 6) unlock('rig', 'pulsar');
@@ -918,14 +955,14 @@
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
-    const elite = !d.boss && !d.crate && !d.loot && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
+    const elite = !d.boss && !d.crate && !d.loot && !d.egg && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
     const deep = Math.max(0, G.wave - WAVES);
-    const hpMul = (d.boss ? G.hz.boss * (1 + deep * 0.18) : (1 + (G.wave - 1) * 0.1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp;
+    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp;
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
     const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
-      flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
+      flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null, tdir: Math.random() < 0.5 ? -1 : 1 };
     // elite affixes: from Hazard 3 (and in Endless) elites roll a trait you can read from its icon
     if (elite && (G.hz.level >= 3 || G.endless)) {
       const af = ['swift', 'armored', 'regen', 'splitter'][Math.floor(Math.random() * 4)];
@@ -946,7 +983,8 @@
 
   // ---- Damage ------------------------------------------------------------------------------------
   function hitEnemy(e, dmg, crit = false) {
-    if (e.hp <= 0) return;
+    if (e.hp <= 0 || e.under) return;
+    if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (hasPerk('closecall') && e.x * e.x + e.y * e.y < 230 * 230) dmg *= 1.3;
     if (hasPerk('killzone') && G.field.some((f) => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < 150 * 150)) dmg *= 1.3;
@@ -989,7 +1027,7 @@
     SFX('bossWarn');
     const ang = Math.atan2(e.y, e.x);
     const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
-    if (!G.chill) for (let k = 0; k < 3 + Math.floor(G.wave / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
+    if (!G.chill) for (let k = 0; k < 3 + Math.floor(ST() / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
   function killEnemy(e) {
     G.kills++;
@@ -998,7 +1036,7 @@
     if (hasPerk('drill')) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 1);
     if (hasPerk('chain') && !e.d.boss) {
       G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 60, life: 0.25, max: 0.25, col: P.gold });
-      G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + G.wave * 2); });
+      G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + ST() * 2); });
     }
     addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50) * (hasPerk('midas') ? 1.5 : 1));
     if (hasPerk('midas') && e.elite) G.od.charge = Math.min(odT(3), G.od.charge + 10);
@@ -1091,7 +1129,7 @@
       damageHull(dmg * (1 - soak));
       if (sh.lvl >= 3 || specVal('shield', 'reflect')) {
         const mir = hasPerk('mirror');
-        const rd = (sh.lvl >= 3 ? 30 : 14 + sh.lvl * 6 + G.wave * 2) * (mir ? 3 : 1) * (G.idDmg || 1);
+        const rd = (sh.lvl >= 3 ? 30 : 14 + sh.lvl * 6 + ST() * 2) * (mir ? 3 : 1) * (G.idDmg || 1);
         G.shots.push({ x: Math.cos(a) * (SLOT_R + 24), y: Math.sin(a) * (SLOT_R + 24), vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, dmg: rd, life: 1.1, r: mir ? 8 : 6, pierce: mir ? 3 : 0, hit: mir ? new Set() : undefined });
       }
       SFX('deploy');
@@ -1106,7 +1144,7 @@
     let best = null;
     let bd = Infinity;
     for (const e of G.enemies) {
-      if (e.hp <= 0 || e.spawnT < 0.3) continue;
+      if (e.hp <= 0 || e.spawnT < 0.3 || e.under) continue;
       const dx = e.x - pos.x;
       const dy = e.y - pos.y;
       const d = Math.hypot(dx, dy);
@@ -1130,12 +1168,12 @@
       if (!p || p.type !== 'booster') return;
       const r = p.lvl >= 3 ? 1.6 : 1.3 + (p.lvl - 1) * 0.1;
       const dm = (p.lvl >= 3 ? 1.25 : 1) + specVal('booster', 'boostDmg');
-      [(i + 1) % 8, (i + 7) % 8].forEach((j) => { const q = G.slots[j].part; if (q && q.type !== 'booster') { q._br += r - 1; q._bd += dm - 1; } });
+      nb(i).forEach((j) => { const q = G.slots[j] && G.slots[j].part; if (q && q.type !== 'booster') { q._br += r - 1; q._bd += dm - 1; } });
     });
     // neighbour links
-    G.slots.forEach((s, i) => {
-      const a = s.part;
-      const b = G.slots[(i + 1) % 8].part;
+    PAIRS.forEach(([i, j]) => {
+      const a = G.slots[i] && G.slots[i].part;
+      const b = G.slots[j] && G.slots[j].part;
       const ln = a && b && linkOf(a.type, b.type);
       if (!ln) return;
       const lk = hasPerk('linkage') ? 2 : 1;
@@ -1564,7 +1602,7 @@
         G.fx.push({ x: v.x, y: v.y, vx: 0, vy: 0, life: 0.25, max: 0.25, kind: 'flash', size: 110 });
         for (let k = 0; k < 10; k++) fire(v.x + rand(-40, 40), v.y + rand(-40, 40), rand(14, 24));
         G.rings.push({ x: v.x, y: v.y, r: 10, maxR: 90, life: 0.4, max: 0.4, col: '#FF7A2E' });
-        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - v.x, e.y - v.y) < 75 + e.d.r) hitEnemy(e, 40 + G.wave * 8); });
+        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - v.x, e.y - v.y) < 75 + e.d.r) hitEnemy(e, 40 + ST() * 8); });
         decal(v.x, v.y, 50, 'scorch');
         G.shake = Math.max(G.shake, 3);
         SFX('explode');
@@ -1663,7 +1701,7 @@
         e.grindT -= dt;
         e.latchT = (e.latchT || 0) + dt;
         // grinding gets harsher the longer something clings, so no clinger can stall a wave forever
-        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + G.wave * 0.5) * (hasPerk('spikes') ? 3 : 1) * (1 + e.latchT / 8)); }
+        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + ST() * 0.5) * (hasPerk('spikes') ? 3 : 1) * (1 + e.latchT / 8)); }
         if (e.hp <= 0) continue;
         e.chewT -= dt * slowMul;
         if (e.chewT <= 0) {
@@ -1672,10 +1710,11 @@
           impactAt(e.la, d.bite || d.dmg, false); // clinging bites are smaller than rams/shots
           sparks(e.x * 0.85, e.y * 0.85, 3, P.danger);
         }
-        if (d.boss && !d.barrage && (e.atkT -= dt) <= 0) {
+        if (d.summon && (e.atkT -= dt) <= 0) {
           e.atkT = 6;
           for (let k = 0; k < 3; k++) spawnEnemy('scrap_mite', Math.atan2(e.y, e.x) + rand(-0.6, 0.6));
         }
+        if (d.burrow && e.latchT > (e.enraged ? 3.2 : 4.5)) wyrmDive(e);
         continue;
       }
       const dist = Math.hypot(e.x, e.y);
@@ -1711,6 +1750,40 @@
         G.marks.push({ ring: true, x: tx, y: ty, r: 26, life: 0.6, max: 0.6, col: P.cool,
           onDone: () => { if (!G || e.hp <= 0) return; e.blinking = false; if (e.latched) return; sparks(e.x, e.y, 6, P.cool); e.x = tx; e.y = ty; sparks(tx, ty, 8, P.cool); SFX('dash'); } });
       }
+      // Brood egg: sits where it landed and hatches into mites unless it is popped first
+      if (d.kind === 'egg') {
+        e.life = (e.life || 0) + dt * slowMul;
+        if (e.life > (G.chill ? 4.2 : 3.2)) {
+          e.hp = 0;
+          burst(e.x, e.y, 10, '#F5D676', 140);
+          for (let k = 0; k < 3; k++) { const m = spawnEnemy('scrap_mite', ang); m.x = e.x + rand(-14, 14); m.y = e.y + rand(-14, 14); m.spawnT = 0.3; }
+          SFX('pet');
+        }
+        continue;
+      }
+      if (d.phalanx) e.shA = (e.shA === undefined ? ang + Math.PI : e.shA) + (e.enraged ? 1.35 : 0.9) * dt * slowMul;
+      // Bedrock Wyrm: dives underground, tunnels round to another side, then bursts up and charges
+      if (d.burrow) {
+        if (e.under && e.state !== 'under') e.under = false;
+        if (e.state === 'move' && dist < 470 && !e.dug) { e.dug = true; wyrmDive(e); }
+        if (e.state === 'under') {
+          e.stateT -= dt * slowMul;
+          const na = ang + e.tdir * (e.enraged ? 1.5 : 1.15) * dt * slowMul;
+          const nr = dist + clamp(290 - dist, -140 * dt, 140 * dt);
+          e.x = Math.cos(na) * nr; e.y = Math.sin(na) * nr;
+          if (Math.random() < 0.6) smoke(e.x + rand(-10, 10), e.y + rand(-10, 10), 1);
+          if (e.stateT <= 0) {
+            e.under = false;
+            e.state = 'windup'; e.stateT = G.chill ? 1.2 : 0.9;
+            const u2 = Math.hypot(e.x, e.y) || 1;
+            burst(e.x, e.y, 18, GFX.metalL, 200); smoke(e.x, e.y, 6);
+            G.rings.push({ x: e.x, y: e.y, r: 10, maxR: 90, life: 0.4, max: 0.4, col: P.danger });
+            G.shake = Math.max(G.shake, 7); SFX('seismic');
+            G.marks.push({ line: true, x: e.x, y: e.y, x2: (-e.x / u2) * (SLOT_R + 10), y2: (-e.y / u2) * (SLOT_R + 10), life: e.stateT, max: e.stateT, col: P.danger });
+          }
+          continue;
+        }
+      }
       if (d.kind === 'charge') {
         if (e.state === 'move') {
           const far = dist > 480 ? 2 : 1;
@@ -1727,7 +1800,8 @@
           if (Math.random() < 0.4) smoke(e.x, e.y, 1);
         }
       } else if (d.stop && dist <= stopFor(e)) {
-        e.x += -uy * 10 * dt; e.y += ux * 10 * dt;
+        const sw = d.orbit ? d.orbit * dist * (e.enraged ? 1.5 : 1) * slowMul * (e.tdir || 1) : 10;
+        e.x += -uy * sw * dt; e.y += ux * sw * dt;
         // shoved in too close by the crowd: back off to firing range (never sit inside the rig's guns)
         if (dist < stopFor(e) - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
         e.atkT -= dt * slowMul;
@@ -1872,17 +1946,105 @@
       });
     } else if (d.kind === 'boss_fan') {
       e.atkT = 3.2;
-      G.marks.push({ ring: true, x: e.x, y: e.y, r: 70, life: 0.7, max: 0.7, col: P.danger,
+      bossFan(e, 3);
+    } else if (d.kind === 'boss_brood') {
+      // The Brood Queen: lobs eggs between herself and the rig
+      e.atkT = e.enraged ? 3.4 : 4.6;
+      const n = e.enraged ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const a = ang + (k - (n - 1) / 2) * 0.55 + rand(-0.12, 0.12);
+        const rr = rand(200, 250);
+        const tx = Math.cos(a) * rr;
+        const ty = Math.sin(a) * rr;
+        G.marks.push({ ring: true, x: tx, y: ty, r: 22, life: 0.55 + k * 0.12, max: 0.55 + k * 0.12, col: '#F5D676',
+          onDone: () => { if (!G || e.hp <= 0) return; const egg = spawnEnemy('brood_egg', a); egg.x = tx; egg.y = ty; sparks(tx, ty, 6, '#F5D676'); SFX('deploy'); } });
+      }
+    } else if (d.kind === 'boss_storm') {
+      // Storm Titan: a sweep of lightning strikes along the hull, each one marked first
+      e.atkT = e.enraged ? 2.1 : 2.8;
+      stormStrikes(e, ang, e.enraged ? 4 : 3);
+    } else if (d.kind === 'boss_phalanx') {
+      // Bulwark Phalanx: two heavy shells either side of where it stands
+      e.atkT = e.enraged ? 2.6 : 3.4;
+      bossBarrage(e, [-0.35, 0.35], 44);
+    } else if (d.kind === 'boss_colossus') {
+      // The Core Colossus: cycles through the other bosses' tricks
+      e.atkT = e.enraged ? 2.2 : 2.9;
+      e.cyc = ((e.cyc === undefined ? -1 : e.cyc) + 1) % 4;
+      if (e.cyc === 0) bossFan(e, 4);
+      else if (e.cyc === 1) bossBarrage(e, e.enraged ? [-0.7, -0.23, 0.23, 0.7] : [-0.5, 0, 0.5], 40);
+      else if (e.cyc === 2) stormStrikes(e, ang, e.enraged ? 5 : 4);
+      else {
+        // calls escorts and shifts to another side
+        const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
+        if (!G.chill) for (let k = 0; k < 3; k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
+        const na = ang + (Math.random() < 0.5 ? -1 : 1) * rand(1.4, 2.2);
+        const dd = Math.hypot(e.x, e.y);
+        const tx = Math.cos(na) * dd;
+        const ty = Math.sin(na) * dd;
+        G.marks.push({ ring: true, x: tx, y: ty, r: 70, life: 1.1, max: 1.1, col: P.cool,
+          onDone: () => {
+            if (!G || e.hp <= 0) return;
+            burst(e.x, e.y, 16, P.danger, 200); e.x = tx; e.y = ty; burst(tx, ty, 16, P.danger, 200);
+            G.rings.push({ x: tx, y: ty, r: 10, maxR: 130, life: 0.5, max: 0.5, col: P.danger });
+            G.shake = Math.max(G.shake, 8); SFX('dash');
+          } });
+      }
+    }
+  }
+  // a fan of fireballs at the rig (Pyroclast, Colossus); half-width k gives 2k+1 shots
+  function bossFan(e, k) {
+    G.marks.push({ ring: true, x: e.x, y: e.y, r: 70, life: 0.7, max: 0.7, col: P.danger,
+      onDone: () => {
+        if (!G || e.hp <= 0) return;
+        const base = Math.atan2(-e.y, -e.x);
+        for (let j = -k; j <= k; j++) {
+          const a = base + j * (k > 3 ? 0.13 : 0.16);
+          G.eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg: e.d.dmg, r: 9, col: P.danger });
+        }
+        SFX('explode');
+      } });
+  }
+  // shells onto red circles on the hull, offsets relative to the side facing the boss
+  function bossBarrage(e, offs, r) {
+    const base = angDiff(Math.atan2(e.y, e.x), G.rig.angle);
+    offs.forEach((off, k) => {
+      const a = G.rig.angle + base + off + rand(-0.08, 0.08);
+      const mx = Math.cos(a) * SLOT_R;
+      const my = Math.sin(a) * SLOT_R;
+      const life = 1.25 + k * 0.18;
+      G.marks.push({ x: mx, y: my, r, life, max: life, col: P.danger,
+        onDone: () => { if (!G) return; dmgSrc = e.d.kind === 'boss_colossus' ? 'colossus' : 'phalanx'; impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), e.d.dmg, true); boom(mx, my, r); } });
+    });
+  }
+  // lightning strikes swept along the hull (blue circles first)
+  function stormStrikes(e, ang, n) {
+    const base = angDiff(ang, G.rig.angle);
+    const dir = e.tdir || 1;
+    for (let k = 0; k < n; k++) {
+      const a = G.rig.angle + base + dir * (k - (n - 1) / 2) * 0.48;
+      const mx = Math.cos(a) * SLOT_R;
+      const my = Math.sin(a) * SLOT_R;
+      const life = (G.chill ? 1.2 : 0.95) + k * 0.22;
+      G.marks.push({ x: mx, y: my, r: 34, life, max: life, col: P.cool,
         onDone: () => {
           if (!G || e.hp <= 0) return;
-          const base = Math.atan2(-e.y, -e.x);
-          for (let k = -3; k <= 3; k++) {
-            const a = base + k * 0.16;
-            G.eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg: d.dmg, r: 9, col: P.danger });
-          }
-          SFX('explode');
+          G.beams.push({ x1: e.x, y1: e.y, x2: mx, y2: my, life: 0.18, max: 0.18, w: 6, enemy: true });
+          G.rings.push({ x: mx, y: my, r: 6, maxR: 40, life: 0.25, max: 0.25, col: P.cool });
+          dmgSrc = e.d.kind === 'boss_colossus' ? 'colossus' : 'storm';
+          impactAt(angDiff(Math.atan2(my, mx), G.rig.angle), e.d.dmg, true);
+          SFX('zap');
         } });
     }
+  }
+  // Bedrock Wyrm goes underground (it can't be hit while it tunnels)
+  function wyrmDive(e) {
+    e.latched = false; e.latchT = 0;
+    e.state = 'under'; e.under = true;
+    e.stateT = G.chill ? 2.2 : e.enraged ? 1.4 : 1.8;
+    e.tdir = Math.random() < 0.5 ? -1 : 1;
+    smoke(e.x, e.y, 8); burst(e.x, e.y, 12, GFX.metalL, 160);
+    G.shake = Math.max(G.shake, 5); SFX('seismic');
   }
 
   // ---- Projectiles & effects --------------------------------------------------------------------------
@@ -2176,7 +2338,7 @@
     if (hasPerk('surge')) {
       G.enemies.forEach((e) => {
         if (e.hp <= 0 || Math.hypot(e.x, e.y) > 320 + e.d.r) return;
-        hitEnemy(e, 50 + G.wave * 15);
+        hitEnemy(e, 50 + ST() * 15);
         if (e.hp <= 0 || e.d.boss) return;
         e.latched = false; e.state = 'stun'; e.stateT = 0.6;
         const a = Math.atan2(e.y, e.x); e.x += Math.cos(a) * 70; e.y += Math.sin(a) * 70;
@@ -2334,7 +2496,7 @@
         const a = rand(0, TAU);
         const cr = spawnEnemy('supply_crate', a);
         const rr = rand(260, 380);
-        cr.x = Math.cos(a) * rr; cr.y = Math.sin(a) * rr; cr.drop = 1; cr.life = 0; cr.hp = cr.maxHp = 60 + G.wave * 15;
+        cr.x = Math.cos(a) * rr; cr.y = Math.sin(a) * rr; cr.drop = 1; cr.life = 0; cr.hp = cr.maxHp = 60 + ST() * 15;
         banner('SUPPLY DROP: shoot it open', 'good');
         SFX('deploy');
       }
@@ -2436,13 +2598,13 @@
     // the crew patches the hull between waves
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
-    if (G.wave >= 4) unlock('rig', 'bastion');
-    if (G.wave >= 4) unlock('site', 'frost');
-    if (G.wave >= 5) unlock('bp', 'rocket');
+    if (G.wave >= 6) unlock('rig', 'bastion');
+    if (G.wave >= 6) unlock('site', 'frost');
+    if (G.wave >= 10) unlock('bp', 'rocket');
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
     G.plan = planWave(G.wave + 1);
-    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1) + G.bonusPick + (hasPerk('workbench') ? 1 : 0);
+    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= PICK2_UNTIL ? 2 : 1) + G.bonusPick + (hasPerk('workbench') ? 1 : 0);
     if (hasPerk('airdrop')) airDrop();
     G.bonusPick = 0;
     music('menu');
@@ -2553,7 +2715,7 @@
     rc.time += Math.round(G.t - prevRec.t);
     G.recorded = { flawless: G.flawless || 0, goblins: G.goblins || 0, bossKills: G.bossKills || 0, t: G.t };
     const hzl = G.hz.level;
-    const scrap = Math.round(((cleared - G.paid.cleared) * 10 + (G.kills - G.paid.kills) / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
+    const scrap = Math.round(((cleared - G.paid.cleared) * 4 + (G.kills - G.paid.kills) / 12 + (won ? 60 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
     svk.scrap += scrap;
     // best scores: per dig site and difficulty, and per day for the Daily Dig
     const bkey = G.daily ? null : `${G.siteId}:${G.chill ? 'chill' : hzl}`;
@@ -2578,11 +2740,11 @@
       if (won || G.endless) earn('b');
       if ((won || G.endless) && !G.chill && hzl >= 3) earn('s');
       if (G.score >= GOLD_SCORE) earn('g');
-      if (G.endless && G.wave >= 15) earn('e');
+      if (G.endless && G.wave >= 20) earn('e');
     }
     // feats
     let links = 0;
-    G.slots.forEach((sl, i) => { const a = sl.part; const b = G.slots[(i + 1) % 8].part; if (a && b && linkOf(a.type, b.type)) links++; });
+    PAIRS.forEach(([i, j]) => { const a = G.slots[i].part; const b = G.slots[j].part; if (a && b && linkOf(a.type, b.type)) links++; });
     const run = { won, combo: G.bestCombo || 0, reads: G.reads || 0, flawless: G.flawless || 0, evolved: G.evolved || 0, links, contracts: G.contractsDone || 0,
       meltdowns: G.meltdowns || 0, endless: G.endless, wave: G.wave, site: G.siteId, hz: G.chill ? 0 : hzl, perks: G.perks, score: G.score };
     FEATS.forEach((f) => {
@@ -2827,7 +2989,7 @@
       SFX('deploy');
       G.rings.push({ x: w.x, y: w.y, r: 6, maxR: 44, life: 0.35, max: 0.35, col: P.line });
     }
-    if (G.slots.every((o) => o.part)) unlock('bp', 'booster');
+    if (G.slots.filter((o) => o.part).length >= 8) unlock('bp', 'booster');
     refreshMix(true);
     if (act !== 'upgrade') announceLinks(i);
     finishPlacement(evolved);
@@ -2838,7 +3000,7 @@
     const out = [];
     const p = G.slots[i].part;
     if (!p) return out;
-    [(i + 7) % 8, (i + 1) % 8].forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(p.type, q.type); if (ln) out.push({ j, ln }); });
+    nb(i).forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(p.type, q.type); if (ln) out.push({ j, ln }); });
     return out;
   }
   function announceLinks(i) {
@@ -3286,6 +3448,17 @@
       if (!s.open) return;
       ctx.save();
       ctx.rotate(s.ang);
+      const SR = s.r || SLOT_R;
+      if (SR > SLOT_R) { // outrigger boom: a long braced truss
+        ctx.beginPath(); ctx.moveTo(HULL_R - 6, -7); ctx.lineTo(SR - 12, -5); ctx.lineTo(SR - 12, 5); ctx.lineTo(HULL_R - 6, 7); ctx.closePath();
+        ctx.fillStyle = GFX.metalD; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW; ctx.stroke();
+        ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.55)' : 'rgba(234,242,255,0.45)'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let x = HULL_R; x < SR - 20; x += 14) { ctx.moveTo(x, -5); ctx.lineTo(x + 7, 5); ctx.lineTo(x + 14, -5); }
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       ctx.beginPath(); ctx.moveTo(HULL_R - 6, -9); ctx.lineTo(SLOT_R - 12, -6); ctx.lineTo(SLOT_R - 12, 6); ctx.lineTo(HULL_R - 6, 9); ctx.closePath();
       ctx.fillStyle = GFX.metalD; ctx.fill();
       ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW; ctx.stroke();
@@ -3855,18 +4028,15 @@
     G.slots.forEach((s, i) => {
       if (!s.part || s.part.type !== 'booster') return;
       const evo = s.part.lvl >= 3;
-      [1, -1].forEach((dirn) => {
-        const j = (i + dirn + 8) % 8;
-        if (!G.slots[j].part) return;
-        const a0 = G.slots[i].ang + G.rig.angle;
-        const a1 = a0 + (dirn * Math.PI) / 4;
+      nb(i).forEach((j) => {
+        if (!G.slots[j] || !G.slots[j].part) return;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = evo ? 'rgba(255,200,90,0.8)' : 'rgba(255,170,80,0.55)';
         ctx.lineWidth = evo ? 5 : 3.5;
         ctx.setLineDash([6, 6]);
-        ctx.lineDashOffset = -G.t * 40 * dirn;
-        ctx.beginPath(); ctx.arc(0, 0, SLOT_R, Math.min(a0, a1) + 0.2, Math.max(a0, a1) - 0.2); ctx.stroke();
+        ctx.lineDashOffset = -G.t * 40;
+        linkStroke(i, j, SLOT_R, 0.2);
         ctx.restore();
       });
     });
@@ -3893,26 +4063,41 @@
       ctx.restore();
     });
   }
-  // neighbour links: a teal chain arc just outside the two linked slots
+  // path between two neighbouring slots: an arc for inner-ring pairs, a straight run out to an outrigger.
+  // Strokes it and returns the midpoint (world) and its angle.
+  function linkStroke(i, j, R, pad) {
+    if (i < 8 && j < 8) {
+      let a0 = G.slots[i].ang + G.rig.angle;
+      let a1 = a0 + angDiff(G.slots[j].ang, G.slots[i].ang);
+      if (a1 < a0) [a0, a1] = [a1, a0];
+      ctx.beginPath(); ctx.arc(0, 0, R, a0 + pad, a1 - pad); ctx.stroke();
+      const am = (a0 + a1) / 2;
+      return { x: Math.cos(am) * R, y: Math.sin(am) * R, a: am };
+    }
+    const p = slotWorld(i);
+    const q = slotWorld(j);
+    const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const k = Math.min(0.45, 26 / L);
+    ctx.beginPath(); ctx.moveTo(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k); ctx.lineTo(q.x - (q.x - p.x) * k, q.y - (q.y - p.y) * k); ctx.stroke();
+    return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: Math.atan2((p.y + q.y) / 2, (p.x + q.x) / 2) };
+  }
+  // neighbour links: a teal chain arc just outside the two linked slots (a straight chain out to an outrigger)
   function drawPartLinks() {
-    G.slots.forEach((s, i) => {
-      const j = (i + 1) % 8;
-      const a = s.part;
-      const b = G.slots[j].part;
+    PAIRS.forEach(([i, j]) => {
+      const a = G.slots[i] && G.slots[i].part;
+      const b = G.slots[j] && G.slots[j].part;
       if (!a || !b || !linkOf(a.type, b.type)) return;
-      const a0 = s.ang + G.rig.angle + 0.22;
-      const a1 = s.ang + G.rig.angle + Math.PI / 4 - 0.22;
       const R = SLOT_R + 30;
       ctx.save();
       ctx.lineCap = 'round';
       ctx.strokeStyle = GFX.ink; ctx.globalAlpha = 0.55; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.arc(0, 0, R, a0, a1); ctx.stroke();
+      linkStroke(i, j, R, 0.22);
       ctx.strokeStyle = P.cool; ctx.globalAlpha = 0.95; ctx.lineWidth = 3.5;
       ctx.setLineDash([7, 6]); ctx.lineDashOffset = -G.t * 18;
-      ctx.beginPath(); ctx.arc(0, 0, R, a0, a1); ctx.stroke();
-      const am = (a0 + a1) / 2;
+      const mid = linkStroke(i, j, R, 0.22);
+      const am = mid.a;
       ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.fillStyle = P.cool; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
-      ctx.translate(Math.cos(am) * R, Math.sin(am) * R); ctx.rotate(am);
+      ctx.translate(mid.x, mid.y); ctx.rotate(am);
       ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(7, 0); ctx.lineTo(0, 7); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
     });
@@ -4176,7 +4361,7 @@
       // placing preview: would this slot form a neighbour link?
       if (act === 'add') {
         const names = [];
-        [(i + 7) % 8, (i + 1) % 8].forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(G.placing, q.type); if (ln && !names.includes(ln.name)) names.push(ln.name); });
+        nb(i).forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(G.placing, q.type); if (ln && !names.includes(ln.name)) names.push(ln.name); });
         if (names.length) {
           const ox = Math.cos(pos.a) * 44;
           const oy = Math.sin(pos.a) * 44;
@@ -4244,6 +4429,37 @@
   function drawEnemies() {
     G.enemies.forEach((e) => {
       const d = e.d;
+      if (e.under) { // tunnelling: a rolling mound of dirt
+        ctx.save(); ctx.translate(e.x, e.y);
+        ctx.fillStyle = P.shadow; ctx.beginPath(); ctx.ellipse(0, 8, d.r * 1.1, d.r * 0.4, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = INK_STYLE ? '#8A5A35' : '#4A6E9E';
+        for (let k = 0; k < 6; k++) { const a = k * 1.05 + G.t * 3; ctx.beginPath(); ctx.arc(Math.cos(a) * d.r * 0.45, Math.sin(a) * d.r * 0.25, d.r * 0.32, 0, TAU); ctx.fill(); }
+        ctx.strokeStyle = P.danger; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -G.t * 30;
+        ctx.beginPath(); ctx.arc(0, 0, d.r * 0.9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        ctx.restore();
+        return;
+      }
+      if (d.egg) { // Brood egg: a glowing sac that pulses faster as it gets ready to hatch
+        const k = Math.min(1, (e.life || 0) / 3.2);
+        const pulse = 1 + Math.sin(G.t * (6 + k * 14)) * 0.06 * (1 + k);
+        ctx.save(); ctx.translate(e.x, e.y); ctx.scale(pulse, pulse);
+        ctx.globalCompositeOperation = 'lighter'; glow(0, 0, d.r * 2, '255,200,90', 0.25 + k * 0.3); ctx.globalCompositeOperation = 'source-over';
+        ctx.beginPath(); ctx.ellipse(0, 0, d.r * 0.85, d.r, 0, 0, TAU);
+        ctx.fillStyle = e.flash > 0 ? '#FFFFFF' : '#F0C9E0'; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(-3, -4, d.r * 0.3, d.r * 0.4, -0.4, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+        ctx.strokeStyle = '#AE5470'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-6, 6); ctx.quadraticCurveTo(0, 0, 5, 8); ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      if (d.phalanx && e.shA !== undefined && e.spawnT > 0.3) { // its swinging tower shield
+        ctx.save(); ctx.lineCap = 'round';
+        ctx.strokeStyle = GFX.ink; ctx.lineWidth = 11;
+        ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 1.45, e.shA - 1.0, e.shA + 1.0); ctx.stroke();
+        ctx.strokeStyle = e.blockT > 0 ? '#FFFFFF' : P.gold; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 1.45, e.shA - 1.0, e.shA + 1.0); ctx.stroke();
+        ctx.restore();
+        e.blockT = Math.max(0, (e.blockT || 0) - 1 / 60);
+      }
       const size = d.r * (d.boss ? 2.8 : 3.15);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
       const squash = 1 + walk * 0.06;
@@ -4871,7 +5087,7 @@
     G = keep;
   }
   const demoRig = (() => {
-    const slots = SLOT_ANGS.map((ang) => ({ ang, part: null, open: true, unlockAnim: 0 }));
+    const slots = SLOT_ANGS.slice(0, 8).map((ang) => ({ ang, r: SLOT_R, part: null, open: true, unlockAnim: 0 }));
     [['cannon', 3], ['shield', 2], ['cannon', 1], ['zapper', 3], ['cannon', 2], ['mortar', 3], ['repair', 1], ['laser', 3]].forEach(([t, l], i) => {
       slots[i].part = { type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
     });
@@ -4931,6 +5147,9 @@
       mortar: ['Mortar Crab shells', 'Mortar Crabs sit far away: Lasers, Mortars and Rockets reach them. Shields soak the shells.'],
       beam: ['Laser Sentinel beams', 'Sentinels warn with a red line before firing. Long-range parts kill them; Shields soak the beams.'],
       barrage: ["the Dreadnought's barrages", 'Kill it fast: save Overdrive for the boss wave.'],
+      storm: ["the Storm Titan's lightning", 'Strikes land on blue circles. Turn a Shield into them, or keep guns all round to kill it fast.'],
+      phalanx: ["the Phalanx's shells", 'Its gold shield blocks hits. Save Overdrive for when the shield swings away.'],
+      colossus: ["the Core Colossus", 'Save Overdrive for wave 15 and keep Shields on the side it attacks from.'],
       herald: ["the Quantum Herald's beams", 'It warps around the rig. Keep guns on every side, and save Overdrive for it.'],
       ram: ['Bore Charger rams', 'Chargers flash a red line before they dash. Face them or put a Shield on that side.']
     }[top] || ['enemy attacks', 'Turn toward packs early and keep upgrading your best parts.'];
@@ -4947,8 +5166,8 @@
     if (!sv.rigs.includes('navigator')) add('Navigator rig · 10 Perfect Reads in one run', sv.bestReads, 10);
     if (!sv.rigs.includes('trapper')) add('Trapper rig · place 10 field defenses', sv.fieldPlaced, 10);
     if (!sv.rigs.includes('tinker')) add('Tinker rig · find 3 evolutions', evos, 3);
-    if (!sv.rigs.includes('bastion')) add('Bastion rig · clear wave 4', best, 4);
-    if (!sv.bp.includes('rocket')) add('Rocket Pod · clear wave 5', best, 5);
+    if (!sv.rigs.includes('bastion')) add('Bastion rig · clear wave 6', best, 6);
+    if (!sv.bp.includes('rocket')) add('Rocket Pod · clear wave 10', best, 10);
     if (!sv.rigs.includes('golden')) add('Golden Rig · win a run', best, WAVES);
     if (!sv.rigs.includes('contractor')) add('Contractor rig · complete 5 contracts', sv.contractsDone, 5);
     add('Evolutions found', evos, EVO_ORDER.length);
@@ -5112,7 +5331,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29e';
+  const NEWS_VER = '2026-11-29f';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -5122,9 +5341,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li>Every rig has its own powers, best parts and boss perks.</li>
-      <li>New: the <b>Tesla Pylon</b>. Two of them make a lightning fence.</li>
-      <li>Enemies are easier to see. Hazard 3 to 5 hit harder.</li></ul>`;
+      <ul><li>Runs are now <b>15 waves</b>, with a boss every 3.</li>
+      <li><b>5 new bosses</b>, and a final boss on wave 15.</li>
+      <li><b>4 outrigger slots</b> open late in the run: room for more guns.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -5332,7 +5551,7 @@
   window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); if (G && G.state === 'playing') togglePause(); });
   function pauseInfo() {
     const links = [];
-    G.slots.forEach((sl, i) => { const a = sl.part; const b = G.slots[(i + 1) % 8].part; const ln = a && b && linkOf(a.type, b.type); if (ln && !links.includes(ln.name)) links.push(ln.name); });
+    PAIRS.forEach(([i, j]) => { const a = G.slots[i].part; const b = G.slots[j].part; const ln = a && b && linkOf(a.type, b.type); if (ln && !links.includes(ln.name)) links.push(ln.name); });
     const rows = [
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
@@ -5363,7 +5582,7 @@
     const n = Math.max(WAVES, G.wave);
     let row = '';
     for (let w = 1; w <= n; w++) {
-      const boss = w === 3 || w === WAVES || (w > WAVES && w % 3 === 0);
+      const boss = w % 3 === 0;
       const cleared = won ? w <= WAVES : w < G.wave;
       row += cleared ? (boss ? '👑' : '🟩') : (w === G.wave && !won ? '💥' : '⬛');
       if (w === WAVES && n > WAVES) row += ' ∞ ';
@@ -5405,7 +5624,7 @@
     const n = Math.max(WAVES, G.wave);
     const sz = Math.min(44, 520 / n);
     for (let w = 1; w <= n; w++) {
-      const boss = w === 3 || w === WAVES || (w > WAVES && w % 3 === 0);
+      const boss = w % 3 === 0;
       const cleared = won ? w <= WAVES : w < G.wave;
       g.fillStyle = cleared ? (boss ? '#FFD66B' : '#8FE3A8') : (w === G.wave && !won ? '#FF6A5A' : 'rgba(255,255,255,0.15)');
       g.fillRect(60 + (w - 1) * (sz + 6), 470, sz, sz);
@@ -5503,5 +5722,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
