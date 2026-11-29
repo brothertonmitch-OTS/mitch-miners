@@ -451,7 +451,14 @@
   let H = 600;
   let dpr = 1;
   let S = 1;
+  let S0 = 1; // the classic zoom; S is S0 pulled back by the View setting
   let spawnR = 600;
+  let viewR = 600; // how far from the rig the screen corners reach, in world units
+  // View setting: pull the camera back to see more of the dig site. Enemies still spawn at the classic
+  // distance (so wave pacing is unchanged) and walk in out of a fog ring at the arena edge.
+  const VIEWS = { normal: { z: 1, name: 'Close' }, wide: { z: 0.8, name: 'Wide' }, widest: { z: 0.64, name: 'Widest' } };
+  let viewMode = 'wide';
+  try { const v = localStorage.getItem('rig_view'); if (VIEWS[v]) viewMode = v; } catch (e) { /* default */ }
   function resize() {
     // phones: use the area actually visible (the browser toolbar can hide part of 100vh)
     const vv = window.visualViewport;
@@ -462,8 +469,10 @@
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.floor(W * dpr);
     cv.height = Math.floor(H * dpr);
-    S = clamp(Math.min(W / 820, H / 760), 0.4, 1.6);
-    spawnR = Math.hypot(W, H) / 2 / S + 50;
+    S0 = clamp(Math.min(W / 820, H / 760), 0.4, 1.6);
+    S = S0 * VIEWS[viewMode].z;
+    spawnR = Math.hypot(W, H) / 2 / S0 + 50;
+    viewR = Math.hypot(W, H) / 2 / S + 60;
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -486,7 +495,7 @@
     const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
     camT = now;
     const placingRig = G && G.state === 'placing' && G.placing && PARTS[G.placing] && !PARTS[G.placing].field;
-    const want = placingRig ? clamp(0.95 / S, 1, 2.1) : 1;
+    const want = placingRig ? clamp(0.95 / S, 1, 3.4) : 1;
     camZ += (want - camZ) * Math.min(1, dt * 7);
     if (Math.abs(want - camZ) < 0.002) camZ = want;
   }
@@ -2539,7 +2548,7 @@
     const key = `${Math.round(spawnR)}|${S.toFixed(3)}|${siteNow}`;
     const site = SITES[siteNow] || SITES.quarry;
     if (groundCache && groundCache.key === key) return groundCache;
-    const R = Math.ceil(spawnR);
+    const R = Math.ceil(Math.max(spawnR, viewR));
     const px = Math.min(2800, Math.ceil(2 * R * S));
     const k = px / (2 * R);
     const c = document.createElement('canvas');
@@ -4137,6 +4146,22 @@
   }
   // Deep Shaft: a darkness layer with light holes cut out around the rig, its searchlight, shots and blasts
   let darkCv = null;
+  // wide views see past the spawn ring: fade it into fog so enemies walk out of it instead of popping in
+  function drawArenaFog() {
+    if (viewR < spawnR - 80) return;
+    const r0 = spawnR - 110;
+    const r1 = spawnR + 10;
+    const col = INK_STYLE ? '22,15,10' : '6,14,32';
+    const g = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
+    g.addColorStop(0, `rgba(${col},0)`);
+    g.addColorStop(0.6, `rgba(${col},0.55)`);
+    g.addColorStop(1, `rgba(${col},0.94)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, viewR + 200, 0, TAU);
+    ctx.arc(0, 0, r0, 0, TAU, true);
+    ctx.fill();
+  }
   function drawDarkness() {
     if (!G || !G.site || !G.site.dark) return;
     if (!darkCv) darkCv = document.createElement('canvas');
@@ -4259,6 +4284,7 @@
     drawDrones();
     drawEffects();
     drawRockets();
+    drawArenaFog();
     ctx.restore();
     drawDarkness();
     drawMotes();
@@ -4289,7 +4315,7 @@
     const c = viewCenter();
     ctx.save();
     ctx.translate(c.x, c.y);
-    ctx.scale(S * 1.35, S * 1.35);
+    ctx.scale(S0 * 1.35, S0 * 1.35);
     drawCones();
     drawRig();
     drawDrones();
@@ -4552,7 +4578,8 @@
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
       <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
-      <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li></ul>`;
+      <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li>
+      <li><b>View: Close / Wide / Widest</b> (settings or pause menu): the camera pulls back so you see packs coming sooner</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -4859,6 +4886,14 @@
     } catch (e) { /* cancelled or blocked */ }
   };
   $('btn-art').textContent = `Art: ${INK_STYLE ? 'Ink & Grit' : 'Blueprint'}`;
+  const syncViewBtn = () => document.querySelectorAll('.btn-view').forEach((b) => { b.textContent = `View: ${VIEWS[viewMode].name}`; });
+  syncViewBtn();
+  document.querySelectorAll('.btn-view').forEach((b) => { b.onclick = () => {
+    const keys = Object.keys(VIEWS);
+    viewMode = keys[(keys.indexOf(viewMode) + 1) % keys.length];
+    try { localStorage.setItem('rig_view', viewMode); } catch (e) { /* fine */ }
+    SFX('click'); resize(); syncViewBtn();
+  }; });
   const syncFxBtn = () => { $('btn-fx').textContent = `Effects: ${calmFx ? 'Calm' : 'Full'}`; };
   syncFxBtn();
   $('btn-fx').onclick = () => { calmFx = !calmFx; try { localStorage.setItem('rig_fx', calmFx ? 'calm' : 'full'); } catch (e) { /* fine */ } SFX('click'); syncFxBtn(); };
