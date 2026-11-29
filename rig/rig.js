@@ -156,7 +156,11 @@
       ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
       bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
   };
-  const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal'];
+  SITES.shaft = { name: 'Deep Shaft', seed: 4000, dark: true, native: 'vortex_wisp', bosses: ['boss_excavator', 'boss_quantum'], how: 'Win on Crystal Caverns',
+    twist: 'Pitch dark underground: you only see what your lights reach. Muzzle flashes and blasts light the way, and enemy eyes glow.',
+    ink: { ground: '#4A4038', ground2: '#3A322C', groundL: '#5A4E44', rock: '#3A3430', rockD: '#211D1A', rockL: '#5E5550', crystal: '#7FE0C8', crystalD: '#3A9C84' },
+    bp: { ground: '#14284A', ground2: '#0F1F3A', groundL: '#1C3459', rock: '#18305A', rockD: '#0C1830', rockL: '#2A4878', crystal: '#9FF5E0' } };
+  const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal', 'shaft'];
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
@@ -1808,7 +1812,7 @@
     $('btn-endless').classList.toggle('hidden', !won);
     try { if (cleared > (+localStorage.getItem('rig_best') || 0)) localStorage.setItem('rig_best', String(cleared)); } catch (e) { /* fine */ }
     $('end-title').textContent = won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
-    if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); }
+    if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
     svk.kills += G.kills - G.paid.kills;
@@ -3618,6 +3622,68 @@
       ctx.fillRect(0, 0, W, H);
     }
   }
+  // Deep Shaft: a darkness layer with light holes cut out around the rig, its searchlight, shots and blasts
+  let darkCv = null;
+  function drawDarkness() {
+    if (!G || !G.site || !G.site.dark) return;
+    if (!darkCv) darkCv = document.createElement('canvas');
+    if (darkCv.width !== cv.width || darkCv.height !== cv.height) { darkCv.width = cv.width; darkCv.height = cv.height; }
+    const d = darkCv.getContext('2d');
+    d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, W, H);
+    d.fillStyle = INK_STYLE ? 'rgba(18,12,8,0.88)' : 'rgba(2,6,16,0.88)';
+    d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = 'destination-out';
+    const c = viewCenter();
+    const z = S * (1 + (G.zoomPunch || 0));
+    const hole = (x, y, r, a) => {
+      const sx = c.x + x * z;
+      const sy = c.y + y * z;
+      const sr = Math.max(4, r * z);
+      const g = d.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr);
+      g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.beginPath(); d.arc(sx, sy, sr, 0, TAU); d.fill();
+    };
+    const boost = G.od.active > 0 ? 1.45 : 1;
+    hole(0, 0, 290 * boost, 1);
+    // searchlight along the gold notch
+    const fa = G.rig.angle - Math.PI / 2;
+    [[200, 120], [320, 150], [450, 180]].forEach(([dd, r]) => hole(Math.cos(fa) * dd, Math.sin(fa) * dd, r * boost, 0.75));
+    G.fx.forEach((f) => { const a = clamp(f.life / f.max, 0, 1); if (f.kind === 'flash') hole(f.x, f.y, f.size * 1.8, 0.95 * a); else if (f.kind === 'fire') hole(f.x, f.y, f.size * 2.4, 0.5 * a); });
+    G.shots.forEach((q) => hole(q.x, q.y, 50, 0.55));
+    G.eshots.forEach((q) => hole(q.x, q.y, 45, 0.7)); // enemy shots stay visible so they can be dodged by turning shields
+    (G.rockets || []).forEach((q) => hole(q.x, q.y, 60, 0.6));
+    G.rings.forEach((q) => hole(q.x, q.y, q.r + 50, 0.4 * (q.life / q.max)));
+    G.beams.forEach((b) => { for (let k = 0; k <= 4; k++) hole(b.x1 + (b.x2 - b.x1) * (k / 4), b.y1 + (b.y2 - b.y1) * (k / 4), 70, 0.6 * (b.life / b.max)); });
+    G.ore.forEach((o) => hole(o.x, o.y, 24, 0.45));
+    G.field.forEach((f) => hole(f.x, f.y, 120, 0.75));
+    if (G.site.vents) (G.vents || []).forEach((v) => hole(v.x, v.y, 60, 0.4));
+    ctx.drawImage(darkCv, 0, 0, W, H);
+    // warnings must stay readable in the dark: redraw the danger lanes on top, softer
+    ctx.save();
+    ctx.translate(c.x, c.y); ctx.scale(z, z);
+    ctx.globalAlpha = 0.55;
+    drawDangerWedges();
+    ctx.restore();
+    // glowing eyes in the dark
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0) return;
+      const sx = c.x + e.x * z;
+      const sy = c.y + e.y * z;
+      const r = e.d.r * z;
+      const col = e.elite || e.d.loot ? '255,210,90' : e.d.boss ? '255,80,60' : '255,70,70';
+      const blink = Math.sin(G.t * 1.7 + e.id * 2.1) > 0.96 ? 0.15 : 1;
+      [-1, 1].forEach((k) => {
+        const g = ctx.createRadialGradient(sx + k * r * 0.28, sy - r * 0.15, 0, sx + k * r * 0.28, sy - r * 0.15, r * 0.45);
+        g.addColorStop(0, `rgba(${col},${0.95 * blink})`); g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx + k * r * 0.28, sy - r * 0.15, r * 0.45, 0, TAU); ctx.fill();
+      });
+    });
+    ctx.restore();
+  }
   // drifting ambient particles, one kind per dig site (screen space, gentle parallax-free drift)
   const motes = [];
   let moteT = 0;
@@ -3679,6 +3745,7 @@
     drawEffects();
     drawRockets();
     ctx.restore();
+    drawDarkness();
     drawMotes();
     drawLighting();
     drawEdgeArrows();

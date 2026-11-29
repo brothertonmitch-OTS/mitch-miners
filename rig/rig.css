@@ -428,3 +428,7 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 }
 #endscreen .card { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+
+/* five dig sites */
+.site-list { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 640px) { .site-list { grid-template-columns: repeat(3, 1fr); } }
