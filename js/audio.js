@@ -574,6 +574,7 @@ window.MM = window.MM || {};
     const stepMs = mode === 'boss' ? 102 : (mode === 'combat' ? 114 : (mode === 'synthwave' ? 122 : 148));
     musicTimer = setInterval(() => {
       if (!musicEnabled || musicVolume <= 0.001 || !ctx || ctx.state !== 'running') return;
+      if (dynamicMode === 'external') return; // another player (Salvage Rig's rig/music.js) has the music bus
       const cur = getActiveTrack();
 
       if (cur === 'menu') {
@@ -684,6 +685,8 @@ window.MM = window.MM || {};
       return musicEnabled;
     },
     setMusicMode,
+    // Salvage Rig's own music player schedules notes on this context through the music gain
+    getMusicBus() { const c = ensureCtx(); return c && musicGain ? { ctx: c, out: musicGain } : null; },
     getRecordAudioStream() {
       const c = ensureCtx();
       if (!c || !masterGain || typeof c.createMediaStreamDestination !== 'function') return null;

@@ -16,7 +16,20 @@
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const $ = (id) => document.getElementById(id);
   const SFX = (name, ...args) => { try { window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ } };
-  const music = (mode) => { try { window.MM.Audio.setMusicMode(mode); } catch (e) { /* optional */ } };
+  // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
+  const music = (mode) => {
+    try {
+      if (window.RigMusic && (mode === 'combat' || mode === 'boss')) window.RigMusic.start(mode);
+      else if (window.RigMusic) window.RigMusic.stop(mode);
+      else window.MM.Audio.setMusicMode(mode);
+    } catch (e) { /* optional */ }
+  };
+  // BEAT CLOCK: game seconds until the first beat at least `lead` game seconds away (works with music muted too)
+  const beatIn = (lead) => { // slow tracks snap to half-beats so targets don't drag
+    try { const bl = window.RigMusic.beatLen(); return window.RigMusic.toBeat(lead / gameSpeed, bl > 0.56 ? 0.5 : 1) * gameSpeed; } catch (e) { return lead; }
+  };
+  const beatLenG = () => { try { const bl = window.RigMusic.beatLen(); return (bl > 0.56 ? bl / 2 : bl) * gameSpeed; } catch (e) { return 0.5; } };
+  const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - window.RigMusic.phase(), 3) : 0; } catch (e) { return 0; } };
 
   // ---- Theme ------------------------------------------------------------------
   const INK_STYLE = window.MM_ART_STYLE === 'ink';
@@ -2357,12 +2370,26 @@
   function addWeak(e, life) {
     if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
     const a = rand(0, TAU);
-    G.weak.push({ e, t: 0, life: life || SK.weakLife(), ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
+    // rhythm: stretch the life so the middle-early part of the PERFECT window falls on a beat
+    const base = life || SK.weakLife();
+    const wp = SK.weakPerfect();
+    const aim = wp + (1 - wp) * 0.3;
+    const L = beatIn(base * aim * 0.8) / aim;
+    G.weak.push({ e, t: 0, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
   function updateSkill(dt) {
     if (G.tut || !G.weak) return;
     // weak spots
     G.weak.forEach((w) => { w.t += dt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
+    G.marks.forEach((m) => {
+      if (!m.hit || !m.onDone || m.synced) return;
+      m.synced = true;
+      const ub = (SK.parryPerfect() + 1) / 2;
+      const tPerf = m.life - (1 - ub) * m.max;
+      const tb = beatIn(Math.max(0.3, tPerf - beatLenG() / 2));
+      m.life += tb - tPerf;
+      if (m.life > m.max) m.max = m.life;
+    });
     G.marks.forEach((m) => { if (m.hit && m.onDone && !m.fumbled && !m.buzzed && 1 - m.life / m.max >= SK.parryPerfect()) { m.buzzed = true; buzz(12); } });
     G.weak = G.weak.filter((w) => {
       if (w.e.hp > 0 && !w.e.under && w.t < w.life) return true;
@@ -2512,7 +2539,7 @@
     ctx.restore();
   }
   // phone buzz when a PERFECT window opens (Android; ignored elsewhere)
-  function buzz(ms) { if (calmFx || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch (e) { /* fine */ } }
+  function buzz(ms) { if (calmFx || !navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return; try { navigator.vibrate(ms); } catch (e) { /* fine */ } }
   function hitWeak(w) {
     const i = G.weak.indexOf(w);
     if (i < 0) return false;
@@ -2594,6 +2621,12 @@
   }
   function drawSkill() {
     if (!G.weak) return;
+    const bp = G.state === 'playing' ? beatPulse() : 0;
+    if (bp > 0.02 && !calmFx) { // the rig breathes with the beat
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      glow(0, 0, HULL_R * 1.9, G.fever > 0 ? '255,214,107' : '143,227,255', 0.16 * bp);
+      ctx.restore();
+    }
     if (G.barrier > 0) { // BARRIER pickup: a dashed bubble, one segment per hit left
       ctx.save();
       ctx.strokeStyle = '#8FE3FF'; ctx.lineWidth = 4; ctx.globalAlpha = 0.75;
@@ -2607,7 +2640,7 @@
       const y = e.y + w.oy;
       const u = w.t / w.life;
       const k = wtx();
-      const r0 = Math.max(24, e.d.r * 0.95) * k;
+      const r0 = Math.max(24, e.d.r * 0.95) * k * (1 + 0.1 * bp);
       const wp = SK.weakPerfect();
       const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / wp));
       const hot = u >= wp;

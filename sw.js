@@ -1,7 +1,7 @@
 // Salvage Rig service worker: network-first, so new versions always load when online,
 // with a cached copy so the game still opens offline.
-const CACHE = 'salvage-rig-v2';
-const CORE = ['./', './index.html', './rig/rig.js', './rig/rig.css', './js/audio.js',
+const CACHE = 'salvage-rig-v3';
+const CORE = ['./', './index.html', './rig/rig.js', './rig/music.js', './rig/rig.css', './js/audio.js',
   './js/art/kit.js', './js/art/tools.js', './js/art/enemies.js', './js/art/icons.js', './js/art/world.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => {
