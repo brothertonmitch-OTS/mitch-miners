@@ -697,6 +697,12 @@
     const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
+    // elite affixes: from Hazard 3 (and in Endless) elites roll a trait you can read from its icon
+    if (elite && (G.hz.level >= 3 || G.endless || G.mods.elite > 0)) {
+      const af = ['swift', 'armored', 'regen', 'splitter'][Math.floor(Math.random() * 4)];
+      e.affix = af;
+      if (af === 'swift') e.spd *= 1.4;
+    }
     G.enemies.push(e);
     if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.2, max: 2.2, name: d.name, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
@@ -707,9 +713,10 @@
     if (e.hp <= 0) return;
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (!e.d.aura && G.golems) { for (const g of G.golems) if (g.hp > 0 && Math.hypot(g.x - e.x, g.y - e.y) < g.d.aura) { dmg *= 0.6; e.guardT = 0.25; break; } }
-    const final = Math.max(1, Math.round(dmg - (e.d.armor || 0)));
+    const final = Math.max(1, Math.round(dmg - (e.d.armor || 0) - (e.affix === 'armored' ? 4 : 0)));
     e.hp -= final;
     e.flash = 0.12;
+    e.hurtT = 2; // Regen elites stop healing for a moment after each hit
     if (!e.latched && !e.d.boss) { const ka = Math.atan2(e.y, e.x); e.kx = Math.cos(ka) * 4; e.ky = Math.sin(ka) * 4; }
     damageNumber(e, final, crit);
     if (e.d.boss && !e.enraged && e.hp > 0 && e.hp < e.maxHp * 0.5) enrage(e);
@@ -775,9 +782,9 @@
       G.zoomPunch = 0.05;
       SFX('levelUp');
     }
-    // Swarm Brooder bursts into mites
-    if (e.d.split) {
-      for (let k = 0; k < e.d.split; k++) {
+    // Swarm Brooder (and Splitter elites) burst into mites
+    if (e.d.split || e.affix === 'splitter') {
+      for (let k = 0; k < (e.d.split || 3); k++) {
         const m = spawnEnemy(e.d.splitInto || 'scrap_mite', Math.atan2(e.y, e.x));
         const a = rand(0, TAU);
         m.x = e.x + Math.cos(a) * 18; m.y = e.y + Math.sin(a) * 18; m.spawnT = 0.25;
@@ -1273,6 +1280,8 @@
       if (e.hp <= 0) continue;
       e.spawnT += dt;
       e.guardT = Math.max(0, (e.guardT || 0) - dt);
+      e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
+      if (e.affix === 'regen' && e.hp < e.maxHp && !e.hurtT) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.025 * dt);
       e.flash = Math.max(0, e.flash - dt);
       if (e.kx) { const kd = Math.pow(0.0005, dt); e.kx *= kd; e.ky *= kd; }
       e.bob += dt * 6;
@@ -1297,7 +1306,9 @@
         e.x = Math.cos(a) * e.ld;
         e.y = Math.sin(a) * e.ld;
         e.grindT -= dt;
-        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + G.wave * 0.5) * (hasPerk('spikes') ? 3 : 1)); }
+        e.latchT = (e.latchT || 0) + dt;
+        // grinding gets harsher the longer something clings, so no clinger can stall a wave forever
+        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + G.wave * 0.5) * (hasPerk('spikes') ? 3 : 1) * (1 + e.latchT / 8)); }
         if (e.hp <= 0) continue;
         e.chewT -= dt * slowMul;
         if (e.chewT <= 0) {
@@ -3484,6 +3495,16 @@
         ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(0, 0, d.r * 1.15, 0, TAU); ctx.stroke();
       }
+      if (e.affix) {
+        const ico = { swift: '⚡', armored: '⛨', regen: '✚', splitter: '✦' }[e.affix];
+        const col = { swift: '#FFE070', armored: '#C9D6E8', regen: '#8FE3A8', splitter: '#FF9AE0' }[e.affix];
+        ctx.save();
+        ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.8)' : 'rgba(6,20,44,0.8)';
+        ctx.beginPath(); ctx.arc(0, -d.r - 14, 9, 0, TAU); ctx.fill();
+        ctx.fillStyle = col; ctx.fillText(ico, 0, -d.r - 13);
+        ctx.restore();
+      }
       if (d.boss) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         const bg = ctx.createRadialGradient(0, 0, d.r * 0.5, 0, 0, d.r * 2.2);
@@ -4217,7 +4238,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-28f';
+  const NEWS_VER = '2026-11-28g';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4231,7 +4252,8 @@
       <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, <b>records</b>, neighbour <b>links</b></li>
       <li>New rigs (<b>Contractor, Pulsar, Daredevil</b>) and a dark new site: the <b>Deep Shaft</b></li>
       <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li>
-      <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li></ul>`;
+      <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li>
+      <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
