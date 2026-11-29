@@ -80,7 +80,9 @@
     barricade: { name: 'Barricade', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: 0, range: 0, cd: 1, dmg: 0, hp: 400,
       short: 'A wall in the field. Enemies in that lane must chew through it. Rebuilt every wave.' },
     rocket: { name: 'Rocket Pod', sprite: 'tool:gear_turret', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
-      short: 'Fires homing rockets that chase enemies and explode.' }
+      short: 'Fires homing rockets that chase enemies and explode.' },
+    grav: { name: 'Gravity Well', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.7, range: 330, cd: 1.0, dmg: 8,
+      short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' }
   };
   const LVL_DMG = [0, 1, 1.7, 2.6];
   const LVL_CD = [0, 1, 0.85, 0.72];
@@ -102,7 +104,8 @@
     sentry: { name: 'Watchtower', short: 'A tall twin-barrel tower with long range.', st: { dmg: 18, cd: 0.3, range: 320 } },
     mine: { name: 'Cluster Mine', short: 'A huge blast that re-arms fast.', st: { dmg: 95, cd: 2.2 } },
     barricade: { name: 'Spiked Wall', short: 'Twice as tough, and spikes hurt anything chewing on it.', st: {} },
-    rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } }
+    rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } },
+    grav: { name: 'Singularity', short: 'A black-hole pull that holds whole packs in place and crushes them hard.', st: { dmg: 22, cd: 0.7, range: 380, arc: 0.85 } }
   };
   // Neighbour links: two parts in side-by-side slots work together. Bonuses ADD like the Booster's.
   const LINKS = {
@@ -117,6 +120,9 @@
     'laser+zapper': { name: 'Overcharge', fx: { laser: { dmg: 0.15 }, zapper: { dmg: 0.15 } }, txt: 'both hit 15% harder' },
     'cannon+laser': { name: 'Spotter', fx: { cannon: { dmg: 0.2 } }, txt: 'Cannon hits 20% harder' },
     'flak+frost': { name: 'Cold Snap', fx: { flak: { dmg: 0.25 } }, txt: 'Flak hits 25% harder' },
+    'grav+mortar': { name: 'Gravity Bomb', fx: { mortar: { dmg: 0.25 } }, txt: 'Mortar hits 25% harder' },
+    'flak+grav': { name: 'Vacuum', fx: { flak: { dmg: 0.25 } }, txt: 'Flak hits 25% harder' },
+    'grav+rocket': { name: 'Homing Field', fx: { rocket: { dmg: 0.2 }, grav: { rate: 0.15 } }, txt: 'Rockets hit 20% harder, the Well crushes 15% faster' },
     'mortar+quake': { name: 'Aftershock', fx: { mortar: { dmg: 0.2 }, quake: { rate: 0.15 } }, txt: 'Mortar hits 20% harder, Shockwave 15% faster' }
   };
   const NO_TWIN = ['magnet', 'booster'];
@@ -125,10 +131,10 @@
     if (a === b) return NO_TWIN.includes(a) ? null : { name: 'Twin', fx: { [a]: { rate: 0.1 } }, txt: 'both fire 10% faster' };
     return LINKS[[a, b].sort().join('+')] || null;
   }
-  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'sentry', 'mine', 'barricade'];
+  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'sentry', 'mine', 'barricade'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
-    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run' };
+    saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill all 8 slots', rocket: 'Clear wave 5', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin' };
   const RIGS = {
     prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'One cannon and a sturdy hull. Build it your way.' },
     bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 4', blurb: 'A cannon, a rear shield and a thick hull that patches up more between waves.' },
@@ -698,6 +704,7 @@
     if (e.d.tier === 1) unlock('bp', 'frost');
     if (e.d.loot) {
       G.goblins = (G.goblins || 0) + 1;
+      unlock('bp', 'grav');
       for (let k = 0; k < 14; k++) { const a = rand(0, TAU); const v = rand(80, 220); G.ore.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, rot: rand(0, TAU) }); }
       addScore(300);
       banner('💰 LOOT GOBLIN CAUGHT! +14 ore', 'good');
@@ -823,6 +830,34 @@
             SFX('dash');
           }
         }
+      }
+      if (p.type === 'grav') {
+        const evo = p.lvl >= 3;
+        const focusD = evo ? 250 : 215;
+        const fx = pos.x + Math.cos(pos.a) * focusD;
+        const fy = pos.y + Math.sin(pos.a) * focusD;
+        p.focus = { x: fx, y: fy };
+        const pull = (evo ? 115 : 55 + (p.lvl - 1) * 25) * (G.od.active > 0 ? 1.4 : 1);
+        G.enemies.forEach((e) => {
+          if (e.hp <= 0 || e.latched || e.d.boss || e.spawnT < 0.3) return;
+          const dx = e.x - pos.x;
+          const dy = e.y - pos.y;
+          if (Math.hypot(dx, dy) > st.range + e.d.r) return;
+          if (Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc) return;
+          const tx = fx - e.x;
+          const ty = fy - e.y;
+          const td = Math.hypot(tx, ty) || 1;
+          if (td > 10) { const k = Math.min(td, pull * dt) / td; e.x += tx * k; e.y += ty * k; }
+          e.slowT = Math.max(e.slowT || 0, 0.15);
+          e.slowAmt = Math.max(e.slowAmt || 0, evo ? 0.4 : 0.2);
+        });
+        if (p.cd > 0) return;
+        p.cd = st.cd;
+        const R = evo ? 95 : 70;
+        let n = 0;
+        G.enemies.forEach((e) => { if (e.hp > 0 && Math.hypot(e.x - fx, e.y - fy) < R + e.d.r) { hitEnemy(e, st.dmg); n++; } });
+        if (n) { p.fireT = 0.3; G.rings.push({ x: fx, y: fy, r: R, maxR: 8, life: 0.3, max: 0.3, col: '#B79CFF' }); if (Math.random() < 0.3) SFX('cryo'); }
+        return;
       }
       if (p.type === 'quake') {
         if (p.cd > 0) return;
@@ -2698,6 +2733,11 @@
       shape(() => ctx.rect(2 + pump, -3, 12, 6), GFX.metalL);
       shape(() => ctx.rect(12 + pump, -8, 7, 16), GFX.metalD);
       ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-3, 0, 7, 0, TAU); ctx.stroke();
+    } else if (p.type === 'grav') {
+      shape(() => ctx.arc(-4, 0, 11, 0, TAU), GFX.metal);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(16, 0, 14, '183,156,255', 0.45 + Math.sin(G.t * 5) * 0.15); ctx.restore();
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(6 + k * 5, 0, 2.6, 10 - k * 2.2, 0, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(-4, 0, 4, 0, TAU); ctx.fillStyle = '#B79CFF'; ctx.fill();
     } else if (p.type === 'booster') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 20, '255,170,80', 0.4 + Math.sin(G.t * 6) * 0.15); ctx.restore();
       shape(() => ctx.rect(-9, -11, 18, 22), GFX.metal);
@@ -2851,6 +2891,11 @@
       shape(() => ctx.rect(2 + pump, -4, 14, 8), GFX.metalL);
       shape(() => ctx.rect(14 + pump, -12, 10, 24), gold);
       ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(-4, 0, 8, 0, TAU); ctx.stroke();
+    } else if (p.type === 'grav') { // Singularity: gold coils around a black-hole core
+      shape(() => ctx.arc(-4, 0, 13, 0, TAU), GFX.metal);
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(7 + k * 6, 0, 3, 13 - k * 2.5, 0, 0, TAU); ctx.fillStyle = gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke(); }
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(24, 0, 22, '183,156,255', 0.6 + Math.sin(t * 6) * 0.2); ctx.restore();
+      ctx.beginPath(); ctx.arc(24, 0, 5, 0, TAU); ctx.fillStyle = '#0A0614'; ctx.fill(); ctx.strokeStyle = '#E2D4FF'; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (p.type === 'booster') { // Reactor Core: spinning fins around a hot core
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 28, '255,180,80', 0.55 + Math.sin(t * 8) * 0.15); ctx.restore();
       shape(() => ctx.arc(0, 0, 13, 0, TAU), GFX.metal);
@@ -2993,6 +3038,28 @@
         ctx.beginPath(); ctx.arc(0, 0, SLOT_R, Math.min(a0, a1) + 0.2, Math.max(a0, a1) - 0.2); ctx.stroke();
         ctx.restore();
       });
+    });
+  }
+  // Gravity Well: a swirling purple vortex where it gathers enemies
+  function drawGravWells() {
+    if (G.state !== 'playing' && G.state !== 'paused') return;
+    G.slots.forEach((s) => {
+      const p = s.part;
+      if (!p || p.type !== 'grav' || !p.focus) return;
+      const evo = p.lvl >= 3;
+      const R = evo ? 95 : 70;
+      ctx.save();
+      ctx.translate(p.focus.x, p.focus.y);
+      ctx.globalCompositeOperation = 'lighter';
+      glow(0, 0, R * 1.1, '150,110,255', evo ? 0.42 : 0.3);
+      ctx.lineCap = 'round';
+      for (let k = 0; k < (evo ? 4 : 3); k++) {
+        const a0 = G.t * (evo ? 3.2 : 2.4) + (k * TAU) / (evo ? 4 : 3);
+        ctx.strokeStyle = `rgba(210,190,255,${0.8 - k * 0.1})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, R * (0.45 + k * 0.15), a0, a0 + 1.6); ctx.stroke();
+      }
+      if (evo) { ctx.globalCompositeOperation = 'source-over'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fillStyle = '#0A0614'; ctx.fill(); ctx.strokeStyle = '#E2D4FF'; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.restore();
     });
   }
   // neighbour links: a teal chain arc just outside the two linked slots
@@ -3768,6 +3835,7 @@
     drawVents();
     drawCones();
     drawField();
+    drawGravWells();
     drawEnemies();
     drawOre();
     drawRig();
