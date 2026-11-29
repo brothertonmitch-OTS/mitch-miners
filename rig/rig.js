@@ -191,6 +191,26 @@
     { name: 'Lucky Dig', desc: 'A free card reroll after every wave.', fx: { freeReroll: 1 } },
     { name: 'Long Shot', desc: 'Every part reaches 25% further.', fx: { range: 1.25 } }
   ];
+  // Boss perks: after every boss you pick 1 of 3 run-wide upgrades
+  const PERKS = {
+    hair: { name: 'Hair Trigger', ico: '⚡', desc: 'All parts fire 15% faster.', apply: (G) => { G.mods.rate *= 1.15; } },
+    heavy: { name: 'Heavy Rounds', ico: '⬢', desc: 'All parts hit 20% harder.', apply: (G) => { G.mods.dmg *= 1.2; } },
+    barrels: { name: 'Long Barrels', ico: '➹', desc: 'All parts reach 15% further.', apply: (G) => { G.mods.range *= 1.15; } },
+    plating: { name: 'Armor Plating', ico: '▣', desc: '+150 max hull, and the hull is fully repaired now.', apply: (G) => { G.rig.maxHp += 150; G.rig.hp = G.rig.maxHp; } },
+    hound: { name: 'Ore Hound', ico: '◆', desc: 'Enemies drop 40% more ore.', apply: (G) => { G.mods.ore *= 1.4; } },
+    drill: { name: 'Salvage Drill', ico: '✚', desc: 'Every kill repairs 1 hull.' },
+    chain: { name: 'Chain Reaction', ico: '✸', desc: 'Destroyed enemies explode, hurting others close by.' },
+    capacitor: { name: 'Big Capacitor', ico: '◉', desc: 'Overdrive lasts 40% longer, and each wave starts with 20 ore.' },
+    linkage: { name: 'Linkage', ico: '⛓', desc: 'Neighbour link bonuses are doubled.' },
+    lucky: { name: 'Lucky Shots', ico: '✦', desc: '12% of hits deal double damage.' },
+    oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Perfect Reads give double ore and double score.' },
+    choice: { name: 'Wide Selection', ico: '❖', desc: 'See one extra card every pick.', apply: (G) => { G.mods.cards += 1; } },
+    spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Enemies clinging to the hull take triple grinding damage.' }
+  };
+  const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
+  // endless: enemies keep getting faster and tougher past wave 6
+  const spdMul = (w) => (w <= WAVES ? SPD_MUL[w] : Math.min(1.9, SPD_MUL[WAVES] + (w - WAVES) * 0.06));
+  const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_pyroclast', 'boss_quantum'];
   function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function dailyInfo(key = todayKey()) {
     let h = 7;
@@ -353,6 +373,7 @@
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
+      perks: [], endless: false, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
@@ -385,8 +406,8 @@
 
   // ---- Waves ------------------------------------------------------------------------------------
   function planWave(w) {
-    const roster = ROSTER[w];
-    const prev = ROSTER[w - 1] || [];
+    const roster = ROSTER[Math.min(w, WAVES)];
+    const prev = w > WAVES ? roster : (ROSTER[w - 1] || []);
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
     const n = 3 + w + ((G && G.site && G.site.extraPack) || 0);
@@ -413,6 +434,7 @@
     const sb = (G && G.site && G.site.bosses) || ['boss_excavator', 'boss_pyroclast'];
     if (w === 3) boss = sb[0];
     if (w === WAVES) boss = sb[1];
+    if (w > WAVES && w % 3 === 0) boss = ALL_BOSSES[(w / 3) % ALL_BOSSES.length];
     if (boss) pushes.splice(2, 0, { t: pushes[Math.min(2, pushes.length - 1)].t + gap / 2, dir: spick(DIRS), types: [boss], boss: true, announced: false, spawned: 0, done: false });
     pushes.sort((a, b) => a.t - b.t);
     return { w, pushes, fresh, boss, len: pushes[pushes.length - 1].t + 4, dirs: [...new Set(pushes.map((p) => p.dir.name))] };
@@ -426,8 +448,8 @@
     if (Math.abs(angDiff(p.dir.ang, front)) > 0.5) { G.readStreak = 0; return; }
     G.reads++;
     G.readStreak++;
-    addScore(25 * Math.min(5, G.readStreak));
-    const gain = Math.round((3 + Math.min(4, G.readStreak - 1)) * (G.rigDef.readMul || 1));
+    addScore(25 * Math.min(5, G.readStreak) * (hasPerk('oracle') ? 2 : 1));
+    const gain = Math.round((3 + Math.min(4, G.readStreak - 1)) * (G.rigDef.readMul || 1) * (hasPerk('oracle') ? 2 : 1));
     const before = odTier();
     G.od.charge = Math.min(odT(3), G.od.charge + gain);
     if (odTier() > before) SFX('ultReady');
@@ -447,6 +469,7 @@
     G.waveT = 0;
     G.waveLen = G.plan.len;
     G.waveDmgStart = G.dmgTaken;
+    if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
     if (G.wave === 2 && !readTaught) {
@@ -463,11 +486,12 @@
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
-    const elite = !d.boss && Math.random() < G.hz.elite + G.mods.elite;
-    const hpMul = (d.boss ? G.hz.boss : (1 + (G.wave - 1) * 0.1) * G.hz.hp) * (elite ? 2 : 1) * G.mods.hp;
+    const elite = !d.boss && Math.random() < G.hz.elite + G.mods.elite + Math.max(0, G.wave - WAVES) * 0.03;
+    const deep = Math.max(0, G.wave - WAVES);
+    const hpMul = (d.boss ? G.hz.boss * (1 + deep * 0.18) : (1 + (G.wave - 1) * 0.1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp;
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
-    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : SPD_MUL[G.wave]) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
+    const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     G.enemies.push(e);
@@ -478,6 +502,7 @@
   // ---- Damage ------------------------------------------------------------------------------------
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0) return;
+    if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (!e.d.aura && G.golems) { for (const g of G.golems) if (g.hp > 0 && Math.hypot(g.x - e.x, g.y - e.y) < g.d.aura) { dmg *= 0.6; e.guardT = 0.25; break; } }
     const final = Math.max(1, Math.round(dmg - (e.d.armor || 0)));
     e.hp -= final;
@@ -489,6 +514,11 @@
   function addScore(n) { G.score += Math.round(n * G.scoreMul); }
   function killEnemy(e) {
     G.kills++;
+    if (hasPerk('drill')) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 1);
+    if (hasPerk('chain') && !e.d.boss) {
+      G.rings.push({ x: e.x, y: e.y, r: 6, maxR: 60, life: 0.25, max: 0.25, col: P.gold });
+      G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + G.wave * 2); });
+    }
     addScore(e.d.boss ? 500 : e.elite ? 30 : 10);
     if (e.d.boss) G.bossKills++;
     dropOre(e);
@@ -522,6 +552,7 @@
   function damageHull(dmg) {
     G.dmgBy = G.dmgBy || {};
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
+    dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
     G.rig.hp -= dmg;
     G.rig.hurtT = 0.2;
     G.dmgTaken += dmg;
@@ -581,7 +612,8 @@
       const b = G.slots[(i + 1) % 8].part;
       const ln = a && b && linkOf(a.type, b.type);
       if (!ln) return;
-      [a, b].forEach((q) => { const f = ln.fx[q.type]; if (f) { q._br += f.rate || 0; q._bd += f.dmg || 0; } });
+      const lk = hasPerk('linkage') ? 2 : 1;
+      [a, b].forEach((q) => { const f = ln.fx[q.type]; if (f) { q._br += (f.rate || 0) * lk; q._bd += (f.dmg || 0) * lk; } });
     });
     G.slots.forEach((slot, i) => {
       const p = slot.part;
@@ -980,7 +1012,7 @@
         e.x = Math.cos(a) * e.ld;
         e.y = Math.sin(a) * e.ld;
         e.grindT -= dt;
-        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, 4 + G.wave * 0.5); }
+        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + G.wave * 0.5) * (hasPerk('spikes') ? 3 : 1)); }
         if (e.hp <= 0) continue;
         e.chewT -= dt * slowMul;
         if (e.chewT <= 0) {
@@ -1301,7 +1333,7 @@
     const tier = odTier();
     if (!tier) { SFX('click'); return false; }
     const o = OD[tier];
-    const dur = o.dur * (hasSiphon() ? 1.3 : 1) * (1 + G.ws.cap * 0.08);
+    const dur = o.dur * (hasSiphon() ? 1.3 : 1) * (1 + G.ws.cap * 0.08) * (hasPerk('capacitor') ? 1.4 : 1);
     Object.assign(G.od, { charge: 0, active: dur, max: dur, tier, rate: o.rate, dmg: o.dmg, name: o.name });
     if (o.heal) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * o.heal);
     for (let k = 0; k < tier; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 300 + k * 160, life: 0.5 + k * 0.15, max: 0.5 + k * 0.15, col: OD_COL[tier] });
@@ -1484,7 +1516,11 @@
     SFX('waveClear');
     addScore(100 * G.wave);
     G.rerolls += G.mods.freeReroll;
-    if (G.wave >= WAVES) { endRun(true); return; }
+    const wasBoss = G.plan && G.plan.boss;
+    if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
+    betweenWaves(wasBoss);
+  }
+  function betweenWaves(wasBoss) {
     // the crew patches the hull between waves
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
@@ -1496,24 +1532,58 @@
     G.plan = planWave(G.wave + 1);
     G.picksLeft = G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1;
     music('menu');
-    openReward();
+    if (wasBoss) openPerks(); else openReward();
+  }
+  function keepDigging() {
+    G.endless = true;
+    G.paid = { cleared: G.wave, kills: G.kills };
+    G.state = 'reward';
+    betweenWaves(true);
+  }
+  function openPerks() {
+    G.state = 'reward';
+    const R = G.rng || Math.random;
+    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k));
+    const offer = [];
+    while (offer.length < 3 && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+    G.perkOffer = offer;
+    $('reward-kicker').textContent = `BOSS DESTROYED · WAVE ${G.wave} CLEARED`;
+    $('reward-title').textContent = 'Pick a perk (lasts the whole run)';
+    $('btn-reroll').classList.add('hidden');
+    $('reward-next').innerHTML = G.perks.length ? `<b>Your perks:</b> ${G.perks.map((k) => PERKS[k].name).join(' · ')}` : '';
+    $('reward-cards').innerHTML = offer.map((k, i) => `<button class="reward-card perk dealt" data-k="${k}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span><span class="tag perk">PERK</span><div class="ico perk-ico">${PERKS[k].ico}</div><div><div class="nm">${PERKS[k].name}</div><div class="ds">${PERKS[k].desc}</div></div></button>`).join('');
+    $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
+      el.onclick = () => {
+        const id = el.dataset.k;
+        G.perks.push(id);
+        if (PERKS[id].apply) PERKS[id].apply(G);
+        SFX('levelUp');
+        G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 260, life: 0.5, max: 0.5, col: P.gold });
+        banner(`PERK: ${PERKS[id].name.toUpperCase()}`, 'good');
+        openReward();
+      };
+      setTimeout(() => { if (G && G.state === 'reward') SFX('click'); }, (0.34 + k * 0.2) * 1000);
+    });
+    showUI();
   }
   function endRun(won) {
     G.state = won ? 'won' : 'over';
     music('menu');
     SFX(won ? 'levelUp' : 'gameOver');
     hideCoach();
-    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : `RIG DESTROYED ON WAVE ${G.wave}`;
+    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : G.endless ? `ENDLESS · RIG DESTROYED ON WAVE ${G.wave}` : `RIG DESTROYED ON WAVE ${G.wave}`;
     const cleared = won ? WAVES : G.wave - 1;
+    $('btn-endless').classList.toggle('hidden', !won);
     try { if (cleared > (+localStorage.getItem('rig_best') || 0)) localStorage.setItem('rig_best', String(cleared)); } catch (e) { /* fine */ }
-    $('end-title').textContent = won ? 'THE DRILL HOLDS!' : 'RIG DOWN';
+    $('end-title').textContent = won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
     if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
-    svk.kills += G.kills;
+    svk.kills += G.kills - G.paid.kills;
+    if (G.endless) svk.endlessBest = Math.max(svk.endlessBest || 0, G.wave);
     svk.bestReads = Math.max(svk.bestReads, G.reads || 0);
     const hzl = G.hz.level;
-    const scrap = Math.round((cleared * 10 + G.kills / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
+    const scrap = Math.round(((cleared - G.paid.cleared) * 10 + (G.kills - G.paid.kills) / 5 + (won ? 40 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
     svk.scrap += scrap;
     // best scores: per dig site and difficulty, and per day for the Daily Dig
     const bkey = G.daily ? null : `${G.siteId}:${G.chill ? 'chill' : hzl}`;
@@ -3428,7 +3498,7 @@
       const got = found.includes(t);
       return `<div class="evo${got ? '' : ' locked'}" title="${got ? EVO[t].short : `Evolve the ${PARTS[t].name}`}"><img src="${partIcon(t, 3)}" alt=""><span>${got ? EVO[t].name : '???'}</span></div>`;
     }).join('');
-    $('title-best').innerHTML = best >= WAVES ? '<b>★ Victory</b>best run' : `<b>${best} / ${WAVES}</b>best run`;
+    $('title-best').innerHTML = svp.endlessBest ? `<b>∞ Wave ${svp.endlessBest}</b>endless best` : best >= WAVES ? '<b>★ Victory</b>best run' : `<b>${best} / ${WAVES}</b>best run`;
     $('how').open = !best;
     document.querySelectorAll('[data-icon]').forEach((el) => {
       const k = el.dataset.icon;
@@ -3440,9 +3510,9 @@
   function syncSoundBtn() { $('btn-sound').textContent = `Sound: ${soundOn() ? 'On' : 'Off'}`; }
   function syncHud() {
     if (!G || G.state !== 'playing') return;
-    $('hud-wave').textContent = `WAVE ${G.wave} / ${WAVES}`;
+    $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
     $('hud-score').textContent = G.score.toLocaleString();
-    $('hud-speed').textContent = `Enemy speed ${Math.round(SPD_MUL[G.wave] * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
@@ -3555,6 +3625,7 @@
   $('btn-art').onclick = () => { try { localStorage.setItem('mm_art_style', INK_STYLE ? 'blueprint' : 'ink'); } catch (e) { /* stays */ } location.reload(); };
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
   $('btn-again').onclick = () => { SFX('click'); newGame({ daily: !!(G && G.daily) }); startWave(); };
+  $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
   $('btn-daily').onclick = () => { unlockAudio(); SFX('click'); newGame({ daily: true }); startWave(); };
   $('btn-skip').onclick = () => { SFX('click'); hideCoach(); if (G.tut) finishTutorial(); finishPlacement(false); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
@@ -3579,5 +3650,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
