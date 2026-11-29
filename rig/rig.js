@@ -4818,6 +4818,77 @@
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill();
     ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke();
   }
+  // every rig wears its own trim on the hull rim, so you can tell them apart at a glance.
+  // Details sit between the slot arms (at 22.5° offsets) so they never hide a part.
+  function drawRigTrim(id, t) {
+    if (!id || id === 'prospector') return;
+    const gaps = Array.from({ length: 8 }, (_, k) => (k / 8) * TAU + TAU / 16)
+      .filter((a) => !G.slots.some((sl) => sl.open && (sl.r || SLOT_R) > SLOT_R && Math.abs(angDiff(sl.ang, a)) < 0.1)); // skip open outrigger booms
+    const ink = GFX.ink;
+    const R0 = 56; // on the armour plates, inside the hull health ring
+    ctx.save();
+    const nub = (a, r0, r1, w, fill) => { // a little block standing off the rim
+      ctx.save(); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(r0, -w); ctx.lineTo(r1, -w * 0.7); ctx.lineTo(r1, w * 0.7); ctx.lineTo(r0, w); ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+    };
+    if (id === 'bastion') { // heavy riveted armour blocks
+      gaps.forEach((a) => { nub(a, R0 - 4, R0 + 9, 9, GFX.metalL); bolt(Math.cos(a) * (R0 + 3), Math.sin(a) * (R0 + 3), 1.8); });
+      ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
+    } else if (id === 'overclocker') { // glowing heat fins that pulse
+      const hot = 0.5 + Math.sin(t * 4) * 0.3;
+      gaps.forEach((a) => {
+        for (let j = -1; j <= 1; j++) nub(a + j * 0.09, R0 - 2, R0 + 7, 2.2, GFX.metalD);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(Math.cos(a) * (R0 + 3), Math.sin(a) * (R0 + 3), 11, '255,130,50', hot * 0.6); ctx.restore();
+      });
+    } else if (id === 'tinker') { // tiny gears and an antenna
+      gaps.forEach((a, k) => {
+        const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(t * (k % 2 ? 1.5 : -1.5));
+        ctx.beginPath();
+        for (let j = 0; j < 12; j++) { const aa = (j / 12) * TAU; const rr = j % 2 ? 4.2 : 6; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
+        ctx.closePath(); ctx.fillStyle = k % 2 ? GFX.metalL : GFX.hazard; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.restore();
+      });
+      ctx.save(); ctx.rotate(gaps[7]); ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(R0 + 6, 0); ctx.lineTo(R0 + 18, 0); ctx.stroke();
+      ctx.fillStyle = (t * 2) % 1 < 0.5 ? P.good : P.danger; ctx.beginPath(); ctx.arc(R0 + 19, 0, 2.8, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (id === 'golden') { // gilded rim with a sliding shine
+      ctx.lineWidth = 4.5; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(0, 0, R0 + 2, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = ink; ctx.beginPath(); ctx.arc(0, 0, R0 + 4.5, 0, TAU); ctx.stroke();
+      const sh = (t * 0.9) % TAU;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,250,220,0.75)';
+      ctx.beginPath(); ctx.arc(0, 0, R0 + 2, sh, sh + 0.5); ctx.stroke(); ctx.restore();
+      gaps.forEach((a) => { const x = Math.cos(a) * (R0 + 2); const y = Math.sin(a) * (R0 + 2); ctx.fillStyle = P.gold; ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 3, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 3, y); ctx.closePath(); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke(); });
+    } else if (id === 'navigator') { // range-finder ticks around the rim
+      ctx.strokeStyle = INK_STYLE ? ink : '#BFE6FF'; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let k = 0; k < 48; k++) { const a = (k / 48) * TAU; const r1 = R0 + (k % 6 === 0 ? 9 : 4); ctx.moveTo(Math.cos(a) * (R0 + 1), Math.sin(a) * (R0 + 1)); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); }
+      ctx.stroke();
+    } else if (id === 'trapper') { // hazard chevrons
+      gaps.forEach((a) => { ctx.save(); ctx.rotate(a); ctx.fillStyle = GFX.hazard; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(R0 - 1, -6); ctx.lineTo(R0 + 8, 0); ctx.lineTo(R0 - 1, 6); ctx.lineTo(R0 + 2, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); });
+    } else if (id === 'contractor') { // yellow-and-black caution band
+      ctx.lineWidth = 5; ctx.strokeStyle = '#FFD24A'; ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.stroke();
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = '#1E1A17'; ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = 1.2; ctx.strokeStyle = ink; ctx.beginPath(); ctx.arc(0, 0, R0 + 5, 0, TAU); ctx.stroke();
+    } else if (id === 'pulsar') { // cyan emitter nodes that ripple outward in turn
+      gaps.forEach((a, k) => {
+        const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3);
+        const ph = (t * 1.2 + k / 8) % 1;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(x, y, 9 + ph * 5, '140,220,255', 0.55 * (1 - ph)); ctx.restore();
+        ctx.fillStyle = '#8FE3FF'; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, TAU); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
+      });
+    } else if (id === 'daredevil') { // red flame decals licking off the rim
+      gaps.forEach((a) => { ctx.save(); ctx.rotate(a); const f = 1 + Math.sin(t * 9 + a * 3) * 0.12;
+        ctx.beginPath(); ctx.moveTo(R0 - 2, -6); ctx.quadraticCurveTo(R0 + 6 * f, -5, R0 + 12 * f, 0); ctx.quadraticCurveTo(R0 + 5 * f, 1, R0 + 7 * f, 5); ctx.quadraticCurveTo(R0 + 2, 4, R0 - 2, 6); ctx.closePath();
+        ctx.fillStyle = '#FF5A3C'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(R0, -2); ctx.quadraticCurveTo(R0 + 5 * f, -1, R0 + 7 * f, 1); ctx.quadraticCurveTo(R0 + 3, 2, R0, 2); ctx.fillStyle = '#FFC34A'; ctx.fill(); ctx.restore(); });
+    }
+    ctx.restore();
+  }
   function drawRig() {
     const rig = G.rig;
     const t = G.t;
@@ -4865,6 +4936,7 @@
       bolt(Math.cos(am) * 58, Math.sin(am) * 58, 1.8);
     }
     ctx.beginPath(); ctx.arc(0, 0, HULL_R, 0, TAU); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW + 1.2; ctx.stroke();
+    drawRigTrim(G.rigId, t);
     // hazard-striped collar
     ctx.lineWidth = 7;
     ctx.strokeStyle = G.paint && G.paint.stripe ? G.paint.stripe : GFX.hazard;
@@ -6517,9 +6589,11 @@
     drawFever();
   }
   // behind the title card: a rig (with evolved parts) turning and test-firing
+  let titleRigAt = -1;
   function drawTitleRig() {
     const keep = G;
     G = demoRig;
+    if (G.t - titleRigAt > 0.5 || titleRigAt < 0) { titleRigAt = G.t; try { G.rigId = loadSave().choice || 'prospector'; } catch (e) { /* default */ } }
     G.t += 1 / 60;
     G.rig.angle += 0.003;
     G.rig.drill += 0.05;
