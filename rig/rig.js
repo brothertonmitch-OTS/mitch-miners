@@ -605,6 +605,7 @@
     G.waveLen = G.plan.len;
     G.waveDmgStart = G.dmgTaken;
     G.contractOffer = null;
+    G.stallTold = false;
     if (G.contract) startContract();
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
@@ -1439,9 +1440,11 @@
   // ranged enemies creep in, so even a short-range build can always finish the wave.
   function stopFor(e) {
     const d = e.d;
-    if (d.boss || !G.plan) return d.stop;
+    if (!G.plan) return d.stop;
     const lastT = G.plan.pushes.length ? G.plan.pushes[G.plan.pushes.length - 1].t : 0;
     const late = G.plan.pushes.every((p) => p.done) ? Math.max(0, G.waveT - lastT - 8) : 0;
+    // bosses creep in too (slower, and never closer than 200) so short-range builds can always reach them
+    if (d.boss) return Math.max(200, d.stop - late * 6);
     return Math.max(SLOT_R + 70, d.stop - late * 14);
   }
   function rangedAttack(e, ang) {
@@ -1837,6 +1840,15 @@
         if (Math.random() < 0.4) sparks(Math.cos(a) * 52, Math.sin(a) * 52, 2, P.gold);
       }
       updateProjectiles(dt);
+      // last resort: a wave can never hang. Long after the last pack, emergency charges chip everything left.
+      if (G.plan.pushes.every((p) => p.done) && G.waveT > G.waveLen + 75 && G.enemies.length) {
+        G.stallT = (G.stallT || 0) - dt;
+        if (G.stallT <= 0) {
+          G.stallT = 1;
+          if (!G.stallTold) { G.stallTold = true; banner('⚡ Emergency charges armed: clearing the stragglers', ''); }
+          G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, e.maxHp * 0.08 + 5); sparks(e.x, e.y, 4, P.gold); } });
+        }
+      }
       if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && G.state === 'playing') {
         G.clearT = (G.clearT || 0) + dt;
         if (G.clearT > 0.6) { G.clearT = 0; waveCleared(); }
