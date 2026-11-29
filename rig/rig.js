@@ -353,6 +353,7 @@
     s.medals = s.medals || {};
     s.feats = s.feats || [];
     s.mastery = s.mastery || {};
+    s.pace = s.pace || {};
     s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
@@ -493,11 +494,13 @@
     if (kit === 'scout') hz.warn -= 0.4;
     const hull = Math.round((def.hp + sv.ws.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
+      ghost: (sv.pace || {})[daily ? daily.key : `${siteId}:${chill ? 'chill' : hz.level}`] || null,
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
       contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
+      paceKey: daily ? daily.key : `${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
@@ -1864,6 +1867,13 @@
   function waveCleared() {
     SFX('waveClear');
     addScore(100 * G.wave);
+    // ghost pace: compare with the best run's score at the end of this same wave
+    G.pace[G.wave - 1] = G.score;
+    if (G.ghost && G.ghost[G.wave - 1] !== undefined) {
+      const dlt = G.score - G.ghost[G.wave - 1];
+      G.paceDelta = dlt;
+      addText(0, HULL_R + 70, `${dlt >= 0 ? '▲' : '▼'} ${Math.abs(dlt).toLocaleString()} ${dlt >= 0 ? 'ahead of' : 'behind'} your best`, dlt >= 0 ? P.good : P.danger, 16);
+    }
     // celebration: a gold shock ring and sparks from the rig
     for (let k = 0; k < 2; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 380 + k * 200, life: 0.6 + k * 0.2, max: 0.6 + k * 0.2, col: P.gold });
     sparks(0, 0, 24, P.gold);
@@ -1994,6 +2004,7 @@
       const keys = Object.keys(svk.daily.best).sort();
       while (keys.length > 30) delete svk.daily.best[keys.shift()];
     } else if (newBest) svk.best[bkey] = G.score;
+    if (newBest) { svk.pace[G.paceKey] = G.pace.slice(0, 30); const pk = Object.keys(svk.pace); if (pk.length > 40) delete svk.pace[pk[0]]; }
     G.endInfo = { newBest, prevBest };
     if (!G.daily) {
       const m = (svk.medals[G.siteId] = svk.medals[G.siteId] || {});
@@ -4314,7 +4325,7 @@
   function syncHud() {
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
-    $('hud-score').textContent = G.score.toLocaleString();
+    $('hud-score').innerHTML = G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
     const pk = G.perks.join(',') + (G.contract || '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
