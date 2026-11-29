@@ -512,7 +512,7 @@
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     G.enemies.push(e);
-    if (d.boss) { G.bossBar = e; banner(`⚠ ${d.name}`, 'danger'); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
+    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.2, max: 2.2, name: d.name, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
   }
 
@@ -1459,6 +1459,7 @@
   const keys = {};
   function update(dt) {
     if (!G) return;
+    if (G.bossIntro) { G.bossIntro.t -= dt; if (G.bossIntro.t <= 0) G.bossIntro = null; }
     // hit-stop: the whole fight freezes for a beat on big moments
     if (G.hitStop > 0) { G.hitStop -= dt; return; }
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
@@ -1554,6 +1555,16 @@
   function waveCleared() {
     SFX('waveClear');
     addScore(100 * G.wave);
+    // celebration: a gold shock ring and sparks from the rig
+    for (let k = 0; k < 2; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 380 + k * 200, life: 0.6 + k * 0.2, max: 0.6 + k * 0.2, col: P.gold });
+    sparks(0, 0, 24, P.gold);
+    // FLAWLESS: no hull damage the whole wave
+    if (G.dmgTaken === G.waveDmgStart) {
+      G.flawless = (G.flawless || 0) + 1;
+      addScore(60 * G.wave);
+      addText(0, -HULL_R - 40, `FLAWLESS! +${Math.round(60 * G.wave * G.scoreMul)}`, P.gold, 22);
+      SFX('crit');
+    }
     G.rerolls += G.mods.freeReroll;
     const wasBoss = G.plan && G.plan.boss;
     if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
@@ -1667,7 +1678,7 @@
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
-    $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`]]
+    $('end-stats').innerHTML = [['Waves cleared', `${cleared} / ${WAVES}`], ['Enemies destroyed', G.kills], ['Perfect reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless waves', G.flawless || 0], ['Perks', G.perks.length ? G.perks.map((k) => PERKS[k].name).join(', ') : 'none']]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
     setTimeout(showUI, won ? 400 : 1100);
   }
@@ -3269,6 +3280,42 @@
     if (G.tut && G.tut.step === 1) { ctx.strokeStyle = P.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, d.r + 8 + Math.sin(G.t * 6) * 4, 0, TAU); ctx.stroke(); }
     ctx.restore();
   }
+  // boss entrance: letterbox bars slide in, the name slams onto the screen, then it all slides away
+  function drawBossIntro() {
+    const bi = G.bossIntro;
+    if (!bi) return;
+    const u = 1 - bi.t / bi.max; // 0 → 1
+    const inn = Math.min(1, u / 0.15);
+    const out = Math.min(1, bi.t / 0.35);
+    const k = Math.min(inn, out);
+    const bar = Math.round(Math.min(90, H * 0.11) * k);
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,6,10,0.88)';
+    ctx.fillRect(0, 0, W, bar);
+    ctx.fillRect(0, H - bar, W, bar);
+    // hazard stripes along the bar edges
+    ctx.globalAlpha = k;
+    ctx.fillStyle = '#FF4F6A';
+    for (let x = -40 + ((G.t * 120) % 40); x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, bar); ctx.lineTo(x + 20, bar); ctx.lineTo(x + 14, bar + 6); ctx.lineTo(x - 6, bar + 6); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, H - bar); ctx.lineTo(x + 20, H - bar); ctx.lineTo(x + 26, H - bar - 6); ctx.lineTo(x + 6, H - bar - 6); ctx.fill();
+    }
+    // the name card
+    const slam = 1 + Math.max(0, 1 - u / 0.22) * 0.6;
+    const y = H * 0.3;
+    ctx.translate(W / 2, y);
+    ctx.scale(slam, slam);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const size = Math.min(54, W / 13);
+    ctx.font = `800 ${Math.round(size * 0.42)}px 'Big Shoulders Stencil Display', sans-serif`;
+    ctx.fillStyle = '#FF8A7A';
+    ctx.fillText('⚠  BOSS INCOMING  ⚠', 0, -size * 0.75);
+    ctx.font = `800 ${Math.round(size)}px 'Big Shoulders Stencil Display', sans-serif`;
+    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
+    ctx.strokeText(bi.name, 0, 0);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(bi.name, 0, 0);
+    ctx.restore();
+  }
   function drawCombo() {
     if (!G || G.combo < 5 || !G.comboT) return;
     const c = viewCenter();
@@ -3407,6 +3454,7 @@
     drawEdgeArrows();
     drawBossBar();
     if (G.state === 'playing') drawCombo();
+    drawBossIntro();
     drawDial();
     drawOverdrive();
   }
