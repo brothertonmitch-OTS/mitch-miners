@@ -3218,6 +3218,22 @@
       ctx.strokeStyle = act ? P.gold : P.soft; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
       if (act) { ctx.fillStyle = P.gold; ctx.font = "700 21px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, 1); }
+      // placing preview: would this slot form a neighbour link?
+      if (act === 'add') {
+        const names = [];
+        [(i + 7) % 8, (i + 1) % 8].forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(G.placing, q.type); if (ln && !names.includes(ln.name)) names.push(ln.name); });
+        if (names.length) {
+          const ox = Math.cos(pos.a) * 44;
+          const oy = Math.sin(pos.a) * 44;
+          ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const label = `LINK · ${names.join(' + ')}`;
+          const w = ctx.measureText(label).width + 12;
+          ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
+          ctx.fillRect(ox - w / 2, oy - 10, w, 20);
+          ctx.strokeStyle = P.cool; ctx.lineWidth = 1.5; ctx.strokeRect(ox - w / 2, oy - 10, w, 20);
+          ctx.fillStyle = P.cool; ctx.fillText(label, ox, oy + 1);
+        }
+      }
       ctx.restore();
       return;
     }
