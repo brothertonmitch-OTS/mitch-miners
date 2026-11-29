@@ -4450,12 +4450,62 @@
     if (G.daily && !G.daily.weekly) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
     return `${head}\n${G.score.toLocaleString()} pts · ${won ? 'Victory!' : G.endless ? `Endless wave ${G.wave}` : `Wave ${G.wave}`}\n${row}\n${extra.join(' · ')}\nhttps://brothertonmitch-ots.github.io/mitch-miners/`;
   }
+  // a 1200x630 result card: score, mode, wave strip and a snapshot of the rig from the game canvas
+  function shareCard() {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 630;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 1200, 630);
+    bg.addColorStop(0, INK_STYLE ? '#3A2A22' : '#123665'); bg.addColorStop(1, INK_STYLE ? '#1E1A17' : '#0A2142');
+    g.fillStyle = bg; g.fillRect(0, 0, 1200, 630);
+    g.strokeStyle = 'rgba(234,242,255,0.06)'; g.lineWidth = 1;
+    for (let x = 0; x < 1200; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 630); g.stroke(); }
+    for (let y = 0; y < 630; y += 40) { g.beginPath(); g.moveTo(0, y); g.lineTo(1200, y); g.stroke(); }
+    // rig snapshot from the live canvas (centre crop)
+    const vc = viewCenter();
+    const crop = Math.min(W, H, 420 * S);
+    try {
+      g.save(); g.beginPath(); g.arc(900, 315, 260, 0, TAU); g.clip();
+      g.drawImage(cv, (vc.x - crop / 2) * dpr, (vc.y - crop / 2) * dpr, crop * dpr, crop * dpr, 640, 55, 520, 520);
+      g.restore();
+      g.strokeStyle = '#FFD66B'; g.lineWidth = 6; g.beginPath(); g.arc(900, 315, 260, 0, TAU); g.stroke();
+    } catch (e) { /* no snapshot */ }
+    const F = "'Big Shoulders Stencil Display', sans-serif";
+    g.fillStyle = '#EAF2FF'; g.font = `700 34px ${F}`; g.fillText("MITCH'S MINERS", 60, 90);
+    g.fillStyle = '#FFD66B'; g.font = `800 96px ${F}`; g.fillText('SALVAGE RIG', 56, 180);
+    const won = G.state === 'won';
+    const mode = G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : `${G.site.name.toUpperCase()}${G.chill ? ' · CHILL' : G.hz.level ? ` · ${HAZ[G.hz.level].name.toUpperCase()}` : ''}`;
+    g.fillStyle = '#A8ECFF'; g.font = `700 30px ${F}`; g.fillText(mode, 60, 240);
+    g.fillStyle = '#FFFFFF'; g.font = `800 120px ${F}`; g.fillText(G.score.toLocaleString(), 56, 370);
+    g.fillStyle = won ? '#8FE3A8' : '#FF8A7A'; g.font = `700 40px ${F}`;
+    g.fillText(won ? 'VICTORY!' : G.endless ? `ENDLESS · WAVE ${G.wave}` : `RIG DOWN · WAVE ${G.wave}`, 60, 430);
+    // wave strip
+    const n = Math.max(WAVES, G.wave);
+    const sz = Math.min(44, 520 / n);
+    for (let w = 1; w <= n; w++) {
+      const boss = w === 3 || w === WAVES || (w > WAVES && w % 3 === 0);
+      const cleared = won ? w <= WAVES : w < G.wave;
+      g.fillStyle = cleared ? (boss ? '#FFD66B' : '#8FE3A8') : (w === G.wave && !won ? '#FF6A5A' : 'rgba(255,255,255,0.15)');
+      g.fillRect(60 + (w - 1) * (sz + 6), 470, sz, sz);
+    }
+    g.fillStyle = '#C9D6E8'; g.font = `600 28px ${F}`;
+    g.fillText(`COMBO ×${G.bestCombo || 0}  ·  READS ${G.reads || 0}  ·  KILLS ${G.kills}`, 60, 580);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
   $('btn-share').onclick = async () => {
     if (!G) return;
     const text = shareText();
     SFX('click');
     try {
-      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) { await navigator.share({ text }); return; }
+      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) {
+        try {
+          const blob = await shareCard();
+          const file = blob && new File([blob], 'salvage-rig.png', { type: 'image/png' });
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ text, files: [file] }); return; }
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+        await navigator.share({ text });
+        return;
+      }
       await navigator.clipboard.writeText(text);
       $('btn-share').textContent = 'Copied ✓';
       setTimeout(() => { $('btn-share').textContent = 'Share'; }, 1800);
@@ -4510,5 +4560,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
