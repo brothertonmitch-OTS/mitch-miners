@@ -2776,6 +2776,15 @@
       ctx.beginPath(); for (let j = -4; j <= 4; j += 3) { ctx.moveTo(-4, j); ctx.lineTo(4, j); } ctx.stroke();
       ctx.restore();
     }
+    // facing pointer: a faint gold line from the notch, so where the front points is always readable
+    if (G.state === 'playing') {
+      ctx.save();
+      ctx.strokeStyle = P.gold; ctx.globalAlpha = 0.45; ctx.lineWidth = 2.5 * wtx(); ctx.setLineDash([6, 7]); ctx.lineDashOffset = -G.t * 30;
+      ctx.beginPath(); ctx.moveTo(0, -HULL_R - 34); ctx.lineTo(0, -HULL_R - 150); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 0.55; ctx.fillStyle = P.gold;
+      ctx.beginPath(); ctx.moveTo(0, -HULL_R - 164); ctx.lineTo(-7, -HULL_R - 148); ctx.lineTo(7, -HULL_R - 148); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
     // gold notch marks the rig's front so turning is easy to read
     ctx.beginPath(); ctx.moveTo(0, -HULL_R - 4); ctx.lineTo(-8, -HULL_R + 9); ctx.lineTo(8, -HULL_R + 9); ctx.closePath();
     ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.5; ctx.stroke();
