@@ -1253,6 +1253,15 @@
     if (keys.a || keys.arrowleft || keys.q) kd -= 1;
     if (keys.d || keys.arrowright || keys.e) kd += 1;
     if (kd) { rig.vel += kd * 9 * dt; noteRotate(dt * 2); }
+    if (kd || drag) rig.target = null;
+    if (!drag && rig.target != null) { // smooth turn toward a tapped direction
+      const df = angDiff(rig.target, rig.angle);
+      const step = clamp(df, -7 * dt, 7 * dt);
+      rig.angle += step;
+      rig.vel = 0;
+      noteRotate(Math.abs(step));
+      if (Math.abs(df) < 0.01) rig.target = null;
+    }
     if (!drag) {
       rig.angle += rig.vel * dt;
       rig.vel *= Math.pow(0.02, dt);
@@ -1273,7 +1282,7 @@
             SFX('ultReady');
             if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
               G.tut.step = 1;
-              coach(`Enemies from the <b>${p.dir.name}</b> (red wedge). Optional: <b>turn the dial</b> bottom-right, or drag anywhere, to aim more guns at them.`, 0);
+              coach(`Enemies from the <b>${p.dir.name}</b> (red lane). <b>Tap toward them</b> to turn your rig's front there (or swipe, or use the dial).`, 0);
             }
           }
         }
@@ -3182,11 +3191,26 @@
     const d = dialPos();
     const onDial = Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < d.r + 10;
     const origin = onDial ? d : viewCenter();
-    drag = { origin, last: Math.atan2(ev.clientY - origin.y, ev.clientX - origin.x), lastT: performance.now() };
+    drag = { origin, last: Math.atan2(ev.clientY - origin.y, ev.clientX - origin.x), lastT: performance.now(),
+      onDial, touch: ev.pointerType !== 'mouse', sx: ev.clientX, sy: ev.clientY, px: ev.clientX, t0: performance.now(), moved: 0 };
+    G.rig.target = null;
     cv.setPointerCapture(ev.pointerId);
   });
   window.addEventListener('pointermove', (ev) => {
     if (!drag || !G) return;
+    drag.moved = Math.max(drag.moved, Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy));
+    if (drag.moved < 10) return;
+    // touch: a sideways swipe anywhere turns the rig (much easier than circling a small rig with a thumb)
+    if (drag.touch && !drag.onDial) {
+      const da = (ev.clientX - drag.px) * 0.013;
+      const now = performance.now();
+      drag.px = ev.clientX;
+      G.rig.angle += da;
+      G.rig.vel = clamp(da / Math.max(0.008, (now - drag.lastT) / 1000), -6, 6) * 0.5;
+      drag.lastT = now;
+      noteRotate(Math.abs(da));
+      return;
+    }
     const o = drag.origin;
     if (Math.hypot(ev.clientX - o.x, ev.clientY - o.y) < 14) return;
     const a = Math.atan2(ev.clientY - o.y, ev.clientX - o.x);
@@ -3198,9 +3222,21 @@
     drag.lastT = now;
     noteRotate(Math.abs(da));
   });
-  window.addEventListener('pointerup', () => { drag = null; });
+  window.addEventListener('pointerup', (ev) => {
+    // a quick tap on the field: turn the rig so its gold notch (front) faces that spot
+    if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350) {
+      const c = viewCenter();
+      const a = Math.atan2(ev.clientY - c.y, ev.clientX - c.x);
+      G.rig.target = a + Math.PI / 2;
+      G.rig.vel = 0;
+      const wx = Math.cos(a) * (HULL_R + 60);
+      const wy = Math.sin(a) * (HULL_R + 60);
+      G.rings.push({ x: wx, y: wy, r: 6, maxR: 26, life: 0.3, max: 0.3, col: P.gold });
+    }
+    drag = null;
+  });
   window.addEventListener('pointercancel', () => { drag = null; });
-  window.addEventListener('wheel', (ev) => { if (G && G.state === 'playing') { G.rig.vel += Math.sign(ev.deltaY) * 0.9; noteRotate(0.3); } }, { passive: true });
+  window.addEventListener('wheel', (ev) => { if (G && G.state === 'playing') { G.rig.target = null; G.rig.vel += Math.sign(ev.deltaY) * 0.9; noteRotate(0.3); } }, { passive: true });
   window.addEventListener('keydown', (ev) => {
     const k = ev.key.toLowerCase();
     keys[k] = true;
