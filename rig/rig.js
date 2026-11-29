@@ -205,6 +205,14 @@
   ];
   const xpToNext = (lvl) => 150 + 100 * lvl;
   function pilotLevel(xp) { let lvl = 1; let rest = xp; while (rest >= xpToNext(lvl)) { rest -= xpToNext(lvl); lvl++; } return { lvl, rest, need: xpToNext(lvl) }; }
+  // Site medals: a long-term collection per dig site
+  const MEDALS = [
+    { id: 'b', ico: '🥉', name: 'Bronze', how: 'Win a run here' },
+    { id: 's', ico: '🥈', name: 'Silver', how: 'Win here on Hazard 3 or higher' },
+    { id: 'g', ico: '🥇', name: 'Gold', how: 'Score 25,000 in one run here' },
+    { id: 'e', ico: '💎', name: 'Diamond', how: 'Reach Endless wave 15 here' }
+  ];
+  const GOLD_SCORE = 25000;
   // Contracts: an optional risk for the next wave, paid out if you clear it
   const CONTRACTS = {
     swarm: { name: 'Swarm Contract', risk: '2 extra packs next wave', reward: '+1 extra part pick' },
@@ -265,6 +273,7 @@
     s.rigs = s.rigs || ['prospector'];
     s.best = s.best || {};
     s.xp = s.xp || 0;
+    s.medals = s.medals || {};
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     s.chill = !!s.chill;
@@ -1708,6 +1717,14 @@
       while (keys.length > 30) delete svk.daily.best[keys.shift()];
     } else if (newBest) svk.best[bkey] = G.score;
     G.endInfo = { newBest, prevBest };
+    if (!G.daily) {
+      const m = (svk.medals[G.siteId] = svk.medals[G.siteId] || {});
+      const earn = (id) => { if (m[id]) return; m[id] = 1; const md = MEDALS.find((q) => q.id === id); G.newUnlocks.push(`${md.ico} ${md.name} medal · ${G.site.name}`); };
+      if (won || G.endless) earn('b');
+      if ((won || G.endless) && !G.chill && hzl >= 3) earn('s');
+      if (G.score >= GOLD_SCORE) earn('g');
+      if (G.endless && G.wave >= 15) earn('e');
+    }
     // pilot XP
     const xpGain = Math.max(10, Math.round(((G.score - (G.paid.score || 0)) / 40) * (G.daily ? 1.5 : 1)));
     const before = pilotLevel(svk.xp);
@@ -3605,6 +3622,9 @@
     if (!sv.bp.includes('rocket')) add('Rocket Pod · clear wave 5', best, 5);
     if (!sv.rigs.includes('golden')) add('Golden Rig · win a run', best, WAVES);
     add('Evolutions found', evos, EVO_ORDER.length);
+    const site = sv.site;
+    const sm = sv.medals[site] || {};
+    if (!sm.g) { const top = Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k])); add(`🥇 ${SITES[site].name} · score ${GOLD_SCORE.toLocaleString()}`, top, GOLD_SCORE); }
     const ws = WORKSHOP.filter((w) => sv.ws[w.id] < w.costs.length).map((w) => ({ w, cost: w.costs[sv.ws[w.id]] })).sort((a, b) => a.cost - b.cost)[0];
     if (ws) add(`Workshop · ${ws.w.name}`, sv.scrap, ws.cost);
     const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 3);
@@ -3638,9 +3658,11 @@
       const st = SITES[id];
       const got = sv.sites.includes(id);
       const col = Object.assign({}, GFX_BASE, st[INK_STYLE ? 'ink' : 'bp']);
-      return `<button class="site-chip${got ? '' : ' locked'}${sv.site === id ? ' on' : ''}" data-site="${id}" ${got ? '' : 'disabled'}><i style="background:linear-gradient(135deg, ${col.groundL}, ${col.ground} 55%, ${col.rockD})"></i><b>${got ? st.name : '???'}</b><span>${got ? '' : st.how}</span></button>`;
+      return `<button class="site-chip${got ? '' : ' locked'}${sv.site === id ? ' on' : ''}" data-site="${id}" ${got ? '' : 'disabled'}><i style="background:linear-gradient(135deg, ${col.groundL}, ${col.ground} 55%, ${col.rockD})"></i><b>${got ? st.name : '???'}</b><span>${got ? MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '<i class="medal-off">●</i>')).join('') : st.how}</span></button>`;
     }).join('');
-    $('site-desc').innerHTML = `<b>${SITES[sv.site].name}:</b> ${SITES[sv.site].twist} Wave scripts are different on every site.`;
+    const sm = sv.medals[sv.site] || {};
+    const nextMedal = MEDALS.find((q) => !sm[q.id]);
+    $('site-desc').innerHTML = `<b>${SITES[sv.site].name}:</b> ${SITES[sv.site].twist} Wave scripts are different on every site.${nextMedal ? ` <span class="medal-next">Next medal ${nextMedal.ico}: ${nextMedal.how}.</span>` : ' <span class="medal-next">All medals won here!</span>'}`;
     $('site-list').querySelectorAll('.site-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.site = el.dataset.site; writeSave(s); SFX('click'); renderSites(); };
     });
