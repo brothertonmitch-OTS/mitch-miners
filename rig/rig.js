@@ -488,7 +488,7 @@
   const wtx = () => Math.max(1, 0.8 / VS());
   const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * VS(), y: c.y + y * VS() }; };
   // the rotate dial (screen space, bottom-right)
-  function dialPos() { return { x: W - 78, y: H - 92, r: 52 }; }
+  function dialPos() { const r = W < 640 ? 40 : 52; return { x: W - r - 24, y: H - r - 38, r }; }
 
   function sprite(key, x, y, size, rot = 0, flash = 0, alpha = 1) {
     const e = window.MM.SVGs.getSprite(key);
@@ -3429,7 +3429,7 @@
     ctx.restore();
     G.ore.forEach((o) => drawOreGem(o.x, o.y, o.rot, 1));
   }
-  function odPos() { return { x: 78, y: H - 92, r: 52 }; }
+  function odPos() { const r = W < 640 ? 46 : 52; return { x: r + 24, y: H - r - 38, r }; }
   // the Overdrive button: three gauge segments; spending empties all of them
   function drawOverdrive() {
     if (G.state !== 'playing') return;
