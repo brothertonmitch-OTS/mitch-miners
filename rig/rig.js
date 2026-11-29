@@ -4396,7 +4396,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-28g';
+  const NEWS_VER = '2026-11-29a';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4411,7 +4411,8 @@
       <li>New rigs (<b>Contractor, Pulsar, Daredevil</b>) and a dark new site: the <b>Deep Shaft</b></li>
       <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li>
       <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li>
-      <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li></ul>`;
+      <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
+      <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
