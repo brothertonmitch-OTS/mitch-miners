@@ -2520,7 +2520,7 @@
   const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav', 'reso', 'metro'];
   function startSkill() {
     G.weak = [];
-    G.seq = null; G.hold = null; G.slash = null; G.rhT = 6; G.boomers = [];
+    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.rhT = 6; G.boomers = [];
     G.fever = 0;
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
@@ -2947,7 +2947,42 @@
     win: () => (G.chill ? 0.2 : 0.14) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 * gameSpeed // still a hit
   };
-  function specialBusy() { return !!(G.seq || G.hold || G.slash); }
+  function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll); }
+  // DRUM ROLL: a drum on an enemy; tap it as fast as you can before the ring runs out
+  const ROLL_GOOD = () => (G.chill ? 8 : 12);
+  function startRoll() {
+    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && Math.hypot(e.x, e.y) < viewR * 0.75);
+    if (!pool.length) return;
+    pool.sort((a, b) => b.maxHp - a.maxHp);
+    const life = Math.max(2.4, beatLenG() * 6);
+    G.roll = { e: pool[0], x: pool[0].x, y: pool[0].y, t: 0, life, taps: 0, kick: 0 };
+    teachOnce('rig_roll_taught', '<b>Tap the drum fast!</b>');
+  }
+  function rollAtScreen(sx, sy) {
+    const rl = G.roll;
+    if (!rl) return null;
+    const p = toScreen(rl.x, rl.y);
+    return Math.hypot(p.x - sx, p.y - sy) < Math.max(56, rl.e.d.r * VS() + 30) ? rl : null;
+  }
+  function rollTap(rl) {
+    rl.taps++;
+    rl.kick = 1;
+    if (rl.e.hp > 0) hitEnemy(rl.e, rhythmDmg(0.14));
+    sparks(rl.x + rand(-10, 10), rl.y + rand(-10, 10), 3, rl.taps >= ROLL_GOOD() ? P.gold : '#FFB070');
+    SFX('click');
+  }
+  function endRoll() {
+    const rl = G.roll;
+    G.roll = null;
+    if (!rl) return;
+    if (rl.taps >= ROLL_GOOD()) {
+      addText(rl.x, rl.y - 34, `DRUM ROLL ×${rl.taps}`, P.gold, 18);
+      perfectTap(rl.x, rl.y);
+      G.enemies.forEach((o) => { if (o.hp > 0 && !o.under && Math.hypot(o.x - rl.x, o.y - rl.y) < 120) hitEnemy(o, rhythmDmg(0.9), true); });
+      addScore(40 * rl.taps); SFX('crit'); G.shake = Math.max(G.shake, 4);
+    } else if (rl.taps) { addText(rl.x, rl.y - 30, `×${rl.taps}`, P.soft, 14); addScore(20 * rl.taps); }
+    else { addText(rl.x, rl.y - 30, 'MISS', P.soft, 13); feverMiss(); }
+  }
   function rhythmDmg(k) { return (25 + ST() * 10) * k; }
   function zapNearest(x, y, dmg, col) {
     let best = null;
@@ -2983,8 +3018,10 @@
       const kinds = ['seq'];
       if (G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
       if (slashPick()) kinds.push('slash');
+      kinds.push('roll');
       const k = pick(kinds);
       if (k === 'seq') startSeq();
+      else if (k === 'roll') startRoll();
       else if (k === 'hold') startHold();
       else startSlash();
     }
@@ -3004,6 +3041,14 @@
       h.t += dt;
       if (h.e.hp <= 0 || h.e.under || (!h.down && h.t > h.life)) { G.hold = null; }
       else if (h.down && G.t > h.fullAt + RH.ok() * 2) holdRelease(false); // held too long: it fizzles
+    }
+    // drum roll: follows its enemy (stays put if it dies) and ends when the ring runs out
+    if (G.roll) {
+      const rl = G.roll;
+      rl.t += dt;
+      rl.kick = Math.max(0, rl.kick - dt * 8);
+      if (rl.e.hp > 0) { rl.x = rl.e.x; rl.y = rl.e.y; }
+      if (rl.t >= rl.life || (rl.e.hp <= 0 && rl.t > 0.4 && !rl.taps)) endRoll();
     }
     // slash line: follows its two anchor enemies
     if (G.slash) {
@@ -3202,6 +3247,32 @@
         }
         if (active) tapCue(n.x, n.y, r, P.gold, Math.abs(until) <= RH.win() * 1.5, true);
       });
+    }
+    // drum roll: an orange drum with a shrinking time ring and the tap count
+    if (G.roll) {
+      const rl = G.roll;
+      const good = rl.taps >= ROLL_GOOD();
+      const r = Math.max(30, rl.e.d.r * 1.1) * k * (1 + rl.kick * 0.12);
+      const left = clamp(1 - rl.t / rl.life, 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(rl.x, rl.y, r * 1.9, good ? '255,214,107' : '255,150,70', 0.35 + rl.kick * 0.3);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.arc(rl.x, rl.y, r, 0, TAU);
+      ctx.fillStyle = INK_STYLE ? 'rgba(250,236,214,0.95)' : 'rgba(20,32,60,0.94)'; ctx.fill();
+      ctx.lineWidth = 9 * k; ctx.strokeStyle = GFX.ink; ctx.stroke();
+      ctx.lineWidth = 5 * k; ctx.strokeStyle = good ? P.gold : '#FF9A4A';
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(rl.x, rl.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * left); ctx.stroke();
+      // drum skin: two crossed sticks, then the count
+      ctx.lineWidth = 3 * k; ctx.strokeStyle = good ? 'rgba(255,214,107,0.45)' : 'rgba(255,176,112,0.45)';
+      [-1, 1].forEach((sd) => { ctx.beginPath(); ctx.moveTo(rl.x - r * 0.55 * sd, rl.y - r * 0.55); ctx.lineTo(rl.x + r * 0.35 * sd, rl.y + r * 0.35); ctx.stroke(); });
+      ctx.font = `700 ${Math.round((rl.taps ? 20 : 15) * k)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4 * k; ctx.strokeStyle = GFX.ink;
+      const lbl = rl.taps ? String(rl.taps) : 'TAP!';
+      ctx.strokeText(lbl, rl.x, rl.y + 1); ctx.fillStyle = good ? P.gold : '#FFFFFF'; ctx.fillText(lbl, rl.x, rl.y + 1);
+      ctx.restore();
+      tapCue(rl.x, rl.y, r, good ? P.gold : '#FF9A4A', true, !rl.taps);
     }
     // hold target
     if (G.hold) {
@@ -3722,7 +3793,7 @@
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
     G.event = null;
-    G.seq = null; G.hold = null; G.slash = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
+    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
@@ -6553,7 +6624,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29n';
+  const NEWS_VER = '2026-11-29o';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6564,6 +6635,7 @@
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
       <ul><li><b>Wave events:</b> ✦ Gold Vein, ⁂ Swarm, ⬣ Giants, ♫ Rhythm Rush.</li>
+      <li><b>Drum Roll:</b> tap the drum fast! Plus 5 new mods.</li>
       <li><b>Calmer, prettier screen:</b> fewer words, PERFECT starbursts.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
@@ -6709,6 +6781,8 @@
     if (sqn) { hitSeq(sqn); return; }
     const hd = holdAtScreen(ev.clientX, ev.clientY);
     if (hd) { holdPress(hd); swipe = null; return; }
+    const rl = rollAtScreen(ev.clientX, ev.clientY);
+    if (rl) { rollTap(rl); return; }
     swipe = G.slash ? { pts: [{ x: ev.clientX, y: ev.clientY }] } : null;
     const pick = dropAtScreen(ev.clientX, ev.clientY);
     if (pick) { grabDrop(pick); return; }
@@ -6928,5 +7002,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, WAVE_EVENTS, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
 })();
