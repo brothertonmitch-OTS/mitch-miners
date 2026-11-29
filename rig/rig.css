@@ -445,3 +445,12 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .pause-info span { color: var(--soft); }
 .pause-info b { font-weight: 500; color: var(--line); }
 #pause .small-card { width: min(440px, 100%); }
+
+/* Feats */
+.feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+.feat { display: grid; grid-template-columns: 26px 1fr; gap: 0 8px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 0.72rem; color: var(--soft);
+  border: 1.5px dashed color-mix(in srgb, var(--line) 25%, transparent); opacity: 0.6; }
+.feat i { grid-row: span 2; font-style: normal; font-size: 1.2rem; filter: grayscale(1); text-align: center; }
+.feat b { font-family: var(--fh); font-size: 0.95rem; color: var(--line); }
+.feat.got { opacity: 1; border-style: solid; border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.feat.got i { filter: none; }

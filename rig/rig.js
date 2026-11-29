@@ -226,6 +226,25 @@
     { id: 'e', ico: '💎', name: 'Diamond', how: 'Reach Endless wave 15 here' }
   ];
   const GOLD_SCORE = 25000;
+  // Feats: one-time achievements, each pays 50 scrap. Checked at the end of a run (r = run facts, sv = save).
+  const FEATS = [
+    { id: 'win', ico: '🏆', name: 'Drill Holds', desc: 'Win a run', ok: (r) => r.won },
+    { id: 'combo', ico: '🔥', name: 'Combo King', desc: 'Reach a ×100 combo', ok: (r) => r.combo >= 100 },
+    { id: 'reads', ico: '🎯', name: 'Mind Reader', desc: '20 Perfect Reads in one run', ok: (r) => r.reads >= 20 },
+    { id: 'flaw', ico: '✨', name: 'Untouchable', desc: '3 flawless waves in one run', ok: (r) => r.flawless >= 3 },
+    { id: 'evo', ico: '⭐', name: 'Evolutionist', desc: '3 evolutions in one run', ok: (r) => r.evolved >= 3 },
+    { id: 'links', ico: '⛓', name: 'Chain Gang', desc: '4 neighbour links active at once', ok: (r) => r.links >= 4 },
+    { id: 'contracts', ico: '📜', name: 'Contract Killer', desc: '3 contracts in one run', ok: (r) => r.contracts >= 3 },
+    { id: 'melt', ico: '☢', name: 'Triple Meltdown', desc: '3 Meltdowns in one run', ok: (r) => r.meltdowns >= 3 },
+    { id: 'goblin', ico: '💰', name: 'Goblin Hunter', desc: 'Catch 5 Loot Goblins (all runs)', ok: (r, sv) => sv.rec.goblins >= 5 },
+    { id: 'deep', ico: '∞', name: 'Deep Diver', desc: 'Reach Endless wave 12', ok: (r) => r.endless && r.wave >= 12 },
+    { id: 'dark', ico: '🔦', name: 'Lights Out', desc: 'Win in the Deep Shaft', ok: (r) => r.won && r.site === 'shaft' },
+    { id: 'hz5', ico: '☠', name: 'Hazard Pro', desc: 'Win on Hazard 5', ok: (r) => r.won && r.hz >= 5 },
+    { id: 'glass', ico: '✧', name: 'Glass Jaw', desc: 'Win with the Glass Cannon perk', ok: (r) => r.won && r.perks.includes('glass') },
+    { id: 'streak', ico: '📅', name: 'Daily Devotee', desc: 'A 7-day Daily Dig streak', ok: (r, sv) => sv.daily.streak >= 7 },
+    { id: 'score', ico: '💯', name: 'High Roller', desc: 'Score 50,000 in one run', ok: (r) => r.score >= 50000 },
+    { id: 'pilot', ico: '🎖', name: 'Veteran', desc: 'Reach pilot level 10', ok: (r, sv) => pilotLevel(sv.xp).lvl >= 10 }
+  ];
   // Contracts: an optional risk for the next wave, paid out if you clear it
   const CONTRACTS = {
     swarm: { name: 'Swarm Contract', risk: '2 extra packs next wave', reward: '+1 extra part pick' },
@@ -294,6 +313,7 @@
     s.contractsDone = s.contractsDone || 0;
     s.rec = Object.assign({ runs: 0, wins: 0, combo: 0, flawless: 0, goblins: 0, bossKills: 0, bestStreak: 0, time: 0 }, s.rec || {});
     s.medals = s.medals || {};
+    s.feats = s.feats || [];
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     s.chill = !!s.chill;
@@ -1585,7 +1605,7 @@
     SFX('ultimate');
     if (tier === 3) SFX('barrel');
     unlock('bp', 'magnet');
-    if (tier === 3) unlock('rig', 'overclocker');
+    if (tier === 3) { unlock('rig', 'overclocker'); G.meltdowns = (G.meltdowns || 0) + 1; }
     banner(`${o.name}!${o.heal ? ' · hull repaired' : ''}`, 'good');
     return true;
   }
@@ -1904,6 +1924,17 @@
       if (G.score >= GOLD_SCORE) earn('g');
       if (G.endless && G.wave >= 15) earn('e');
     }
+    // feats
+    let links = 0;
+    G.slots.forEach((sl, i) => { const a = sl.part; const b = G.slots[(i + 1) % 8].part; if (a && b && linkOf(a.type, b.type)) links++; });
+    const run = { won, combo: G.bestCombo || 0, reads: G.reads || 0, flawless: G.flawless || 0, evolved: G.evolved || 0, links, contracts: G.contractsDone || 0,
+      meltdowns: G.meltdowns || 0, endless: G.endless, wave: G.wave, site: G.siteId, hz: G.chill ? 0 : hzl, perks: G.perks, score: G.score };
+    FEATS.forEach((f) => {
+      if (svk.feats.includes(f.id) || !f.ok(run, svk)) return;
+      svk.feats.push(f.id);
+      svk.scrap += 50;
+      G.newUnlocks.push(`${f.ico} Feat: ${f.name} (+50 scrap)`);
+    });
     // pilot XP
     const xpGain = Math.max(10, Math.round(((G.score - (G.paid.score || 0)) / 40) * (G.daily ? 1.5 : 1)));
     const before = pilotLevel(svk.xp);
@@ -4086,8 +4117,9 @@
     const cells = [['Runs', r.runs], ['Wins', r.wins], ['Enemies destroyed', sv.kills.toLocaleString()], ['Bosses destroyed', r.bossKills],
       ['Best combo', `×${r.combo}`], ['Flawless waves', r.flawless], ['Goblins caught', r.goblins], ['Contracts done', sv.contractsDone],
       ['Endless best', sv.endlessBest ? `wave ${sv.endlessBest}` : '-'], ['Best daily streak', r.bestStreak ? `${r.bestStreak} days` : '-'], ['Time digging', `${mins} min`], ['Pilot level', pilotLevel(sv.xp).lvl]];
+    const featHtml = `<div class="kicker" style="margin-top:10px">FEATS · ${sv.feats.length} / ${FEATS.length}</div><div class="feat-grid">${FEATS.map((f) => `<div class="feat${sv.feats.includes(f.id) ? ' got' : ''}" title="${f.desc}"><i>${f.ico}</i><b>${f.name}</b><span>${f.desc}</span></div>`).join('')}</div>`;
     $('records').innerHTML = `<div class="rec-grid">${cells.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
-      <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>`;
+      <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>${featHtml}`;
   }
   function renderTitleMeta() {
     renderNews();
