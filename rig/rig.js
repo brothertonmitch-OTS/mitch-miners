@@ -198,7 +198,7 @@
   const DAILY_MODS = [
     { name: 'Ore Rush', desc: 'Enemies drop 60% more ore.', fx: { ore: 1.6 } },
     { name: 'Glass Rig', desc: '40% less hull, but your parts hit 35% harder.', fx: { hull: 0.6, dmg: 1.35 } },
-    { name: 'Elite Hunt', desc: 'One in four enemies is an elite (triple ore, triple score).', fx: { elite: 0.25 } },
+    { name: 'Elite Hunt', desc: 'Lots of elites (double ore, triple score), more as the waves go on.', fx: { elite: 0.18 } },
     { name: 'Overclocked', desc: 'Your parts fire 25% faster, but enemies are 15% faster.', fx: { rate: 1.25, spd: 1.15 } },
     { name: 'Heavy Metal', desc: 'Enemies have 40% more health, but you see an extra card every pick.', fx: { hp: 1.4, cards: 1 } },
     { name: 'Lucky Dig', desc: 'A free card reroll after every wave.', fx: { freeReroll: 1 } },
@@ -390,6 +390,7 @@
     mini_cinder: { hp: 14, spd: 105, dmg: 2, bite: 2, r: 11, kind: 'melee' },
     void_weaver: { hp: 55, spd: 44, dmg: 6, r: 17, kind: 'spit', stop: 300, drain: 6 },
     loot_goblin: { hp: 80, spd: 125, dmg: 0, r: 15, kind: 'runner', loot: true },
+    supply_crate: { hp: 60, spd: 0, dmg: 0, r: 18, kind: 'crate', crate: true },
     boss_excavator: { hp: 750, spd: 24, dmg: 9, bite: 8, r: 40, kind: 'melee', boss: true, tier: 1, name: 'MK-IX CORE EXCAVATOR' },
     boss_dreadnought: { hp: 820, spd: 22, dmg: 8, bite: 7, r: 40, kind: 'melee', armor: 2, barrage: true, boss: true, tier: 1, name: 'IRON DREADNOUGHT' },
     boss_pyroclast: { hp: 2000, spd: 20, dmg: 12, r: 44, kind: 'boss_fan', stop: 330, boss: true, tier: 2, name: 'PYROCLAST MATRIARCH' },
@@ -608,6 +609,7 @@
     G.stallTold = false;
     if (G.contract) startContract();
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
+    G.crateAt = Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -637,7 +639,7 @@
     let hits = 0;
     G.pulseMax = G.pulseCd;
     G.enemies.forEach((e) => {
-      if (e.hp <= 0 || e.d.loot) return;
+      if (e.hp <= 0 || e.d.loot || e.d.crate) return;
       const d = Math.hypot(e.x, e.y);
       if (d > pr + e.d.r && !e.latched) return;
       const a = Math.atan2(e.y, e.x);
@@ -693,7 +695,7 @@
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
-    const elite = !d.boss && Math.random() < G.hz.elite + G.mods.elite + Math.max(0, G.wave - WAVES) * 0.03;
+    const elite = !d.boss && !d.crate && !d.loot && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
     const deep = Math.max(0, G.wave - WAVES);
     const hpMul = (d.boss ? G.hz.boss * (1 + deep * 0.18) : (1 + (G.wave - 1) * 0.1) * G.hz.hp * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp;
     const a = ang + rand(-0.32, 0.32);
@@ -702,7 +704,7 @@
       latched: false, la: 0, ld: 0, chewT: rand(0, 0.5), grindT: 0.5, atkT: rand(1, 2.5), state: 'move', stateT: 0,
       flash: 0, spawnT: 0, bob: rand(0, TAU), dmgText: null };
     // elite affixes: from Hazard 3 (and in Endless) elites roll a trait you can read from its icon
-    if (elite && (G.hz.level >= 3 || G.endless || G.mods.elite > 0)) {
+    if (elite && (G.hz.level >= 3 || G.endless)) {
       const af = ['swift', 'armored', 'regen', 'splitter'][Math.floor(Math.random() * 4)];
       e.affix = af;
       if (af === 'swift') e.spd *= 1.4;
@@ -777,6 +779,17 @@
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
     if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DESTROYED!', 'good'); }
     if (e.d.tier === 1) unlock('bp', 'frost');
+    if (e.d.crate) {
+      const roll = Math.floor(Math.random() * 4);
+      let msg;
+      if (roll === 0) { G.od.charge = Math.min(odT(3), G.od.charge + 25); msg = '+25 ore'; }
+      else if (roll === 1) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); msg = 'hull repaired 15%'; }
+      else if (roll === 2) { G.rerolls++; msg = '+1 reroll'; }
+      else { addScore(400); msg = '+400 score'; }
+      addText(e.x, e.y - 30, `📦 ${msg}`, P.gold, 17);
+      G.rings.push({ x: e.x, y: e.y, r: 8, maxR: 80, life: 0.4, max: 0.4, col: P.gold });
+      SFX('buy');
+    }
     if (e.d.loot) {
       G.goblins = (G.goblins || 0) + 1;
       unlock('bp', 'grav');
@@ -1333,6 +1346,12 @@
       const uy = -e.y / (dist || 1);
       if (e.state === 'stun') { e.stateT -= dt; if (e.stateT <= 0) e.state = 'move'; continue; }
       // Loot Goblin: dashes in, circles the rig at a distance, then runs off with its loot
+      if (d.kind === 'crate') {
+        e.drop = Math.max(0, (e.drop || 0) - dt * 1.6); // parachute descent
+        e.life = (e.life || 0) + dt;
+        if (e.life > 12) { e.hp = 0; sparks(e.x, e.y, 6, P.soft); }
+        continue;
+      }
       if (d.kind === 'runner') {
         e.life = (e.life || 0) + dt;
         const leaving = e.life > 7.5;
@@ -1816,6 +1835,15 @@
         }
       });
       if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice! The rig keeps fighting whether you turn it or not.', 3.5); }
+      if (G.crateAt && G.waveT >= G.crateAt) {
+        G.crateAt = null;
+        const a = rand(0, TAU);
+        const cr = spawnEnemy('supply_crate', a);
+        const rr = rand(260, 380);
+        cr.x = Math.cos(a) * rr; cr.y = Math.sin(a) * rr; cr.drop = 1; cr.life = 0; cr.hp = cr.maxHp = 60 + G.wave * 15;
+        banner('📦 SUPPLY DROP! Shoot it open', 'good');
+        SFX('deploy');
+      }
       if (G.goblinAt && G.waveT >= G.goblinAt) {
         G.goblinAt = null;
         const gb = spawnEnemy('loot_goblin', rand(0, TAU));
@@ -3516,7 +3544,7 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
-      if (!e.elite && !d.boss && !d.loot) { // a warm underglow so enemies pop off the line-art terrain
+      if (!e.elite && !d.boss && !d.loot && !d.crate) { // a warm underglow so enemies pop off the line-art terrain
         ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? 'multiply' : 'lighter';
         glow(0, 0, d.r * 1.7, INK_STYLE ? '200,80,60' : '255,95,75', INK_STYLE ? 0.22 : 0.2);
         ctx.restore();
@@ -3546,7 +3574,8 @@
       }
       const rise = Math.min(1, e.spawnT * 3);
       ctx.scale(face / squash, squash);
-      sprite('enemy:' + (ENEMY_SPRITE[e.type] || e.type), 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
+      if (d.crate) drawCrate(e, size);
+      else sprite('enemy:' + (ENEMY_SPRITE[e.type] || e.type), 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
       ctx.restore();
       if (e.slowT > 0) {
         ctx.fillStyle = `rgba(190,235,255,${e.frozen ? 0.4 : 0.22})`;
@@ -3567,6 +3596,27 @@
         ctx.fillStyle = P.danger; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2 * (e.hp / e.maxHp), 4);
       }
     });
+  }
+  // supply crate: a hazard-striped box under a parachute, blinking as it is about to vanish
+  function drawCrate(e, size) {
+    const h = (e.drop || 0) * 60;
+    const s2 = size * 0.42;
+    const blink = e.life > 9 && Math.sin(G.t * 20) > 0 ? 0.4 : 1;
+    ctx.save();
+    ctx.globalAlpha *= blink;
+    ctx.translate(0, -h);
+    if (e.drop > 0.02) {
+      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-s2, -s2); ctx.lineTo(-s2 * 1.6, -s2 * 2.6); ctx.moveTo(s2, -s2); ctx.lineTo(s2 * 1.6, -s2 * 2.6); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -s2 * 2.6, s2 * 1.7, Math.PI, 0); ctx.fillStyle = '#FF9A3C'; ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = GFX.metalL; ctx.fillRect(-s2, -s2, s2 * 2, s2 * 2);
+    ctx.fillStyle = GFX.hazard;
+    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(-s2 + (k + 2) * s2 * 0.5, -s2); ctx.lineTo(-s2 + (k + 2) * s2 * 0.5 + s2 * 0.25, -s2); ctx.lineTo(-s2, -s2 + (k + 2) * s2 * 0.5 + s2 * 0.25); ctx.lineTo(-s2, -s2 + (k + 2) * s2 * 0.5); ctx.fill(); }
+    ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
+    ctx.beginPath(); ctx.moveTo(-s2, 0); ctx.lineTo(s2, 0); ctx.moveTo(0, -s2); ctx.lineTo(0, s2); ctx.stroke();
+    if (e.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-s2, -s2, s2 * 2, s2 * 2); }
+    ctx.restore();
   }
   function drawEffects() {
     // telegraphs
@@ -3949,7 +3999,7 @@
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     G.enemies.forEach((e) => {
-      if (e.hp <= 0) return;
+      if (e.hp <= 0 || e.d.crate) return;
       const sx = c.x + e.x * z;
       const sy = c.y + e.y * z;
       const r = e.d.r * z;
