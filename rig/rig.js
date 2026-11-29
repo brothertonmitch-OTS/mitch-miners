@@ -3808,6 +3808,8 @@
     // celebration: a gold shock ring and sparks from the rig
     for (let k = 0; k < 2; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 380 + k * 200, life: 0.6 + k * 0.2, max: 0.6 + k * 0.2, col: P.gold });
     sparks(0, 0, 24, P.gold);
+    // a golden radar sweep circles the field once: the area is clear
+    if (!calmFx) G.fx.push({ x: 0, y: 0, vx: 0, vy: 0, life: 1.1, max: 1.1, kind: 'sweep', size: 1400, a0: G.rig.angle });
     // FLAWLESS: no hull damage the whole wave
     if (G.dmgTaken === G.waveDmgStart) {
       G.flawless = (G.flawless || 0) + 1;
@@ -5863,7 +5865,7 @@
     });
     // smoke and debris (normal blending)
     G.fx.forEach((f) => {
-      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost' || f.kind === 'star') return;
+      if (f.kind === 'flash' || f.kind === 'fire' || f.kind === 'spark' || f.kind === 'frost' || f.kind === 'star' || f.kind === 'sweep') return;
       const a = clamp(f.life / f.max, 0, 1);
       if (f.kind === 'smoke') {
         ctx.globalAlpha = a * 0.45;
@@ -5942,6 +5944,20 @@
         ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill();
       } else if (f.kind === 'frost') {
         glow(f.x, f.y, f.size * (2 - a), '190,235,255', a * 0.45);
+      } else if (f.kind === 'sweep') { // wave clear: a soft gold beam circles the rig once
+        const u = 1 - a; const e = 1 - (1 - u) * (1 - u); // ease out
+        const head = f.a0 - Math.PI / 2 + e * TAU;
+        const fade = Math.min(1, a * 2.2);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const N = 12; const span = 1.1;
+        for (let j = 0; j < N; j++) {
+          const t0 = head - (j / N) * span; const t1 = head - ((j + 1) / N) * span;
+          ctx.fillStyle = `rgba(255,214,107,${0.3 * fade * (1 - j / N) * (1 - j / N)})`;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, f.size, t1, t0); ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(255,246,210,${0.55 * fade})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(Math.cos(head) * HULL_R, Math.sin(head) * HULL_R); ctx.lineTo(Math.cos(head) * f.size, Math.sin(head) * f.size); ctx.stroke();
+        ctx.restore();
       } else if (f.kind === 'star') { // four-point twinkle that swells and fades
         const u = 1 - a;
         const r = f.size * (0.5 + u * 0.9);
