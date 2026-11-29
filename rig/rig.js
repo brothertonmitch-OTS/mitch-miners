@@ -574,6 +574,7 @@
     laser_sentinel: { hp: 75, spd: 34, dmg: 18, r: 19, kind: 'beam', stop: 360 },
     vortex_wisp: { hp: 26, spd: 82, dmg: 3, bite: 2, r: 13, kind: 'melee', weave: true },
     swarm_brooder: { hp: 110, spd: 34, dmg: 6, bite: 4, r: 22, kind: 'melee', split: 3 },
+    shellback: { hp: 80, spd: 32, dmg: 6, bite: 4, r: 21, kind: 'melee', shell: true },
     shield_golem: { hp: 140, spd: 30, dmg: 8, bite: 5, r: 24, kind: 'melee', armor: 2, aura: 120 },
     quantum_stalker: { hp: 60, spd: 46, dmg: 5, bite: 4, r: 17, kind: 'melee', blink: 150 },
     // site natives (from wave 2 on their own dig site) and the rare Loot Goblin
@@ -601,7 +602,7 @@
   function rollRoster(R) {
     const sh = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp']);
-    const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder']);
+    const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder', 'shellback']);
     const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker']);
     return rosterFrom(early, mid, late);
   }
@@ -629,7 +630,7 @@
   const BOSS_MUL = { 3: 1, 6: 1.6, 9: 1.1, 12: 1.55, 15: 1.3 };
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
-    vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
+    vortex_wisp: 'Vortex Wisps (they zigzag)', shellback: 'Shellbacks (tap to crack their shells)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
     cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
   // field guide text for every enemy (shown on the title once met)
   const GUIDE = {
@@ -642,6 +643,7 @@
     laser_sentinel: ['Laser Sentinel', 'Shows a red line, then fires a beam from range.'],
     vortex_wisp: ['Vortex Wisp', 'Zigzags across its lane to slip past narrow guns.'],
     swarm_brooder: ['Swarm Brooder', 'Bursts into three Scrap Mites when destroyed.'],
+    shellback: ['Shellback', 'Crystal shell blocks most damage. Tap it to crack it!'],
     shield_golem: ['Shield Golem', 'Enemies inside its bubble take 40% less damage. Kill it first.'],
     quantum_stalker: ['Quantum Stalker', 'Marks a spot closer in, then teleports there.'],
     cryo_beetle: ['Cryo Beetle', 'Frost Shelf. Freezes the hull while clinging.'],
@@ -1121,6 +1123,7 @@
       e.affix = af;
       if (af === 'swift') e.spd *= 1.4;
     }
+    if (d.shell) { e.shell = true; e.shellHp = e.maxHp * 1.1; } // the shell also breaks on its own after enough hits
     if (G.event === 'giants' && !d.boss && !d.crate && !d.loot && !d.egg) { e.giant = true; e.hp *= 2.2; e.maxHp *= 2.2; e.spd *= 0.85; }
     G.enemies.push(e);
     G.seen = G.seen || {};
@@ -1138,6 +1141,7 @@
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0 || e.under) return;
     if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
+    if (e.shell) { e.shellHp -= dmg; dmg *= 0.25; e.shellHit = 0.1; if (e.shellHp <= 0) crackShell(e, false); }
     if (e.acidUntil > G.t) dmg *= 1 + (e.acidAmp || 0.25);
     if ((e.giant || e.elite || e.d.boss) && hasMod('slayer')) dmg *= 1.3;
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
@@ -1152,6 +1156,32 @@
     damageNumber(e, final, crit);
     if (e.d.boss && !e.enraged && e.hp > 0 && e.hp < e.maxHp * 0.5) enrage(e);
     if (e.hp <= 0) killEnemy(e);
+  }
+  // SHELLBACK: tap the crystal shell to crack it (it also breaks after enough hits)
+  function crackShell(e, tapped) {
+    if (!e.shell) return;
+    e.shell = false;
+    for (let k = 0; k < 14; k++) {
+      const a = rand(0, TAU); const v = rand(120, 300);
+      G.fx.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.35, 0.6), max: 0.6, col: k % 3 ? '#8FE3FF' : '#FFFFFF', size: rand(3, 6), kind: 'chip' });
+    }
+    G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: e.d.r * 3.2, life: 0.35, max: 0.35, col: '#8FE3FF' });
+    SFX(tapped ? 'crit' : 'hit');
+    if (tapped) {
+      addText(e.x, e.y - e.d.r - 18, 'CRACK!', '#8FE3FF', 18);
+      addScore(40);
+      G.hitStop = Math.max(G.hitStop || 0, 0.04);
+      hitEnemy(e, e.maxHp * 0.2);
+    }
+  }
+  function shellAtScreen(sx, sy) {
+    let best = null; let bd = Infinity;
+    G.enemies.forEach((e) => {
+      if (!e.shell || e.hp <= 0 || e.spawnT < 0.4) return;
+      const p = toScreen(e.x, e.y); const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < Math.max(46, e.d.r * VS() + 24) && d < bd) { bd = d; best = e; }
+    });
+    return best;
   }
   function addScore(n) { G.score += Math.round(n * G.scoreMul); }
   // COMBO: kills less than 1.6s apart chain up. The chain multiplies kill score (up to ×2) and pays ore at milestones.
@@ -5802,6 +5832,7 @@
         sprite(key, 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
       }
       ctx.restore();
+      if (e.shell && rise >= 1) drawShell(e, size);
       if (e.slowT > 0) {
         ctx.fillStyle = `rgba(190,235,255,${e.frozen ? 0.4 : 0.22})`;
         ctx.beginPath(); ctx.arc(e.x, e.y, d.r * 0.95, 0, TAU); ctx.fill();
@@ -5822,6 +5853,28 @@
         ctx.fillStyle = P.danger; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2 * (e.hp / e.maxHp), 4);
       }
     });
+  }
+  // Shellback armour: a faceted crystal dome over the shell, with a tap ripple
+  function drawShell(e, size) {
+    const r = size * 0.4; const hit = (e.shellHit = Math.max(0, (e.shellHit || 0) - 1 / 60)) > 0;
+    const worn = 1 - clamp(e.shellHp / (e.maxHp * 1.1), 0, 1);
+    ctx.save(); ctx.translate(e.x, e.y - r * 0.12);
+    ctx.globalCompositeOperation = 'lighter';
+    glow(0, 0, r * 1.5, '120,220,255', 0.22 + Math.sin(G.t * 4 + e.id) * 0.06);
+    ctx.globalCompositeOperation = 'source-over';
+    const pts = 7;
+    ctx.beginPath();
+    for (let k = 0; k < pts; k++) { const a = -Math.PI / 2 + (k / pts) * TAU; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r * 0.82); }
+    ctx.closePath();
+    ctx.fillStyle = hit ? 'rgba(235,250,255,0.75)' : 'rgba(150,225,255,0.42)'; ctx.fill();
+    ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.strokeStyle = 'rgba(235,250,255,0.85)'; ctx.lineWidth = 1.4; ctx.beginPath();
+    for (let k = 0; k < pts; k++) { const a = -Math.PI / 2 + (k / pts) * TAU; ctx.moveTo(0, -r * 0.1); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.82); }
+    ctx.stroke();
+    if (worn > 0.35) { ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.3); ctx.lineTo(-r * 0.1, r * 0.05); ctx.lineTo(-r * 0.3, r * 0.45); if (worn > 0.7) { ctx.moveTo(r * 0.55, -r * 0.2); ctx.lineTo(r * 0.15, r * 0.15); ctx.lineTo(r * 0.4, r * 0.5); } ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.16, r * 0.07, -0.6, 0, TAU); ctx.fill();
+    ctx.restore();
+    if (G.state === 'playing') tapCue(e.x, e.y, size * 0.45, '#8FE3FF', true, false);
   }
   // supply crate: a hazard-striped box under a parachute, blinking as it is about to vanish
   function drawCrate(e, size) {
@@ -6662,7 +6715,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29o';
+  const NEWS_VER = '2026-11-29p';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6672,9 +6725,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Wave events:</b> ✦ Gold Vein, ⁂ Swarm, ⬣ Giants, ♫ Rhythm Rush.</li>
-      <li><b>Drum Roll:</b> tap the drum fast! Plus 5 new mods.</li>
-      <li><b>Calmer, prettier screen:</b> fewer words, PERFECT starbursts.</li></ul>`;
+      <ul><li><b>New enemy: Shellback.</b> Tap its crystal shell to crack it.</li>
+      <li><b>Wave events:</b> ✦ Gold Vein, ⁂ Swarm, ⬣ Giants, ♫ Rhythm Rush.</li>
+      <li><b>Prettier:</b> a gold sweep when a wave is clear.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -6826,6 +6879,8 @@
     if (pick) { grabDrop(pick); return; }
     const wk = weakAtScreen(ev.clientX, ev.clientY);
     if (wk) { hitWeak(wk); return; }
+    const shb = shellAtScreen(ev.clientX, ev.clientY);
+    if (shb) { crackShell(shb, true); return; }
     const mk = markAtScreen(ev.clientX, ev.clientY);
     if (mk) { parry(mk); return; }
     const sh = shotAtScreen(ev.clientX, ev.clientY);

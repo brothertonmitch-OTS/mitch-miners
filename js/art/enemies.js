@@ -362,6 +362,16 @@
     part('M38 72 L42 76 L46 72 L50 76 L54 72 L58 76', 'none', { w: 2 })
   );
 
+  // Shellback: a squat cave tortoise under a domed rock shell (Salvage Rig draws its crystal armour on top)
+  EN.shellback = wrap(
+    part('M16 70 Q10 74 12 84 Q20 90 28 84 L28 72Z', C.rockD, { w: 2.6 }) + part('M80 70 Q86 74 84 84 Q76 90 68 84 L68 72Z', C.rockD, { w: 2.6 }) +
+    part('M12 70 Q12 30 48 26 Q84 30 84 70 Q48 80 12 70Z', C.rock, { sh: 'M64 30 Q84 40 84 70 Q70 76 56 78 Q80 58 64 30Z', hl: 'M20 58 Q22 40 36 33 Q28 44 27 60Z' }) +
+    cracks('M30 36 L36 50 L28 66 M36 50 L60 50 L68 66 M60 50 L66 34 M48 28 L48 50', 2) +
+    part('M34 70 Q34 56 48 55 Q62 56 62 70 Q62 84 48 85 Q34 84 34 70Z', C.greenL, { sh: 'M56 58 Q62 62 62 70 Q62 82 50 85 Q60 74 56 58Z', shc: C.green }) +
+    eye(42, 68, 4.6, 3.2, { col: C.screen }) + eye(54, 68, 4.6, 3.2, { col: C.screen }) + brows('M37 62 L45 65 M59 62 L51 65', 2.4) +
+    L('M44 78 Q48 81 52 78', INK, 2.2)
+  );
+
   function wrap(inner) {
     return window.MM.Art.wrap(inner);
   }
