@@ -463,3 +463,8 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .daily-btn.weekly .daily-k { color: var(--danger); }
 .challenge-row .daily-k { font-size: 1rem; }
 @media (max-width: 640px) { .challenge-row .daily-sub { -webkit-line-clamp: 2; font-size: 0.72rem; } .challenge-row .daily-k { font-size: 0.9rem; } }
+
+/* rig mastery */
+.rig-chip { position: relative; }
+.rig-chip .mastery { position: absolute; top: 3px; left: 4px; font-style: normal; font-family: var(--fh); font-size: 0.65rem; padding: 0 4px; border-radius: 4px; background: var(--good); color: var(--accent-ink); }
+.mastery-line { display: block; margin-top: 3px; color: var(--good); font-size: 0.85em; }

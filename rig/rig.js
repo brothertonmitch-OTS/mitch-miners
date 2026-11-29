@@ -217,6 +217,10 @@
     { id: 'gold', name: 'Solid Gold', lvl: 20, a: '#C08A22', b: '#F4D27A', stripe: '#FFFFFF' }
   ];
   const xpToNext = (lvl) => 150 + 100 * lvl;
+  // Rig mastery: each rig levels up from its own runs (score / 60). Small permanent perks for that rig.
+  const MASTERY = [0, 250, 700, 1500, 2800];
+  const MASTERY_PERKS = ['', '', '+5% hull', '+1 reroll each run', 'start with 15 ore', '+5% damage'];
+  function masteryLevel(xp) { let l = 1; MASTERY.forEach((t, k) => { if (xp >= t) l = k + 1; }); return l; }
   function pilotLevel(xp) { let lvl = 1; let rest = xp; while (rest >= xpToNext(lvl)) { rest -= xpToNext(lvl); lvl++; } return { lvl, rest, need: xpToNext(lvl) }; }
   // Site medals: a long-term collection per dig site
   const MEDALS = [
@@ -331,6 +335,7 @@
     s.rec = Object.assign({ runs: 0, wins: 0, combo: 0, flawless: 0, goblins: 0, bossKills: 0, bestStreak: 0, time: 0 }, s.rec || {});
     s.medals = s.medals || {};
     s.feats = s.feats || [];
+    s.mastery = s.mastery || {};
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     s.chill = !!s.chill;
@@ -464,11 +469,13 @@
     applySite(siteId);
     const hz = chill ? Object.assign({}, CHILL) : hazardMods(daily ? daily.hz : sv.hazard);
     const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
-    const hull = Math.round((def.hp + sv.ws.hull * 25) * mods.hull);
+    const mlv = daily ? 1 : masteryLevel(sv.mastery[rigId] || 0);
+    if (mlv >= 5) mods.dmg *= 1.05;
+    const hull = Math.round((def.hp + sv.ws.hull * 25) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
-      hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
+      hz, ws: sv.ws, rerolls: sv.ws.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
       contract: null, contractOffer: null, bonusPick: 0, pulseCd: 0,
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
@@ -476,7 +483,7 @@
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      od: { charge: sv.ws.ore * 10, active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
   }
@@ -1978,6 +1985,13 @@
       else { svk.scrap += 30; rewards.push('+30 scrap'); }
     }
     G.xpInfo = { gain: xpGain, before, after, rewards };
+    if (!G.daily) {
+      const mb = masteryLevel(svk.mastery[G.rigId] || 0);
+      svk.mastery[G.rigId] = (svk.mastery[G.rigId] || 0) + Math.round((G.score - (G.paid.score || 0)) / 60);
+      const ma = masteryLevel(svk.mastery[G.rigId]);
+      G.xpInfo.mastery = { from: mb, to: ma, xp: svk.mastery[G.rigId] };
+      if (ma > mb) G.newUnlocks.push(`${G.rigDef.name} mastery Lv ${ma}: ${MASTERY_PERKS[ma]}`);
+    }
     let hzNote = '';
     if (won && !G.chill && !G.daily) {
       svk.hzWin[G.rigId] = Math.max(svk.hzWin[G.rigId] === undefined ? -1 : svk.hzWin[G.rigId], hzl);
@@ -2002,6 +2016,11 @@
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
     $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np ? ` · next paint: ${np.name} at Lv ${np.lvl}` : ''; })()}</div>`}`;
+    if (xi.mastery) {
+      const m = xi.mastery;
+      const next = MASTERY[m.to];
+      $('end-xp').innerHTML += `<div class="xp-next">${G.rigDef.name} mastery <b>Lv ${m.to}</b>${next !== undefined ? ` · ${m.xp} / ${next} to Lv ${m.to + 1} (${MASTERY_PERKS[m.to + 1]})` : ' · MAX'}</div>`;
+    }
     if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
     $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Dig again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
@@ -4143,10 +4162,12 @@
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
-      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}" ${got ? '' : 'disabled'}><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '???'}</b><span>${got ? `${r.hp} hull` : r.how}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}</button>`;
+      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}" ${got ? '' : 'disabled'}><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '???'}</b><span>${got ? `${r.hp} hull` : r.how}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
-    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}`;
+    const ml = masteryLevel(sv.mastery[sv.choice] || 0);
+    const nextT = MASTERY[ml];
+    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb} <span class="mastery-line">Mastery Lv ${ml}${ml > 1 ? ` (${MASTERY_PERKS.slice(2, ml + 1).join(', ')})` : ''}${nextT !== undefined ? ` · next: ${MASTERY_PERKS[ml + 1]} at ${nextT} mastery XP (${sv.mastery[sv.choice] || 0} now)` : ''}</span>`;
     $('rig-list').querySelectorAll('.rig-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.choice = el.dataset.rig; writeSave(s); SFX('click'); renderRigPicker(); };
     });
