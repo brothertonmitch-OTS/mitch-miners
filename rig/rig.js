@@ -445,6 +445,24 @@
     ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem'],
     ['scrap_mite', 'geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mortar_crab', 'shield_drone', 'swarm_brooder', 'laser_sentinel', 'shield_golem', 'quantum_stalker']
   ];
+  // per run: enemies join in a shuffled order inside their tier (easy ones early, nasty ones late),
+  // and one late enemy sits the run out, so the waves don't unfold the same way twice
+  function rollRoster(R) {
+    const sh = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp']);
+    const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder']);
+    const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker']);
+    const adds = [[], ['scrap_mite'], [early[0]], [early[1], early[2]], [early[3], mid[0], mid[1]], [mid[2], late[0]], [late[1]]];
+    const out = [null];
+    for (let w = 1; w <= WAVES; w++) out.push((out[w - 1] || []).concat(adds[w]));
+    return out;
+  }
+  // per run: each boss slot is the dig site's own boss or its same-tier rival
+  function rollBosses(site, R) {
+    const sb = site.bosses || ['boss_excavator', 'boss_pyroclast'];
+    const rival = { boss_excavator: 'boss_dreadnought', boss_dreadnought: 'boss_excavator', boss_pyroclast: 'boss_quantum', boss_quantum: 'boss_pyroclast' };
+    return sb.map((b) => (R() < 0.5 ? b : rival[b] || b));
+  }
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
     vortex_wisp: 'Vortex Wisps (they zigzag)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)',
@@ -601,6 +619,7 @@
     };
     // the first (guided) run and the seeded Daily / Weekly stay as they are
     if (!daily && !G.tut) rollRunDraw(sv);
+    if (!G.tut) { G.roster = rollRoster(G.rng); G.bosses = rollBosses(G.site, G.rng); }
   }
 
   // ---- Slots ----------------------------------------------------------------------------------
@@ -641,7 +660,7 @@
   function planWave(w) {
     const rosterFor = (k) => {
       if (k < 1) return [];
-      const r = ROSTER[Math.min(k, WAVES)].slice();
+      const r = ((G && G.roster) || ROSTER)[Math.min(k, WAVES)].slice();
       const nat = G && G.site && G.site.native;
       if (nat && k >= 2) r.push(nat);
       return r;
@@ -672,7 +691,7 @@
       pushes.push({ t: 2 + k * gap, dir, types, announced: false, spawned: 0, done: false });
     }
     let boss = null;
-    const sb = (G && G.site && G.site.bosses) || ['boss_excavator', 'boss_pyroclast'];
+    const sb = (G && G.bosses) || (G && G.site && G.site.bosses) || ['boss_excavator', 'boss_pyroclast'];
     if (w === 3) boss = sb[0];
     if (w === WAVES) boss = sb[1];
     if (w > WAVES && w % 3 === 0) boss = ALL_BOSSES[(w / 3) % ALL_BOSSES.length];
@@ -869,7 +888,7 @@
     banner(`⚠ ${e.d.name} IS ENRAGED!`, 'danger');
     SFX('bossWarn');
     const ang = Math.atan2(e.y, e.x);
-    const esc = ROSTER[Math.min(G.wave, WAVES)];
+    const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
     if (!G.chill) for (let k = 0; k < 3 + Math.floor(G.wave / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
   function killEnemy(e) {
@@ -2296,7 +2315,8 @@
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
-      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '');
+      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
+      + (G.twist ? `<p class="end-perks">This run: 🎲 ${G.twist.name} · 🔥 ${PARTS[G.hot].name} · ⛔ no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }
 
@@ -4639,6 +4659,7 @@
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
       <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
+      <li><b>Shuffled enemies and bosses</b>: enemy types join in a different order each run (one late enemy sits it out), and each boss fight can be the site's own boss or its rival</li>
       <li><b>Wave directions are shuffled every run</b>: no more memorizing. The pick screen still previews the next wave's order, and warnings come a bit earlier</li>
       <li><b>Run draw</b>: every run rolls a random <b>twist</b>, a 🔥 <b>hot part</b> (+25% damage) and a ⛔ part that's <b>out of stock</b>. Tap 🎲 on the HUD to see yours</li>
       <li><b>Flak Cannon, Frost Vent and Saw Arm</b> are now unlocked from the start, and a <b>Mixed Rig</b> bonus: 4 different part types = +10% damage, 6 = +20% damage and faster fire</li>
