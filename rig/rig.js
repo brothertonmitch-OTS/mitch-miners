@@ -7151,10 +7151,24 @@
     const cells = [['Runs', r.runs], ['Wins', r.wins], ['Enemies destroyed', sv.kills.toLocaleString()], ['Bosses destroyed', r.bossKills],
       ['Best combo', `×${r.combo}`], ['Flawless waves', r.flawless], ['Goblins caught', r.goblins], ['Contracts done', sv.contractsDone],
       ['Endless best', sv.endlessBest ? `wave ${sv.endlessBest}` : '-'], ['Best daily streak', r.bestStreak ? `${r.bestStreak} days` : '-'], ['Time digging', `${mins} min`], ['Pilot level', pilotLevel(sv.xp).lvl]];
-    const featHtml = `<div class="kicker" style="margin-top:10px">FEATS · ${sv.feats.length} / ${FEATS.length}</div><div class="feat-grid">${FEATS.map((f) => `<div class="feat${sv.feats.includes(f.id) ? ' got' : ''}" title="${f.desc}"><i>${f.ico}</i><b>${f.name}</b><span>${f.desc}</span></div>`).join('')}</div>`;
+    // feats: a compact badge wall (earned first); tapping a badge shows its name and goal in one line
+    const fOrd = FEATS.slice().sort((x, y) => sv.feats.includes(y.id) - sv.feats.includes(x.id));
+    const nextF = FEATS.find((f) => !sv.feats.includes(f.id));
+    const featCap = (f, got) => `<b>${f.ico} ${f.name}</b> · ${f.desc}${got ? ' <em>✓</em>' : ''}`;
+    const featHtml = `<div class="kicker" style="margin-top:10px">FEATS · ${sv.feats.length} / ${FEATS.length}</div><div class="feat-wall">${fOrd.map((f) => `<button class="fw${sv.feats.includes(f.id) ? ' got' : ''}" data-feat="${f.id}" title="${f.name}: ${f.desc}" aria-label="${f.name}: ${f.desc}">${f.ico}</button>`).join('')}</div><p class="feat-cap" id="feat-cap">${nextF ? `Next: ${featCap(nextF, false)}` : 'Every feat earned!'}</p>`;
     $('records').innerHTML = `<div class="rec-grid">${cells.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
       <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>${featHtml}`;
   }
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest && ev.target.closest('.fw[data-feat]');
+    if (!btn) return;
+    const f = FEATS.find((q) => q.id === btn.dataset.feat); const cap = $('feat-cap');
+    if (!f || !cap) return;
+    const got = btn.classList.contains('got');
+    cap.innerHTML = `<b>${f.ico} ${f.name}</b> · ${f.desc}${got ? ' <em>✓</em>' : ''}`;
+    document.querySelectorAll('.fw.on').forEach((q) => q.classList.remove('on')); btn.classList.add('on');
+    SFX('click');
+  });
   // New players see only what they need; each section appears once it means something
   function revealTitle() {
     const sv = loadSave();
