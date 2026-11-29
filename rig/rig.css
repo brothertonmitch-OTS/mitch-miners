@@ -562,3 +562,4 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
   body.in-play .coach { top: 142px; padding: 6px 10px; font-size: 0.82rem; line-height: 1.3; border-width: 1.5px;
     box-shadow: 2px 2px 0 var(--shadow); max-width: calc(100vw - 20px); opacity: 0.93; }
 }
+.reward-card .link.mix { color: var(--accent); }

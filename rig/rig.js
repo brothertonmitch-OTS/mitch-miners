@@ -86,6 +86,13 @@
     flame: { name: 'Flamethrower', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
       short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' }
   };
+  // blueprint parts every player starts with, so even the first run has a real choice
+  const STARTER_BP = ['flak', 'frost', 'saw'];
+  // Mixed Rig: different part types on the rig pay off, not only stacking copies to evolve (field defenses don't count)
+  const MIX = [
+    { n: 4, dmg: 1.1, rate: 1, ico: '◆', name: 'Mixed Rig', txt: '+10% damage' },
+    { n: 6, dmg: 1.2, rate: 1.1, ico: '◆◆', name: 'Full Toolkit', txt: '+20% damage, +10% fire rate' }
+  ];
   const LVL_DMG = [0, 1, 1.7, 2.6];
   const LVL_CD = [0, 1, 0.85, 0.72];
   // Level 3 = EVOLVED: a new named part with its own look and behaviour
@@ -341,6 +348,7 @@
     try { s = JSON.parse(localStorage.getItem('rig_save') || 'null'); } catch (e) { /* fresh */ }
     s = s || {};
     s.bp = s.bp || [];
+    STARTER_BP.forEach((k) => { if (!s.bp.includes(k)) s.bp.push(k); });
     s.kills = s.kills || 0;
     s.hz = s.hz || 0;
     s.hzWin = s.hzWin || {};
@@ -572,6 +580,17 @@
     const a = G.rig.angle + G.slots[i].ang;
     return { x: Math.cos(a) * SLOT_R, y: Math.sin(a) * SLOT_R, a };
   }
+  const rigTypes = () => new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
+  function refreshMix(announce) {
+    const n = rigTypes().size;
+    const before = G.mix;
+    G.mix = null;
+    MIX.forEach((m) => { if (n >= m.n) G.mix = m; });
+    if (announce && G.mix && G.mix !== before) {
+      addText(0, -HULL_R - 56, `${G.mix.ico} ${G.mix.name.toUpperCase()}: ${G.mix.txt}`, P.gold, 16);
+      SFX('crit');
+    }
+  }
   function stats(p) {
     const d = PARTS[p.type];
     let s = { dmg: d.dmg * LVL_DMG[p.lvl], cd: d.cd * LVL_CD[p.lvl], range: d.range * (1 + (p.lvl - 1) * 0.08), arc: d.arc };
@@ -579,6 +598,7 @@
     if (G && G.od && G.od.active > 0) s.dmg *= G.od.dmg;
     if (p._bd) s.dmg *= p._bd;
     if (G && G.mods) { s.dmg *= G.mods.dmg; s.range *= G.mods.range; }
+    if (G && G.mix) s.dmg *= G.mix.dmg;
     return s;
   }
   // is a local hull angle covered by a shield?
@@ -656,6 +676,7 @@
   function startWave() {
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
+    refreshMix(false);
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
     G.waveLen = G.plan.len;
@@ -966,7 +987,7 @@
       const pos = slotWorld(i);
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
-      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate;
+      p.cd -= dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1);
       if (p.type === 'magnet' || p.type === 'booster') return;
       if (p.type === 'saw' && p.lvl >= 3) {
         p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
@@ -2321,7 +2342,11 @@
       const seen = new Set();
       const links = owned.map((q) => ({ q, ln: linkOf(type, q.type) })).filter(({ ln }) => ln && !seen.has(ln.name) && seen.add(ln.name));
       // only for cards you'd place as a new part (an upgrade stays where it is)
-      const linkHtml = lv ? '' : links.slice(0, 1).map(({ q, ln }) => `<div class="link">⛓ Next to your ${PARTS[q.type].name}: <b>${ln.name}</b> (${ln.txt})</div>`).join('');
+      let linkHtml = lv ? '' : links.slice(0, 1).map(({ q, ln }) => `<div class="link">⛓ Next to your ${PARTS[q.type].name}: <b>${ln.name}</b> (${ln.txt})</div>`).join('');
+      // would this be the part type that reaches the next Mixed Rig bonus?
+      const types = rigTypes();
+      const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1);
+      if (mixHit) linkHtml += `<div class="link mix">${mixHit.ico} ${mixHit.n}th part type: <b>${mixHit.name}</b> (${mixHit.txt})</div>`;
       const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
       const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
       return `<button class="reward-card${cls} cat-${cat} dealt" data-i="${i}" data-cat="${catName}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
@@ -2395,6 +2420,7 @@
       G.rings.push({ x: w.x, y: w.y, r: 6, maxR: 44, life: 0.35, max: 0.35, col: P.line });
     }
     if (G.slots.every((o) => o.part)) unlock('bp', 'booster');
+    refreshMix(true);
     if (act !== 'upgrade') announceLinks(i);
     finishPlacement(evolved);
     return true;
@@ -4578,6 +4604,7 @@
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
       <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
+      <li><b>Flak Cannon, Frost Vent and Saw Arm</b> are now unlocked from the start, and a <b>Mixed Rig</b> bonus: 4 different part types = +10% damage, 6 = +20% damage and faster fire</li>
       <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li>
       <li><b>View: Close / Wide / Widest</b> (settings or pause menu): the camera pulls back so you see packs coming sooner</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
@@ -4663,10 +4690,10 @@
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
     $('hud-score').innerHTML = '<span class="lbl">SCORE</span> ' + G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
-    const pk = G.perks.join(',') + (G.contract || '');
+    const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
-      $('hud-perks').innerHTML = G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
+      $('hud-perks').innerHTML = (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
@@ -4919,6 +4946,12 @@
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('hud-perks').addEventListener('pointerdown', (ev) => {
     const k = ev.target && ev.target.dataset && ev.target.dataset.k;
+    if (k === 'mix' && G && G.mix) {
+      ev.stopPropagation();
+      const nx = MIX.find((m) => m.n > G.mix.n);
+      coach(`<b>${G.mix.ico} ${G.mix.name}</b>: ${rigTypes().size} different part types on your rig, ${G.mix.txt}.${nx ? ` Reach ${nx.n} types for <b>${nx.name}</b>.` : ''}`, 4);
+      return;
+    }
     if (!k || !PERKS[k]) return;
     ev.stopPropagation();
     coach(`<b>${PERKS[k].ico} ${PERKS[k].name}</b>: ${PERKS[k].desc}`, 4);
