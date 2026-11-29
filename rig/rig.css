@@ -389,3 +389,11 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
   #endscreen .title-actions { margin: 8px -16px 0; padding: 10px 16px 14px; }
   #endscreen .title-actions .btn { padding-left: 12px; padding-right: 12px; }
 }
+
+/* What's new */
+.news { margin: 4px 0 14px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.news.hidden { display: none; }
+.news-head { display: flex; justify-content: space-between; align-items: center; }
+.news-head b { font-family: var(--fh); letter-spacing: 0.1em; color: var(--accent); }
+.news ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.86rem; line-height: 1.45; color: var(--soft); }
+.news li b { color: var(--line); font-weight: 600; }

@@ -234,7 +234,12 @@
     lucky: { name: 'Lucky Shots', ico: '✦', desc: '12% of hits deal double damage.' },
     oracle: { name: 'Fortune Teller', ico: '☉', desc: 'Perfect Reads give double ore and double score.' },
     choice: { name: 'Wide Selection', ico: '❖', desc: 'See one extra card every pick.', apply: (G) => { G.mods.cards += 1; } },
-    spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Enemies clinging to the hull take triple grinding damage.' }
+    spikes: { name: 'Spiked Hull', ico: '✶', desc: 'Enemies clinging to the hull take triple grinding damage.' },
+    wind: { name: 'Second Wind', ico: '❤', desc: 'Once this run, a hit that would destroy the rig leaves it at 30% hull instead.' },
+    pulse2: { name: 'Repulse Mk II', ico: '◎', desc: 'Repulse recharges 40% faster, reaches further and hits twice as hard.' },
+    glass: { name: 'Glass Cannon', ico: '✧', desc: 'All parts hit 40% harder, but max hull drops by 25%.', apply: (G) => { G.mods.dmg *= 1.4; G.rig.maxHp = Math.round(G.rig.maxHp * 0.75); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); } },
+    engineer: { name: 'Field Engineer', ico: '⚒', desc: 'Field defenses hit 35% harder and you get 2 more field spots.' },
+    hands: { name: 'Quick Hands', ico: '↻', desc: 'Get a free card reroll after every wave.', apply: (G) => { G.mods.freeReroll += 1; G.rerolls += 1; } }
   };
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
   // endless: enemies keep getting faster and tougher past wave 6
@@ -543,19 +548,22 @@
   function repulse() {
     if (!G || G.state !== 'playing') return false;
     if (G.pulseCd > 0) { SFX('click'); return false; }
-    G.pulseCd = PULSE_CD;
+    const mk2 = hasPerk('pulse2');
+    const pr = PULSE_R * (mk2 ? 1.3 : 1);
+    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1);
+    G.pulseMax = G.pulseCd;
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.d.loot) return;
       const d = Math.hypot(e.x, e.y);
-      if (d > PULSE_R + e.d.r && !e.latched) return;
+      if (d > pr + e.d.r && !e.latched) return;
       const a = Math.atan2(e.y, e.x);
       const out = e.d.boss ? 30 : e.latched ? 110 : 70;
       e.latched = false;
       e.x = Math.cos(a) * (d + out); e.y = Math.sin(a) * (d + out);
       if (!e.d.boss) { e.state = 'stun'; e.stateT = 0.8; }
-      hitEnemy(e, 15 + G.wave * 3);
+      hitEnemy(e, (15 + G.wave * 3) * (mk2 ? 2 : 1));
     });
-    for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: PULSE_R + k * 40, life: 0.35 + k * 0.1, max: 0.35 + k * 0.1, col: P.cool });
+    for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: pr + k * 40, life: 0.35 + k * 0.1, max: 0.35 + k * 0.1, col: P.cool });
     sparks(0, 0, 18, P.cool);
     G.shake = Math.max(G.shake, 7);
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.035);
@@ -692,6 +700,15 @@
     G.rig.hurtT = 0.2;
     G.dmgTaken += dmg;
     G.shake = Math.max(G.shake, Math.min(8, 2 + dmg * 0.25));
+    if (G.rig.hp <= 0 && hasPerk('wind') && !G.windUsed) {
+      G.windUsed = true;
+      G.rig.hp = G.rig.maxHp * 0.3;
+      G.slowT = 0.8; G.hitStop = 0.15; G.zoomPunch = 0.08;
+      for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 200 + k * 80, life: 0.5, max: 0.5, col: P.good });
+      banner('❤ SECOND WIND!', 'good');
+      SFX('levelUp');
+      return;
+    }
     if (G.rig.hp <= 0) { G.rig.hp = 0; endRun(false); }
   }
   // a shot or bite lands on the hull at a local angle; a shield there blocks shots and halves bites
@@ -966,7 +983,7 @@
       f.hitT = Math.max(0, (f.hitT || 0) - dt);
       f.evoT = Math.max(0, (f.evoT || 0) - dt);
       const st = stats(f);
-      st.dmg *= G.rigDef.fieldDmg || 1;
+      st.dmg *= (G.rigDef.fieldDmg || 1) * (hasPerk('engineer') ? 1.35 : 1);
       if (f.type === 'sentry') {
         f.cd -= dt * rate;
         if (f.cd > 0) return;
@@ -999,7 +1016,7 @@
     });
   }
   // what tapping a spot in the field would do while placing a field defense
-  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0); }
+  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0); }
   function fieldTarget(wx, wy) {
     let near = null;
     let nd = 40;
@@ -2450,7 +2467,7 @@
       const ready = !G.pulseCd;
       ctx.lineWidth = 3;
       ctx.strokeStyle = ready ? `rgba(168,236,255,${0.6 + Math.sin(t * 6) * 0.3})` : 'rgba(168,236,255,0.35)';
-      ctx.beginPath(); ctx.arc(0, 0, 38, -Math.PI / 2 - rig.angle, -Math.PI / 2 - rig.angle + TAU * (1 - G.pulseCd / PULSE_CD)); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 38, -Math.PI / 2 - rig.angle, -Math.PI / 2 - rig.angle + TAU * (1 - G.pulseCd / (G.pulseMax || PULSE_CD))); ctx.stroke();
     }
     if (G.frozenHull) { // frozen by Cryo Beetles
       ctx.strokeStyle = `rgba(190,235,255,${0.55 + Math.sin(t * 5) * 0.15})`; ctx.lineWidth = 6;
@@ -3843,7 +3860,21 @@
     });
     setDemoLoadout(cur);
   }
+  const NEWS_VER = '2026-11-28b';
+  function renderNews() {
+    let seen = '';
+    try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
+    const el = $('news');
+    const fresh = !localStorage.getItem('rig_save');
+    if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<div class="news-head"><b>NEW IN THE DIG</b><button class="btn small" id="btn-news">Got it</button></div>
+      <ul><li><b>Daily Dig</b> with streaks, and a <b>Share</b> button</li><li><b>Chill mode</b>: the rig turns itself</li><li><b>Endless</b> after a win, <b>boss perks</b>, optional <b>contracts</b></li>
+      <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, neighbour <b>links</b></li></ul>`;
+    $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
+  }
   function renderTitleMeta() {
+    renderNews();
     renderRigPicker();
     renderSites();
     renderMode();
