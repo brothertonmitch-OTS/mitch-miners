@@ -473,3 +473,8 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 
 .chill-tip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--soft); border: 1.5px solid color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 10%, transparent); }
 .chill-tip b { color: var(--line); }
+
+/* starting kits */
+.kit-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 4px; }
+.kit-chip { font-size: 0.85rem; padding: 5px 10px; }
+.kit-chip.locked { opacity: 0.4; cursor: default; }

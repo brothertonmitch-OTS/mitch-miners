@@ -222,6 +222,14 @@
     { id: 'gold', name: 'Solid Gold', lvl: 20, a: '#C08A22', b: '#F4D27A', stripe: '#FFFFFF' }
   ];
   const xpToNext = (lvl) => 150 + 100 * lvl;
+  // Starting kits: picked once on the title (like paint), unlocked by pilot level. Not used in Daily/Weekly.
+  const KITS = [
+    { id: 'none', name: 'No kit', lvl: 1, desc: 'Start with nothing extra.' },
+    { id: 'ore', name: 'Ore Cache', lvl: 3, desc: 'Start each run with 25 ore.' },
+    { id: 'spare', name: 'Spare Parts', lvl: 6, desc: 'One extra part pick after wave 1.' },
+    { id: 'scout', name: 'Scout Drone', lvl: 8, desc: 'Pack warnings come 0.4s earlier.' },
+    { id: 'plate', name: 'Plating', lvl: 11, desc: '+60 max hull.' }
+  ];
   // Rig mastery: each rig levels up from its own runs (score / 60). Small permanent perks for that rig.
   const MASTERY = [0, 250, 700, 1500, 2800];
   const MASTERY_PERKS = ['', '', '+5% hull', '+1 reroll each run', 'start with 15 ore', '+5% damage'];
@@ -345,6 +353,7 @@
     s.medals = s.medals || {};
     s.feats = s.feats || [];
     s.mastery = s.mastery || {};
+    s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     s.chill = !!s.chill;
@@ -480,19 +489,21 @@
     const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
     const mlv = daily ? 1 : masteryLevel(sv.mastery[rigId] || 0);
     if (mlv >= 5) mods.dmg *= 1.05;
-    const hull = Math.round((def.hp + sv.ws.hull * 25) * mods.hull * (mlv >= 2 ? 1.05 : 1));
+    const kit = daily ? 'none' : sv.kit;
+    if (kit === 'scout') hz.warn -= 0.4;
+    const hull = Math.round((def.hp + sv.ws.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
-      contract: null, contractOffer: null, bonusPick: 0, pulseCd: 0,
+      contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
   }
@@ -1990,8 +2001,10 @@
     const rewards = [];
     for (let L = before.lvl + 1; L <= after.lvl; L++) {
       const pt = PAINTS.find((q) => q.lvl === L);
+      const kt = KITS.find((q) => q.lvl === L && q.id !== 'none');
       if (pt) rewards.push(`New paint: <b>${pt.name}</b>`);
-      else { svk.scrap += 30; rewards.push('+30 scrap'); }
+      if (kt) rewards.push(`New starting kit: <b>${kt.name}</b>`);
+      if (!pt && !kt) { svk.scrap += 30; rewards.push('+30 scrap'); }
     }
     G.xpInfo = { gain: xpGain, before, after, rewards };
     if (!G.daily) {
@@ -4118,7 +4131,21 @@
     $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hazard 3 · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
     $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>: ${d.mod.desc}${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
   }
+  function renderKits() {
+    const sv = loadSave();
+    const pl = pilotLevel(sv.xp);
+    $('kit-list').innerHTML = KITS.map((k) => {
+      const got = pl.lvl >= k.lvl;
+      return `<button class="mode-chip kit-chip${sv.kit === k.id ? ' on' : ''}${got ? '' : ' locked'}" data-kit="${k.id}" ${got ? '' : 'disabled'} title="${got ? k.desc : `Reach pilot level ${k.lvl}`}">${got ? k.name : `🔒 Lv ${k.lvl}`}</button>`;
+    }).join('');
+    const cur = KITS.find((k) => k.id === sv.kit);
+    $('kit-desc').innerHTML = `<b>${cur.name}:</b> ${cur.desc}`;
+    $('kit-list').querySelectorAll('.kit-chip:not(.locked)').forEach((el) => {
+      el.onclick = () => { const s2 = loadSave(); s2.kit = el.dataset.kit; writeSave(s2); SFX('click'); renderKits(); };
+    });
+  }
   function renderPaints() {
+    renderKits();
     const sv = loadSave();
     const pl = pilotLevel(sv.xp);
     $('pilot-lv').textContent = `PILOT LV ${pl.lvl} · ${pl.rest} / ${pl.need} XP`;
