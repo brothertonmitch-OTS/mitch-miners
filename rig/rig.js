@@ -51,11 +51,11 @@
       short: 'Blocks enemy shots from its direction and pushes off anything clinging there.' },
     repair: { name: 'Repair Bay', sprite: 'tool:repair_sentinel', unlock: 1, arc: 0, range: 0, cd: 2.5, dmg: 0,
       short: 'Slowly repairs your rig, even during waves.' },
-    mortar: { name: 'Mortar', sprite: 'tool:meteor_mortar', unlock: 2, arc: 1.25, range: 560, min: 150, cd: 2.3, dmg: 26, aoe: 72,
+    mortar: { name: 'Mortar', sprite: 'tool:meteor_mortar', unlock: 1, arc: 1.25, range: 560, min: 150, cd: 2.3, dmg: 26, aoe: 72,
       short: 'Lobs explosive shells at far-away groups. Big splash, slow.' },
-    zapper: { name: 'Zapper', sprite: 'tool:tesla_pylon', unlock: 3, arc: 1.5, range: 230, cd: 0.95, dmg: 11, chain: 3,
+    zapper: { name: 'Zapper', sprite: 'tool:tesla_pylon', unlock: 2, arc: 1.5, range: 230, cd: 0.95, dmg: 11, chain: 3,
       short: 'Zaps up to 3 nearby enemies at once. Short range, very wide.' },
-    laser: { name: 'Laser', sprite: 'tool:laser_post', unlock: 4, arc: 0.6, range: 600, cd: 2.8, dmg: 48,
+    laser: { name: 'Laser', sprite: 'tool:laser_post', unlock: 3, arc: 0.6, range: 600, cd: 2.8, dmg: 48,
       short: 'Fires a beam through a whole line of enemies. Slow but huge.' },
     // blueprint parts: unlocked by playing (see BLUEPRINTS)
     flak: { name: 'Flak Cannon', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0.9, range: 280, cd: 1.1, dmg: 7, pellets: 6,
@@ -1857,6 +1857,7 @@
     const el = $('coach');
     el.innerHTML = html;
     el.classList.remove('hidden');
+    clearTimeout(bannerTimer); $('hud-banner').classList.add('hidden');
     // during the reward / placing screens the bottom is busy, so tips sit at the top
     el.classList.toggle('top', !!G && (G.state === 'reward' || G.state === 'placing'));
     void el.offsetWidth;
@@ -1921,8 +1922,7 @@
         if (!p.announced && G.waveT >= p.t - warnLead()) {
           p.announced = true;
           if (!p.boss) {
-            const fresh = p.types.find((t) => G.plan.fresh.includes(t));
-            banner(fresh ? `NEW: ${NICE[fresh]} · ${p.dir.name}` : `Enemies coming · ${p.dir.name}`, fresh ? 'good' : '');
+            // no banner here: the red lane + INCOMING arrow already say it, and new enemies get their own tip
             SFX('ultReady');
             if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
               G.tut.step = 1;
@@ -2247,18 +2247,37 @@
     const owned = G.slots.filter((s) => s.part && s.part.lvl < 3).map((s) => s.part.type);
     const R = G.rng || Math.random;
     const rp = (arr) => arr[Math.floor(R() * arr.length)];
-    const out = [fresh[0] || rp(avail)];
     const n = Math.min(((G.rigDef && G.rigDef.cards) || 3) + (G.mods ? G.mods.cards : 0), avail.length);
+    // one newly unlocked part (picked at random if several) leads the hand
+    const out = fresh.length ? [rp(fresh)] : [];
+    const have = new Set(G.slots.filter((s) => s.part).map((s) => s.part.type));
+    // parts seen in recent hands are less likely to come back, so every run sees more of the catalogue
+    const recent = G.recentOffer || [];
     while (out.length < n) {
-      let pool = avail.filter((k) => !out.includes(k));
+      const fieldIn = out.some((k) => PARTS[k].field);
+      let pool = avail.filter((k) => !out.includes(k) && !(fieldIn && PARTS[k].field)); // max 1 field defense per hand
+      if (!pool.length) pool = avail.filter((k) => !out.includes(k));
       const ownedPool = pool.filter((k) => owned.includes(k));
-      if (ownedPool.length && R() < 0.6) pool = ownedPool;
+      const newPool = pool.filter((k) => !have.has(k));
+      // one card (usually) upgrades something you own so evolutions stay reachable; the rest favour parts you don't have
+      if (ownedPool.length && !out.some((k) => owned.includes(k)) && R() < 0.7) pool = ownedPool;
+      else if (newPool.length) pool = newPool;
+      const fresher = pool.filter((k) => !recent.includes(k));
+      if (fresher.length && R() < 0.75) pool = fresher;
       out.push(rp(pool));
     }
+    G.recentOffer = out.slice();
     return out;
+  }
+  function flushToasts() {
+    const q = (G && G.heldToasts) || [];
+    if (!q.length) return;
+    G.heldToasts = [];
+    q.forEach((h, i) => setTimeout(() => toast(h), 500 + i * 2200));
   }
   function openReward() {
     G.state = 'reward';
+    flushToasts();
     G.offer = offerFor(G.wave);
     $('reward-title').textContent = G.picksLeft > 1 ? `Pick a new part (${G.picksLeft} picks left)` : 'Pick a new part';
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
@@ -4290,6 +4309,9 @@
   // ---- UI ----------------------------------------------------------------------------------------------------
   let bannerTimer = null;
   function banner(text, kind = '') {
+    // one message at a time: a tip on screen beats routine news, but warnings replace the tip
+    const c = $('coach');
+    if (!c.classList.contains('hidden')) { if (kind !== 'danger') return; hideCoach(); }
     const b = $('hud-banner');
     b.textContent = text;
     b.className = `banner ${kind}`;
@@ -4299,6 +4321,8 @@
   }
   let toastTimer = null;
   function toast(html) {
+    // mid-wave pop-ups cover the field: hold them for the next break between waves
+    if (G && G.state === 'playing') { (G.heldToasts = G.heldToasts || []).push(html); return; }
     const t = $('toast');
     t.innerHTML = html;
     t.classList.remove('hidden');
@@ -4527,7 +4551,8 @@
       <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li>
       <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
       <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
-      <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li></ul>`;
+      <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
+      <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {

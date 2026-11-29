@@ -552,3 +552,13 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .guide-row b { display: block; font-family: var(--fh); color: var(--line); font-size: 0.95rem; }
 
 .hud-perks span { pointer-events: auto; cursor: pointer; }
+
+/* phones: messages stay out of the play field. Banners tuck into the free corner beside the HUD panel,
+   coach tips sit in one compact strip right under it, and only one of the two shows at a time */
+@media (max-width: 640px) {
+  .banner { top: 60px; right: 10px; left: auto; transform: none; animation: none; max-width: calc(100vw - 186px);
+    padding: 5px 9px; font-size: 0.82rem; letter-spacing: 0.03em; line-height: 1.2; white-space: normal; text-align: right;
+    border-width: 1.5px; box-shadow: 2px 2px 0 var(--shadow); }
+  body.in-play .coach { top: 142px; padding: 6px 10px; font-size: 0.82rem; line-height: 1.3; border-width: 1.5px;
+    box-shadow: 2px 2px 0 var(--shadow); max-width: calc(100vw - 20px); opacity: 0.93; }
+}
