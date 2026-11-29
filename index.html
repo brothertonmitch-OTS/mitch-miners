@@ -33,6 +33,8 @@
     <div class="hud-left panel">
       <div class="hud-wave" id="hud-wave">WAVE 1</div>
       <div class="hud-score" id="hud-score">0</div>
+      <div class="hud-hull" id="hud-hull"><i id="hud-hull-fill"></i><span id="hud-hull-txt">HULL</span></div>
+      <div class="hud-bar-lbl">WAVE PROGRESS</div>
       <div class="hud-bar"><div id="hud-wave-fill"></div></div>
       <div class="hud-speed" id="hud-speed"></div>
       <div class="hud-perks" id="hud-perks"></div>
@@ -80,21 +82,44 @@
       <h1 class="logo">SALVAGE<br /><span>RIG</span></h1>
       <p class="tagline">Hold the dig site for <b>6 fast waves</b>. Your rig fights by itself. You decide what it becomes.</p>
       <div id="news" class="news hidden"></div>
+      <details id="how" class="how-box">
+        <summary>How to play</summary>
+        <div class="features">
+          <div class="how-k">THE BASICS</div>
+          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>1 · Your rig shoots by itself</b><span>Enemies come from the edges. <b>Tap the ground</b> to turn the rig's gold notch (its front) that way. Swiping or A/D also turns it.</span></div></div>
+          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>2 · Build between waves</b><span>After each wave, <b>pick a part card</b>, then <b>tap a glowing slot</b> to fit it. Each part covers the side it faces.</span></div></div>
+          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>3 · Three of a kind evolves</b><span>Put the same part on itself to upgrade it. The 3rd copy <b>evolves</b> it into a super-part.</span></div></div>
+          <div class="how-k">YOU'LL MEET LATER</div>
+          <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Kills drop ore. Tap the <b>round button bottom-left</b> (or Space) for a power surge. Saving up gives a bigger one, up to a Meltdown.</span></div></div>
+          <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Repulse</b><span>Enemies clinging to you? <b>Tap the rig itself</b> (or R) to blast them off. The cyan ring on the deck fills when it's ready.</span></div></div>
+          <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Links</b><span>Some parts work better <b>side by side</b>. While placing, empty slots show "LINK" when they'd team up.</span></div></div>
+          <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>Learn the waves</b><span>Red lanes show where packs come from, and every run uses the <b>same directions</b>. Face a pack before it arrives for a <b>Perfect Read</b> (bonus ore).</span></div></div>
+          <div class="feature"><img data-icon="laser:2" alt="" /><div><b>Bosses, perks and contracts</b><span>Beating a boss lets you pick a <b>perk</b> for the run. Optional <b>contracts</b> trade risk for rewards. Fast kills build a <b>combo</b> that multiplies your score.</span></div></div>
+          <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Field defenses</b><span>Sentries, Mines and Barricades go <b>anywhere in the field</b>. Put them in lanes you know enemies use.</span></div></div>
+          <p class="how-tip">Too hectic? Pick <b>Chill</b> mode: the rig turns itself and enemies go easier.</p>
+        </div>
+      </details>
 
+      <section id="sec-rig" class="t-sec">
       <div class="kicker">CHOOSE YOUR RIG</div>
       <div id="rig-list" class="rig-list"></div>
       <p id="rig-blurb" class="rig-blurb"></p>
+      </section>
 
+      <section id="sec-look" class="t-sec">
       <div class="kicker">PAINT · <span id="pilot-lv">PILOT LV 1</span></div>
       <div id="paint-list" class="paint-list"></div>
 
       <div class="kicker">STARTING KIT</div>
       <div id="kit-list" class="kit-list"></div>
       <p id="kit-desc" class="rig-blurb"></p>
+      </section>
 
+      <section id="sec-site" class="t-sec">
       <div class="kicker">DIG SITE</div>
       <div id="site-list" class="site-list"></div>
       <p id="site-desc" class="rig-blurb"></p>
+      </section>
 
       <div class="kicker">MODE</div>
       <div id="mode-list" class="hz-list mode-list"></div>
@@ -118,19 +143,11 @@
       </div>
       </div>
 
+      <section id="sec-records" class="t-sec">
       <details class="how-box"><summary>Records</summary><div id="records" class="records"></div></details>
-      <details id="how" class="how-box">
-        <summary>How to play</summary>
-        <div class="features">
-          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It shoots by itself</b><span>Each part guards one side. <b>Tap</b> where you want the gold notch (the front) to face, or swipe, or use the dial / A-D.</span></div></div>
-          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Collect 3 → Evolve</b><span>Get the same part three times and it evolves into a super-part.</span></div></div>
-          <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Defend the field</b><span>Some parts (Sentry, Mine, Barricade) go anywhere in the dig site. Put them in the lanes you know enemies use.</span></div></div>
-          <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>Learn the waves</b><span>Each wave comes from the same directions every run. Point the gold notch at a pack before it arrives for a Perfect Read.</span></div></div>
-          <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Repulse</b><span><b>Tap the rig itself</b> (or R) to blast clinging enemies off and stun everything close. The cyan ring on the deck shows when it's ready.</span></div></div>
-          <div class="feature"><img data-icon="ore" alt="" /><div><b>Spend or save ore</b><span>Kills drop ore for Overdrive. Use it early, or save up for a Meltdown.</span></div></div>
-        </div>
-      </details>
+      </section>
 
+      <section id="sec-shelves" class="t-sec">
       <div class="evo-shelf">
         <div class="kicker">PARTS · <span id="bp-count">-</span></div>
         <div id="bp-list" class="evo-list"></div>
@@ -139,6 +156,7 @@
         <div class="kicker">EVOLUTIONS FOUND · <span id="evo-count">-</span></div>
         <div id="evo-list" class="evo-list"></div>
       </div>
+      </section>
       <div class="title-row settings">
         <button id="btn-art" class="btn small"></button>
         <button id="btn-sound" class="btn small">Sound: On</button>

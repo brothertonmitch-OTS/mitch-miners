@@ -446,7 +446,22 @@
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
     return { x: W / 2, y: H / 2 - up };
   }
-  const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * S, y: c.y + y * S }; };
+  // in-world text keeps a readable size when the view is zoomed out (phones)
+  // camZ: the camera zooms in on the rig while you place a part (phones get big, easy slot targets)
+  let camZ = 1;
+  let camT = 0;
+  const VS = () => S * camZ;
+  function updateCam() {
+    const now = performance.now();
+    const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
+    camT = now;
+    const placingRig = G && G.state === 'placing' && G.placing && PARTS[G.placing] && !PARTS[G.placing].field;
+    const want = placingRig ? clamp(0.95 / S, 1, 2.1) : 1;
+    camZ += (want - camZ) * Math.min(1, dt * 7);
+    if (Math.abs(want - camZ) < 0.002) camZ = want;
+  }
+  const wtx = () => Math.max(1, 0.8 / VS());
+  const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * VS(), y: c.y + y * VS() }; };
   // the rotate dial (screen space, bottom-right)
   function dialPos() { return { x: W - 78, y: H - 92, r: 52 }; }
 
@@ -609,7 +624,7 @@
     G.stallTold = false;
     if (G.contract) startContract();
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
-    G.crateAt = Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
+    G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -1742,7 +1757,7 @@
       t.size = Math.min(20, 12 + Math.log2(1 + t.val / 20));
       return;
     }
-    const nt = { x: e.x, y: e.y - e.d.r - 8, text: `${n}${crit ? '!' : ''}`, col: crit ? P.gold : P.label, size: 12, life: 0.8, max: 0.8, val: n, crit };
+    const nt = { x: e.x, y: e.y - e.d.r - 8, text: `${n}${crit ? '!' : ''}`, col: crit ? P.gold : P.label, size: 12, life: 0.8, max: 0.8, val: n, crit, dmg: true };
     G.texts.push(nt);
     e.dmgText = nt;
     if (G.texts.length > 40) G.texts.shift();
@@ -2168,18 +2183,18 @@
       let icon = partIcon(type, 1);
       let nm = d.name;
       let ds = d.short;
-      let path = `<div class="path">Collect 3 to evolve it into <b>${evo.name}</b></div>`;
+      let path = `<div class="path">3 copies evolve it into <b>${evo.name}</b>.</div>`;
       let cls = '';
       if (lv === 2) {
         tag = '<span class="tag evo">★ EVOLVES!</span>';
         icon = partIcon(type, 3);
         nm = `${d.name} → ${evo.name}`;
         ds = evo.short;
-        path = '<div class="path">Place it on your Lv 2 part</div>';
+        path = `<div class="path">Tap your Lv 2 ${d.name} with it to evolve it.</div>`;
         cls = ' evo';
       } else if (lv === 1) {
         tag = '<span class="tag up">UPGRADE</span>';
-        path = `<div class="path">Lv 2 now · one more evolves it into <b>${evo.name}</b></div>`;
+        path = `<div class="path">Upgrades your ${d.name} to Lv 2. One more copy after that evolves it into <b>${evo.name}</b>.</div>`;
       }
       if (d.field) tag += '<span class="tag field">FIELD</span>';
       const seen = new Set();
@@ -3489,12 +3504,13 @@
         if (names.length) {
           const ox = Math.cos(pos.a) * 44;
           const oy = Math.sin(pos.a) * 44;
-          ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = `700 ${Math.round(13 * wtx())}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           const label = `LINK · ${names.join(' + ')}`;
           const w = ctx.measureText(label).width + 12;
+          const bh = 20 * wtx();
           ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
-          ctx.fillRect(ox - w / 2, oy - 10, w, 20);
-          ctx.strokeStyle = P.cool; ctx.lineWidth = 1.5; ctx.strokeRect(ox - w / 2, oy - 10, w, 20);
+          ctx.fillRect(ox - w / 2, oy - bh / 2, w, bh);
+          ctx.strokeStyle = P.cool; ctx.lineWidth = 1.5; ctx.strokeRect(ox - w / 2, oy - bh / 2, w, bh);
           ctx.fillStyle = P.cool; ctx.fillText(label, ox, oy + 1);
         }
       }
@@ -3511,7 +3527,7 @@
     if (p.lvl >= 3) drawStar(0, -26, 6.5);
     else for (let k = 0; k < p.lvl; k++) { ctx.beginPath(); ctx.arc(-3 * (p.lvl - 1) + k * 6, -24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
     if (act) {
-      ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center';
+      ctx.font = `700 ${Math.round(14 * wtx())}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = P.outline;
       const label = act === 'upgrade' ? (p.lvl === 2 ? '★ EVOLVE' : 'UPGRADE') : 'REPLACE';
       ctx.strokeText(label, 0, 38); ctx.fillStyle = act === 'upgrade' ? P.good : P.gold; ctx.fillText(label, 0, 38);
@@ -3749,8 +3765,9 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     G.texts.forEach((t) => {
       ctx.globalAlpha = clamp((t.life / t.max) * 2, 0, 1);
-      ctx.font = `700 ${t.size + 3}px 'Big Shoulders Stencil Display', sans-serif`;
-      ctx.lineWidth = 4; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
+      const k = t.dmg ? Math.sqrt(wtx()) : wtx();
+      ctx.font = `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
+      ctx.lineWidth = 4 * k; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
       ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y);
       ctx.globalAlpha = 1;
     });
@@ -3864,7 +3881,7 @@
     if (!G || G.combo < 5 || !G.comboT) return;
     const c = viewCenter();
     const x = c.x;
-    const y = Math.max(70, c.y - 190 * S);
+    const y = Math.max(70, c.y - 190 * VS());
     const k = G.combo;
     const pop = 1 + G.comboPop * 0.25;
     const fade = Math.min(1, G.comboT / 0.4);
@@ -3919,14 +3936,14 @@
     drawMood();
     const c = viewCenter();
     const R = Math.hypot(W, H) * 0.62;
-    const vg = ctx.createRadialGradient(c.x, c.y, 160 * S, c.x, c.y, R);
+    const vg = ctx.createRadialGradient(c.x, c.y, 160 * VS(), c.x, c.y, R);
     vg.addColorStop(0, `${GFX.vig}0)`);
     vg.addColorStop(1, `${GFX.vig}${INK_STYLE ? 0.55 : 0.6})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const lg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 300 * S);
+    const lg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 300 * VS());
     lg.addColorStop(0, `${GFX.light}${INK_STYLE ? 0.16 : 0.1})`);
     lg.addColorStop(1, `${GFX.light}0)`);
     ctx.fillStyle = lg;
@@ -3965,7 +3982,7 @@
     d.fillRect(0, 0, W, H);
     d.globalCompositeOperation = 'destination-out';
     const c = viewCenter();
-    const z = S * (1 + (G.zoomPunch || 0));
+    const z = VS() * (1 + (G.zoomPunch || 0));
     const hole = (x, y, r, a) => {
       const sx = c.x + x * z;
       const sy = c.y + y * z;
@@ -4049,11 +4066,12 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = GFX.ground;
     ctx.fillRect(0, 0, W, H);
+    updateCam();
     const c = viewCenter();
     const gt = groundTexture();
     ctx.save();
     ctx.translate(c.x, c.y);
-    ctx.scale(S, S);
+    ctx.scale(VS(), VS());
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
@@ -4061,7 +4079,7 @@
     const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
     ctx.save();
     ctx.translate(c.x + rand(-sh, sh) * 0.5, c.y + rand(-sh, sh) * 0.5);
-    ctx.scale(S * zp, S * zp);
+    ctx.scale(VS() * zp, VS() * zp);
     drawDecals();
     drawDangerWedges();
     drawVents();
@@ -4183,6 +4201,7 @@
     $('title').classList.toggle('hidden', st !== 'title');
     if (st === 'title') renderTitleMeta();
     $('hud').classList.toggle('hidden', !(st === 'playing' || st === 'placing-done'));
+    document.body.classList.toggle('in-play', st === 'playing' || st === 'placing-done');
     $('reward').classList.toggle('hidden', st !== 'reward');
     $('place').classList.toggle('hidden', st !== 'placing');
     $('endscreen').classList.toggle('hidden', st !== 'over' && st !== 'won');
@@ -4310,7 +4329,7 @@
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
-      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}" ${got ? '' : 'disabled'}><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '???'}</b><span>${got ? `${r.hp} hull` : r.how}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
+      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
     const ml = masteryLevel(sv.mastery[sv.choice] || 0);
@@ -4318,6 +4337,9 @@
     $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb} <span class="mastery-line">Mastery Lv ${ml}${ml > 1 ? ` (${MASTERY_PERKS.slice(2, ml + 1).join(', ')})` : ''}${nextT !== undefined ? ` · next: ${MASTERY_PERKS[ml + 1]} at ${nextT} mastery XP (${sv.mastery[sv.choice] || 0} now)` : ''}</span>`;
     $('rig-list').querySelectorAll('.rig-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.choice = el.dataset.rig; writeSave(s); SFX('click'); renderRigPicker(); };
+    });
+    $('rig-list').querySelectorAll('.rig-chip.locked').forEach((el) => {
+      el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
     });
     setDemoLoadout(cur);
   }
@@ -4351,7 +4373,23 @@
     $('records').innerHTML = `<div class="rec-grid">${cells.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
       <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>${featHtml}`;
   }
+  // New players see only what they need; each section appears once it means something
+  function revealTitle() {
+    const sv = loadSave();
+    const played = sv.rec.runs > 0 || sv.kills > 0;
+    const show = (id, on) => { const el = $(id); if (el) el.classList.toggle('hidden', !on); };
+    show('sec-rig', played || sv.rigs.length > 1);
+    show('sec-look', pilotLevel(sv.xp).lvl >= 2);
+    show('sec-site', sv.sites.length > 1);
+    show('hz-wrap', sv.hz >= 1 && !sv.chill);
+    show('sec-records', played);
+    show('sec-shelves', played);
+    show('btn-workshop', played || sv.scrap > 0);
+    document.querySelector('.challenge-row').classList.toggle('hidden', !played);
+    $('title-best').classList.toggle('hidden', !played);
+  }
   function renderTitleMeta() {
+    revealTitle();
     renderNews();
     renderRecords();
     renderRigPicker();
@@ -4387,13 +4425,17 @@
   function syncHud() {
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
-    $('hud-score').innerHTML = G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
+    $('hud-score').innerHTML = '<span class="lbl">SCORE</span> ' + G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
     const pk = G.perks.join(',') + (G.contract || '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
       $('hud-perks').innerHTML = G.perks.map((k) => `<span title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
+    const hp = G.rig.hp / G.rig.maxHp;
+    $('hud-hull-fill').style.width = `${clamp(hp, 0, 1) * 100}%`;
+    $('hud-hull-txt').textContent = `HULL ${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
+    $('hud-hull').className = `hud-hull${hp < 0.3 ? ' low' : hp < 0.6 ? ' mid' : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
@@ -4417,7 +4459,7 @@
     if (!G) return;
     if (G.state === 'placing' && PARTS[G.placing].field) {
       const c = viewCenter();
-      if (!fieldPlace((ev.clientX - c.x) / S, (ev.clientY - c.y) / S)) SFX('click');
+      if (!fieldPlace((ev.clientX - c.x) / VS(), (ev.clientY - c.y) / VS())) SFX('click');
       return;
     }
     if (G.state === 'placing') {
@@ -4465,7 +4507,7 @@
   window.addEventListener('pointerup', (ev) => {
     // a quick tap on the field: turn the rig so its gold notch (front) faces that spot
     if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350
-      && Math.hypot(ev.clientX - viewCenter().x, ev.clientY - viewCenter().y) < (HULL_R + 8) * S) {
+      && Math.hypot(ev.clientX - viewCenter().x, ev.clientY - viewCenter().y) < (HULL_R + 8) * VS()) {
       repulse();
     } else if (drag && G && G.state === 'playing' && !drag.onDial && drag.moved < 12 && performance.now() - drag.t0 < 350) {
       const c = viewCenter();
