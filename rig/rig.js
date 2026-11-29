@@ -5529,14 +5529,39 @@
   function drawVents() {
     if (!G.site || !G.site.vents) return;
     ventSpots().forEach((v, k) => {
+      // how close this vent is to erupting (its warning mark fills up)
+      const mk = G.marks.find((m) => m.col === '#FF7A2E' && m.x === v.x && m.y === v.y);
+      const heat = mk ? 1 - mk.life / mk.max : 0;
+      const t = G.t + k * 1.7;
       ctx.save();
       ctx.translate(v.x, v.y);
-      ctx.fillStyle = INK_STYLE ? '#2A1E1A' : 'rgba(10,5,20,0.6)';
-      ctx.beginPath(); ctx.ellipse(0, 0, 26, 18, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
+      // rocky crater rim
+      ctx.fillStyle = INK_STYLE ? '#4A403A' : 'rgba(40,22,40,0.85)';
+      ctx.beginPath();
+      for (let j = 0; j < 14; j++) { const a = (j / 14) * TAU; const rr = 31 + Math.sin(j * 2.7 + k) * 3; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr * 0.72); }
+      ctx.closePath(); ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
+      // the lava pool: brighter and wobblier as it builds to an eruption
+      const lg = ctx.createRadialGradient(-3, -2, 2, 0, 0, 24);
+      lg.addColorStop(0, `rgba(255,${Math.round(225 + heat * 30)},${Math.round(130 + heat * 100)},1)`);
+      lg.addColorStop(0.45, 'rgba(255,140,50,1)'); lg.addColorStop(1, 'rgba(170,40,20,1)');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.ellipse(0, 0, 22 + Math.sin(t * 2) * 1.2, 14.5 + Math.cos(t * 2.3) * 1, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,20,10,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
+      // a dark crust drifting on the surface
+      ctx.fillStyle = 'rgba(90,30,20,0.55)';
+      ctx.beginPath(); ctx.ellipse(Math.sin(t * 0.5) * 7, Math.cos(t * 0.4) * 3, 6, 3, 0.4, 0, TAU); ctx.fill();
+      // bubbles that swell and pop
+      for (let b = 0; b < 3; b++) {
+        const ph = (t * (0.9 + heat * 2) + b * 0.37) % 1;
+        const bx = Math.sin(b * 2.1 + k) * 12; const by = Math.cos(b * 1.7 + k) * 6;
+        ctx.strokeStyle = `rgba(255,235,170,${(1 - ph) * 0.9})`; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(bx, by, 1 + ph * 4, 0, TAU); ctx.stroke();
+      }
       ctx.globalCompositeOperation = 'lighter';
-      glow(0, 0, 30, '255,120,40', 0.35 + Math.sin(G.t * 3 + k) * 0.15);
+      glow(0, 0, 34 + heat * 30, '255,120,40', 0.3 + Math.sin(t * 3) * 0.1 + heat * 0.5);
       ctx.restore();
+      // embers drift up, faster just before it blows
+      if (G.state === 'playing' && !(G.hitStop > 0) && Math.random() < 0.06 + heat * 0.5) G.fx.push({ x: v.x + rand(-14, 14), y: v.y - 4, vx: rand(-15, 15), vy: rand(-90, -40), life: 0.5, max: 0.6, col: '#FFB060', size: 2, kind: 'spark' });
     });
   }
   // the field defense itself (also used for card icons): drawn pointing along +x
