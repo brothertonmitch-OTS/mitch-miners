@@ -4462,6 +4462,19 @@
       if (!fieldPlace((ev.clientX - c.x) / VS(), (ev.clientY - c.y) / VS())) SFX('click');
       return;
     }
+    if (G.state === 'reward') { // inspect a part on the rig
+      const i = slotUnderScreen(ev.clientX, ev.clientY);
+      const p = i >= 0 && G.slots[i].part;
+      if (p) {
+        const evo = p.lvl >= 3;
+        const name = evo ? EVO[p.type].name : PARTS[p.type].name;
+        const desc = evo ? EVO[p.type].short : PARTS[p.type].short;
+        const lk = linksAt(i).map(({ ln }) => `${ln.name} (${ln.txt})`);
+        coach(`<b>${name}</b> · ${evo ? '★ evolved' : `Lv ${p.lvl}`}<br>${desc}${lk.length ? `<br>⛓ ${lk.join(' · ')}` : ''}`, 5);
+        SFX('click');
+      }
+      return;
+    }
     if (G.state === 'placing') {
       const i = slotUnderScreen(ev.clientX, ev.clientY);
       if (i >= 0 && !placeAt(i)) SFX('click');

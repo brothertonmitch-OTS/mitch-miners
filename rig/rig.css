@@ -535,3 +535,5 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .title-card { width: min(560px, 100%); }
 .challenge-row .daily-sub { -webkit-line-clamp: 2; }
 @media (max-height: 700px) { .tagline { display: none; } .start-dock { padding-top: 8px; } .challenge-row { margin-top: 6px; } }
+
+.reward-hint { margin-top: 6px; font-size: 0.78rem; color: var(--soft); opacity: 0.8; }
