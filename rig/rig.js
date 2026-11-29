@@ -2950,8 +2950,10 @@
   function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll); }
   // DRUM ROLL: a drum on an enemy; tap it as fast as you can before the ring runs out
   const ROLL_GOOD = () => (G.chill ? 8 : 12);
+  // big tap targets go on enemies well inside the screen (clear of the HUD, edge arrows and Overdrive button)
+  function inSafeView(e) { const p = toScreen(e.x, e.y); return p.x > 70 && p.x < innerWidth - 70 && p.y > 170 && p.y < innerHeight - 180; }
   function startRoll() {
-    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && Math.hypot(e.x, e.y) < viewR * 0.75);
+    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
     const life = Math.max(2.4, beatLenG() * 6);
@@ -3107,7 +3109,7 @@
   }
   // HOLD TARGET: press, keep holding while the ring fills, let go on the beat when it's full
   function startHold() {
-    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8);
+    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
     G.hold = { e: pool[0], t: 0, life: G.chill ? 5.5 : 4.5, down: false, at0: 0, fullAt: 0 };
