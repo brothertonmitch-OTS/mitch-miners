@@ -564,3 +564,21 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 }
 .reward-card .link.mix { color: var(--accent); }
 .reward-card .link.hot { color: #FF9A3C; }
+
+/* run info card (start of a run, or tap RUN on the HUD) */
+.coach .draw { text-align: left; display: grid; gap: 4px; }
+.coach .draw-h { font-family: var(--fh); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+.coach .draw > div:not(.draw-h) { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; align-items: baseline; }
+.coach .draw span { font-family: var(--fh); font-weight: 600; font-size: 0.78em; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.coach .draw p { margin: 0; }
+.hud-perks span.chip { width: auto; height: 20px; padding: 0 7px; border-radius: 10px; font-family: var(--fh); font-weight: 700; font-size: 0.66rem; letter-spacing: 0.08em; }
+/* phones: part cards stay short so all three fit without scrolling */
+@media (max-width: 640px) {
+  .reward-card .ds { font-size: 0.82rem; line-height: 1.3; }
+  .reward-card .path, .reward-card .link { font-size: 0.76rem; margin-top: 3px; }
+  .reward-cards .reward-card { padding-top: 10px; padding-bottom: 14px; }
+  .reward-panel { max-height: 70vh; }
+}
+.how-more { margin-top: 2px; }
+.how-more > summary { cursor: pointer; font-family: var(--fh); font-weight: 600; font-size: 0.95rem; color: var(--accent); padding: 6px 2px; }
+.how-more .features { margin-top: 6px; }

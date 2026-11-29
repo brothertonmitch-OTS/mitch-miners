@@ -245,7 +245,10 @@
     if (tw.fx.hull) { G.rig.maxHp = Math.round(G.rig.maxHp * tw.fx.hull); G.rig.hp = G.rig.maxHp; }
     if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
   }
-  const runDrawHtml = () => `<b>This run</b>: 🎲 <b>${G.twist.name}</b> (${G.twist.desc}) · 🔥 Hot part: <b>${PARTS[G.hot].name}</b> (+25% damage, shows up more) · ⛔ Out of stock: <b>${PARTS[G.banned].name}</b>`;
+  const runDrawHtml = () => `<div class="draw"><div class="draw-h">This run</div>`
+    + `<div><span>Twist</span><p><b>${G.twist.name}.</b> ${G.twist.desc}</p></div>`
+    + `<div><span>Hot part</span><p><b>${PARTS[G.hot].name}</b> does 25% more damage and turns up more often.</p></div>`
+    + `<div><span>Missing</span><p>No <b>${PARTS[G.banned].name}</b> this time.</p></div></div>`;
   // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
   const PAINTS = [
     { id: 'factory', name: 'Factory', lvl: 1 },
@@ -741,7 +744,7 @@
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
     if (G.wave === 2 && !readTaught) {
       try { localStorage.setItem('rig_read_taught', '1'); } catch (e) { /* fine */ }
-      setTimeout(() => { if (G && G.state === 'playing') coach('Packs come from <b>new directions every run</b>. The pick screen shows the next wave\'s order: point the <b>gold notch</b> at each pack <b>before</b> it arrives for a Perfect Read (bonus ore).', 7); }, 300);
+      setTimeout(() => { if (G && G.state === 'playing') coach('Turn to face each pack <b>before</b> it arrives and you get bonus ore. The card screen shows where the next wave comes from.', 7); }, 300);
     }
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
@@ -749,7 +752,7 @@
     showUI();
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS!` : `WAVE ${G.wave}${G.wave > 1 ? ' · ENEMIES FASTER ▲' : ''}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
-    if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots by itself.</b> Each part covers the faint cone in front of it.', 5);
+    if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots on its own.</b> Each gun covers the faint cone in front of it.', 5);
   }
   // REPULSE: tap the rig (or R) to blast clinging enemies off and stun everything close. 12s cooldown.
   const PULSE_CD = 12;
@@ -800,7 +803,7 @@
     }
     if (c === 'bounty') G.mods.elite += 0.3;
     if (c === 'rush') { G.mods.spd *= 1.25; G.scoreMul *= 1.5; }
-    setTimeout(() => { if (G && G.contract === c) banner(`📜 ${CONTRACTS[c].name.toUpperCase()} · ${CONTRACTS[c].risk}`, 'danger'); }, 1600);
+    setTimeout(() => { if (G && G.contract === c) banner(`CONTRACT: ${CONTRACTS[c].risk}`, 'danger'); }, 1600);
   }
   function endContract(success) {
     const c = G.contract;
@@ -885,7 +888,7 @@
     G.shake = Math.max(G.shake, 10);
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.04);
     G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: e.d.r * 4, life: 0.5, max: 0.5, col: P.danger });
-    banner(`⚠ ${e.d.name} IS ENRAGED!`, 'danger');
+    banner(`${e.d.name} IS ENRAGED`, 'danger');
     SFX('bossWarn');
     const ang = Math.atan2(e.y, e.x);
     const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
@@ -911,7 +914,7 @@
     if (e.d.boss) for (let k = 0; k < 14; k++) fire(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(14, 26));
     decal(e.x, e.y, e.d.r * 1.3, 'splat');
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
-    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DESTROYED!', 'good'); }
+    if (e.d.boss) { G.bossBar = null; G.shake = Math.max(G.shake, 14); G.zoomPunch = 0.09; banner('BOSS DOWN', 'good'); }
     if (e.d.tier === 1) unlock('bp', 'frost');
     if (e.d.crate) {
       const roll = Math.floor(Math.random() * 4);
@@ -929,7 +932,7 @@
       unlock('bp', 'grav');
       for (let k = 0; k < 14; k++) { const a = rand(0, TAU); const v = rand(80, 220); G.ore.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, rot: rand(0, TAU) }); }
       addScore(300);
-      banner('💰 LOOT GOBLIN CAUGHT! +14 ore', 'good');
+      banner('GOBLIN CAUGHT +14 ORE', 'good');
       G.zoomPunch = 0.05;
       SFX('levelUp');
     }
@@ -954,7 +957,7 @@
     G.dmgBy = G.dmgBy || {};
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
-    if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('📜 CONTRACT FAILED · the hull was hit', 'danger'); }
+    if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED: you took a hit', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
     G.rig.hurtT = 0.2;
@@ -965,7 +968,7 @@
       G.rig.hp = G.rig.maxHp * 0.3;
       G.slowT = 0.8; G.hitStop = 0.15; G.zoomPunch = 0.08;
       for (let k = 0; k < 3; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 200 + k * 80, life: 0.5, max: 0.5, col: P.good });
-      banner('❤ SECOND WIND!', 'good');
+      banner('SECOND WIND', 'good');
       SFX('levelUp');
       return;
     }
@@ -1455,7 +1458,7 @@
     const rig = G.rig;
     G.golems = G.enemies.filter((o) => o.d.aura && o.hp > 0);
     const frozen = G.enemies.filter((o) => o.d.freeze && o.latched && o.hp > 0).length;
-    if (frozen && !G.frozenHull && !G.frozenTold) { G.frozenTold = true; banner('❄ HULL FROZEN · turning is slower until the beetles are gone', 'danger'); }
+    if (frozen && !G.frozenHull && !G.frozenTold) { G.frozenTold = true; banner('HULL FROZEN: turning is slow until the beetles die', 'danger'); }
     G.frozenHull = frozen;
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
@@ -1537,7 +1540,7 @@
         const a2 = ang + ((e.tdir || 1) * step * 0.9) / Math.max(dist, 1);
         e.x = Math.cos(a2) * rr; e.y = Math.sin(a2) * rr;
         if (Math.random() < 0.3) sparks(e.x, e.y, 1, P.gold);
-        if (leaving && dist >= spawnR) { e.hp = 0; banner('The Loot Goblin got away…', ''); }
+        if (leaving && dist >= spawnR) { e.hp = 0; banner('The goblin got away', ''); }
         continue;
       }
       // Quantum Stalker: marks a spot closer in, then teleports there
@@ -1853,7 +1856,7 @@
       if (!odTaught) {
         odTaught = true;
         try { localStorage.setItem('rig_od_taught', '1'); } catch (e) { /* fine */ }
-        coach('<b>Overdrive is ready</b> (button bottom-left, or Space). <b>Or keep saving:</b> a fuller gauge gives a much bigger blast. Using it spends all your ore.', 7);
+        coach('<b>Overdrive is ready.</b> Tap the round button bottom left, or keep saving ore for a bigger blast.', 7);
       }
     }
   }
@@ -1878,7 +1881,7 @@
     if (tier === 3) SFX('barrel');
     unlock('bp', 'magnet');
     if (tier === 3) { unlock('rig', 'overclocker'); G.meltdowns = (G.meltdowns || 0) + 1; }
-    banner(`${o.name}!${o.heal ? ' · hull repaired' : ''}`, 'good');
+    banner(`${o.name}${o.heal ? ', HULL REPAIRED' : ''}`, 'good');
     return true;
   }
   function burst(x, y, n, col, sp = 140) {
@@ -2006,7 +2009,7 @@
             SFX('ultReady');
             if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
               G.tut.step = 1;
-              coach(`Enemies from the <b>${p.dir.name}</b> (red lane). <b>Tap toward them</b> to turn your rig's front there (or swipe, or use the dial).`, 0);
+              coach(`Enemies coming from the ${p.dir.name.toLowerCase()}. <b>Tap that side of the screen</b> to turn the rig toward them.`, 0);
             }
           }
         }
@@ -2017,28 +2020,28 @@
           if (p.spawned >= p.types.length) p.done = true;
         }
       });
-      if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice! The rig keeps fighting whether you turn it or not.', 3.5); }
+      if (G.tut && G.tut.step === 1 && G.tut.rotated > 0.6) { G.tut.step = 2; coach('Nice. The rig keeps shooting either way, turning just helps.', 3.5); }
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
         const cr = spawnEnemy('supply_crate', a);
         const rr = rand(260, 380);
         cr.x = Math.cos(a) * rr; cr.y = Math.sin(a) * rr; cr.drop = 1; cr.life = 0; cr.hp = cr.maxHp = 60 + G.wave * 15;
-        banner('📦 SUPPLY DROP! Shoot it open', 'good');
+        banner('SUPPLY DROP: shoot it open', 'good');
         SFX('deploy');
       }
       if (G.goblinAt && G.waveT >= G.goblinAt) {
         G.goblinAt = null;
         const gb = spawnEnemy('loot_goblin', rand(0, TAU));
         gb.tdir = Math.random() < 0.5 ? -1 : 1;
-        banner('💰 LOOT GOBLIN! Catch it before it escapes!', 'good');
+        banner('LOOT GOBLIN: catch it before it runs', 'good');
         SFX('ultReady');
       }
       G.pulseCd = Math.max(0, G.pulseCd - dt);
       const clingers = G.enemies.filter((e) => e.latched && e.hp > 0).length;
       if (!G.pulseCd && clingers >= 3) {
         if (G.chill) repulse();
-        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are clinging to the hull! <b>Tap the rig itself</b> (or press R) to fire a <b>Repulse</b> blast.', 6); }
+        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are stuck to your hull. <b>Tap the rig</b> to knock them off.', 6); }
       }
       updateParts(dt);
       updateField(dt);
@@ -2047,7 +2050,7 @@
       const hpPct = rig.hp / rig.maxHp;
       if (hpPct < 0.25 && !G.lowWarned) {
         G.lowWarned = true;
-        banner(odTier() >= 2 && !(G.od.active > 0) ? '⚠ HULL CRITICAL · Overdrive now: Supercharge repairs the hull!' : '⚠ HULL CRITICAL · turn your guns to the biggest threat', 'danger');
+        banner(odTier() >= 2 && !(G.od.active > 0) ? 'HULL LOW: use Overdrive to repair' : 'HULL LOW: face the biggest threat', 'danger');
       } else if (hpPct > 0.5) G.lowWarned = false;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
         const a = rand(0, TAU);
@@ -2060,7 +2063,7 @@
         G.stallT = (G.stallT || 0) - dt;
         if (G.stallT <= 0) {
           G.stallT = 1;
-          if (!G.stallTold) { G.stallTold = true; banner('⚡ Emergency charges armed: clearing the stragglers', ''); }
+          if (!G.stallTold) { G.stallTold = true; banner('Clearing the stragglers', ''); }
           G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, e.maxHp * 0.08 + 5); sparks(e.x, e.y, 4, P.gold); } });
         }
       }
@@ -2316,7 +2319,7 @@
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Reads', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
-      + (G.twist ? `<p class="end-perks">This run: 🎲 ${G.twist.name} · 🔥 ${PARTS[G.hot].name} · ⛔ no ${PARTS[G.banned].name}</p>` : '');
+      + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }
 
@@ -2363,12 +2366,12 @@
     G.state = 'reward';
     flushToasts();
     G.offer = offerFor(G.wave);
-    $('reward-title').textContent = G.picksLeft > 1 ? `Pick a new part (${G.picksLeft} picks left)` : 'Pick a new part';
+    $('reward-title').textContent = G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part';
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
-    $('reward-next').innerHTML = `<b>Wave ${G.wave + 1} packs, in order</b> (shuffled every run, the arrows show where): ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
+    $('reward-next').innerHTML = `<b>Next wave comes from</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
       const d = PARTS[type];
@@ -2379,29 +2382,30 @@
       let icon = partIcon(type, 1);
       let nm = d.name;
       let ds = d.short;
-      let path = `<div class="path">3 copies evolve it into <b>${evo.name}</b>.</div>`;
+      let path = `<div class="path">3 copies make a <b>${evo.name}</b></div>`;
       let cls = '';
       if (lv === 2) {
         tag = '<span class="tag evo">★ EVOLVES!</span>';
         icon = partIcon(type, 3);
         nm = `${d.name} → ${evo.name}`;
         ds = evo.short;
-        path = `<div class="path">Tap your Lv 2 ${d.name} with it to evolve it.</div>`;
+        path = `<div class="path">Put it on your level 2 ${d.name}</div>`;
         cls = ' evo';
       } else if (lv === 1) {
         tag = '<span class="tag up">UPGRADE</span>';
-        path = `<div class="path">Upgrades your ${d.name} to Lv 2. One more copy after that evolves it into <b>${evo.name}</b>.</div>`;
+        path = `<div class="path">Your ${d.name} goes to level 2. One more makes a <b>${evo.name}</b></div>`;
       }
       if (d.field) tag += '<span class="tag field">FIELD</span>';
       const seen = new Set();
       const links = owned.map((q) => ({ q, ln: linkOf(type, q.type) })).filter(({ ln }) => ln && !seen.has(ln.name) && seen.add(ln.name));
       // only for cards you'd place as a new part (an upgrade stays where it is)
-      let linkHtml = lv ? '' : links.slice(0, 1).map(({ q, ln }) => `<div class="link">⛓ Next to your ${PARTS[q.type].name}: <b>${ln.name}</b> (${ln.txt})</div>`).join('');
-      // would this be the part type that reaches the next Mixed Rig bonus?
+      // at most one extra line per card, most useful first, so the cards stay short
       const types = rigTypes();
       const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1);
-      if (type === G.hot) linkHtml += '<div class="link hot">🔥 Hot part this run: +25% damage</div>';
-      if (mixHit) linkHtml += `<div class="link mix">${mixHit.ico} ${mixHit.n}th part type: <b>${mixHit.name}</b> (${mixHit.txt})</div>`;
+      let linkHtml = '';
+      if (type === G.hot) linkHtml = '<div class="link hot">Hot this run: 25% more damage</div>';
+      else if (mixHit) linkHtml = `<div class="link mix">${mixHit.n} different parts: ${mixHit.txt}</div>`;
+      else if (!lv && links.length) linkHtml = `<div class="link">Beside your ${PARTS[links[0].q.type].name}: ${links[0].ln.txt}</div>`;
       const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
       const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
       return `<button class="reward-card${cls} cat-${cat} dealt" data-i="${i}" data-cat="${catName}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
@@ -2414,7 +2418,7 @@
     });
     renderContract();
     showUI();
-    if (G.tut && G.wave === 1) coach('Wave cleared! <b>Pick a part</b> to add to your rig.', 0);
+    if (G.tut && G.wave === 1) coach('Wave cleared. <b>Pick a part</b> for your rig.', 0);
   }
   function beginPlacing(type) {
     G.state = 'placing';
@@ -2439,7 +2443,7 @@
       : hasEmpty ? 'Tap an empty slot on the rig to add it.'
       : hasMatch ? 'Tap a matching part to upgrade it.' : 'No room: tap a part to replace it.';
     showUI();
-    if (G.tut && G.wave === 1) coach('Tap a <b>glowing slot</b> on the rig. The part will cover that direction.', 0);
+    if (G.tut && G.wave === 1) coach('Now tap a <b>glowing slot</b>. The part will face that way.', 0);
   }
   // what happens if the current part is placed on slot i
   function placeAction(i) {
@@ -2511,7 +2515,7 @@
       setTimeout(() => { if (G && G.state === 'placing-done') openReward(); }, evolved ? 1500 : 380);
       return;
     }
-    if (G.tut && G.wave === 1) { coach('Done! <b>Here comes the next wave.</b>', 3); finishTutorial(); } else hideCoach();
+    if (G.tut && G.wave === 1) { coach('Good. <b>Next wave incoming.</b>', 3); finishTutorial(); } else hideCoach();
     setTimeout(() => { if (G && G.state === 'placing-done') startWave(); }, evolved ? 1700 : 450);
   }
 
@@ -2527,7 +2531,7 @@
     G.evolved = (G.evolved || 0) + 1;
     p.evoT = 1.6;
     G.zoomPunch = 0.07;
-    setTimeout(() => { if (G) banner(`★ EVOLVED: ${evo.name.toUpperCase()} ★`, 'good'); }, 30);
+    setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
     let foundN = 0;
     try {
       const found = JSON.parse(localStorage.getItem('rig_evos') || '[]');
@@ -4030,7 +4034,7 @@
       G.plan.dirs.forEach((n) => {
         const d = DIRS.find((q) => q.name === n);
         const order = G.plan.pushes.map((p, k) => (p.dir.name === n ? (p.boss ? 'B' : String(k + 1)) : null)).filter(Boolean);
-        list.push({ a: d.ang, label: `PACK ${order.map((n) => `#${n}`).join(' · ')}`, big: false, calm: true });
+        list.push({ a: d.ang, label: `${order.length > 1 ? 'PACKS' : 'PACK'} ${order.map((n) => (n === 'B' ? 'BOSS' : n)).join(', ')}`, big: false, calm: true });
       });
     }
     if (!list.length) return;
@@ -4542,8 +4546,8 @@
   function renderMode() {
     const sv = loadSave();
     $('mode-list').innerHTML = [['challenge', 'Challenge'], ['chill', 'Chill']].map(([id, nm]) => `<button class="mode-chip${(id === 'chill') === sv.chill ? ' on' : ''}" data-mode="${id}">${nm}</button>`).join('');
-    $('mode-desc').innerHTML = sv.chill ? '<b>Chill:</b> the rig turns itself, enemies are gentler and warnings come early. Tap to take over any time. Half score, less scrap.'
-      : '<b>Challenge:</b> you turn the rig. Learn the wave scripts, chase Perfect Reads and high scores.';
+    $('mode-desc').innerHTML = sv.chill ? '<b>Chill:</b> the rig turns itself and enemies are easier. You can still steer whenever you like. Half score, less scrap.'
+      : '<b>Challenge:</b> you steer the rig yourself. Full score and scrap.';
     $('mode-list').querySelectorAll('.mode-chip').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.chill = el.dataset.mode === 'chill'; writeSave(s); SFX('click'); renderMode(); renderHazards(); };
     });
@@ -4641,7 +4645,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29b';
+  const NEWS_VER = '2026-11-29c';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4650,21 +4654,10 @@
     try { fresh = !localStorage.getItem('rig_save'); } catch (e) { /* no storage: skip the box */ }
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
-    el.innerHTML = `<div class="news-head"><b>NEW IN THE DIG</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Daily Dig</b> with streaks, a harder <b>Weekly Gauntlet</b>, and a <b>Share</b> button</li><li><b>Chill mode</b>: the rig turns itself</li><li><b>Endless</b> after a win, <b>boss perks</b>, optional <b>contracts</b></li>
-      <li><b>Combo</b> counter, <b>Repulse</b> (tap the rig), new enemies and bosses</li><li><b>Pilot level</b> with paint jobs, <b>site medals</b>, <b>records</b>, neighbour <b>links</b></li>
-      <li>New rigs (<b>Contractor, Pulsar, Daredevil</b>) and a dark new site: the <b>Deep Shaft</b></li>
-      <li>New part: the <b>Gravity Well</b>, 16 <b>Feats</b>, bosses that <b>enrage</b>, and <b>Restart</b> on the pause screen</li>
-      <li><b>Rig mastery</b>, <b>starting kits</b>, 4 new <b>Workshop</b> upgrades, and more Daily twists</li>
-      <li><b>Elite affixes</b> on Hazard 3+, and you can now <b>install the game</b> as an app</li>
-      <li>Easier to read: a <b>hull bar</b>, big slots when placing on phones, <b>tap a part</b> on the reward screen to inspect it, an <b>enemy guide</b>, and tips on how you lost</li>
-      <li>New part: the <b>Flamethrower</b> (unlock with a ×25 combo), ghost cones when placing, tappable perk icons</li>
-      <li><b>Shuffled enemies and bosses</b>: enemy types join in a different order each run (one late enemy sits it out), and each boss fight can be the site's own boss or its rival</li>
-      <li><b>Wave directions are shuffled every run</b>: no more memorizing. The pick screen still previews the next wave's order, and warnings come a bit earlier</li>
-      <li><b>Run draw</b>: every run rolls a random <b>twist</b>, a 🔥 <b>hot part</b> (+25% damage) and a ⛔ part that's <b>out of stock</b>. Tap 🎲 on the HUD to see yours</li>
-      <li><b>Flak Cannon, Frost Vent and Saw Arm</b> are now unlocked from the start, and a <b>Mixed Rig</b> bonus: 4 different part types = +10% damage, 6 = +20% damage and faster fire</li>
-      <li><b>Cleaner phone screen</b> (one small message at a time, unlocks wait for the break) and <b>more varied part cards</b>: Mortar, Zapper and Laser show up a wave sooner</li>
-      <li><b>View: Close / Wide / Widest</b> (settings or pause menu): the camera pulls back so you see packs coming sooner</li></ul>`;
+    el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
+      <ul><li>Every run is different now: enemies come from new directions, in a new order, with a random twist and a hot part.</li>
+      <li>More parts from the start, and a damage bonus for mixing different kinds of part.</li>
+      <li>A wider view (change it under View), and less clutter on phones.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -4751,7 +4744,7 @@
     const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '') + (G.twist ? G.twist.name : '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
-      $('hud-perks').innerHTML = (G.twist ? '<span data-k="draw" title="This run\'s twist, hot part and missing part">🎲</span>' : '') + (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
+      $('hud-perks').innerHTML = (G.twist ? '<span data-k="draw" class="chip" title="This run\'s twist, hot part and missing part">RUN</span>' : '') + (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
@@ -4792,7 +4785,7 @@
         const name = evo ? EVO[p.type].name : PARTS[p.type].name;
         const desc = evo ? EVO[p.type].short : PARTS[p.type].short;
         const lk = linksAt(i).map(({ ln }) => `${ln.name} (${ln.txt})`);
-        coach(`<b>${name}</b> · ${evo ? '★ evolved' : `Lv ${p.lvl}`}<br>${desc}${lk.length ? `<br>⛓ ${lk.join(' · ')}` : ''}`, 5);
+        coach(`<b>${name}</b>, ${evo ? 'evolved' : `level ${p.lvl}`}<br>${desc}${lk.length ? `<br>${lk.join('. ')}` : ''}`, 5);
         SFX('click');
       }
       return;
@@ -4875,7 +4868,7 @@
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
       ['Mode', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Chill' : HAZ[G.hz.level].name],
-      ...(G.twist ? [['Twist', `🎲 ${G.twist.name}: ${G.twist.desc}`], ['Hot part', `🔥 ${PARTS[G.hot].name} (+25% damage)`], ['Out of stock', `⛔ ${PARTS[G.banned].name}`]] : []),
+      ...(G.twist ? [['Twist', `${G.twist.name}: ${G.twist.desc}`], ['Hot part', `${PARTS[G.hot].name}, 25% more damage`], ['Missing', PARTS[G.banned].name]] : []),
       ['Perks', G.perks.length ? G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ') : 'none yet (beat a boss)'],
       ['Links', links.length ? links.join(', ') : 'none (put matching parts side by side)']
     ];
@@ -4885,7 +4878,7 @@
     $('pause-info').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   }
   function togglePause() {
-    if (G.state === 'playing') { G.state = 'paused'; pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; showUI(); }
+    if (G.state === 'playing') { G.state = 'paused'; hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; showUI(); }
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
@@ -5009,7 +5002,7 @@
     if (k === 'mix' && G && G.mix) {
       ev.stopPropagation();
       const nx = MIX.find((m) => m.n > G.mix.n);
-      coach(`<b>${G.mix.ico} ${G.mix.name}</b>: ${rigTypes().size} different part types on your rig, ${G.mix.txt}.${nx ? ` Reach ${nx.n} types for <b>${nx.name}</b>.` : ''}`, 4);
+      coach(`<b>${G.mix.name}</b>: ${rigTypes().size} different kinds of part, ${G.mix.txt}.${nx ? ` Get to ${nx.n} for more.` : ''}`, 4);
       return;
     }
     if (!k || !PERKS[k]) return;
