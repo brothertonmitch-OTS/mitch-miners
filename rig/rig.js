@@ -107,6 +107,19 @@
       short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' },
     flame: { name: 'Flamethrower', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
       short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' },
+    // 2026-11-29 batch: six more parts for run variety (no blueprint needed)
+    boomer: { name: 'Boomerang', sprite: 'tool:gear_turret', unlock: 1, arc: 1.0, range: 300, cd: 1.4, dmg: 15,
+      short: 'Throws a blade that flies out and comes back, cutting everything on the way both times.' },
+    reso: { name: 'Resonator', sprite: 'tool:gear_turret', unlock: 1, arc: 0, range: 0, cd: 1, dmg: 30,
+      short: 'Doesn’t aim. Every PERFECT tap sends a shockwave out from it.' },
+    ricochet: { name: 'Ricochet Gun', sprite: 'tool:gear_turret', unlock: 2, arc: 1.0, range: 330, cd: 0.85, dmg: 11, bounces: 3,
+      short: 'Its shot bounces between 3 more enemies, hitting harder with every bounce.' },
+    acid: { name: 'Acid Sprayer', sprite: 'tool:gear_turret', unlock: 2, arc: 0.6, range: 240, cd: 0.6, dmg: 4,
+      short: 'Sprays acid. Soaked enemies take 25% more damage from everything for 4 seconds.' },
+    metro: { name: 'Metronome', sprite: 'tool:gear_turret', unlock: 3, arc: 0, range: 0, cd: 1, dmg: 0,
+      short: 'Doesn’t shoot. On every beat of the music, the parts next to it reload faster.' },
+    rail: { name: 'Railgun', sprite: 'tool:gear_turret', unlock: 4, arc: 0.9, range: 700, cd: 3.2, dmg: 70,
+      short: 'Shoots the toughest enemy in its cone, piercing everything in the line. Double damage to bosses and elites.' },
     pylon: { name: 'Tesla Pylon', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: TAU, range: 200, cd: 0.9, dmg: 14, chain: 3,
       short: 'Place it in the field. Zaps nearby enemies, and lightning arcs link it to your other Pylons.' }
   };
@@ -140,6 +153,12 @@
     rocket: { name: 'Swarm Battery', short: 'Five homing rockets per volley.', st: { dmg: 17, cd: 1.5, range: 560 } },
     grav: { name: 'Singularity', short: 'A black-hole pull that holds whole packs in place and crushes them hard.', st: { dmg: 22, cd: 0.7, range: 380, arc: 0.85 } },
     flame: { name: 'Inferno', short: 'Longer, hotter flames. Burning enemies spread fire to their neighbours.', st: { dmg: 13, cd: 0.12, range: 410, arc: 0.65 } },
+    boomer: { name: 'Twin Glaive', short: 'Throws two blades in a V, and they hit harder.', st: { dmg: 24, cd: 1.2, range: 340 } },
+    reso: { name: 'Harmonic Core', short: 'A bigger shockwave that stuns, and it also pulses on every other beat during Fever.', st: { dmg: 55 } },
+    ricochet: { name: 'Pinball', short: 'Bounces between 6 more enemies.', st: { dmg: 15, cd: 0.65, range: 380 } },
+    acid: { name: 'Corroder', short: 'Soaked enemies take 40% more damage, and acid splashes onto nearby enemies.', st: { dmg: 6, range: 300, arc: 0.75 } },
+    metro: { name: 'Conductor', short: 'Neighbours reload much faster on the beat, and during Fever every part does.', st: {} },
+    rail: { name: 'Gauss Lance', short: 'A huge shot that stuns everything it pierces.', st: { dmg: 130, cd: 2.6, range: 760 } },
     pylon: { name: 'Arc Tower', short: 'Lightning jumps between 6 enemies, and its arcs to other Pylons reach much further.', st: { dmg: 22, cd: 0.65, range: 260 } }
   };
   // Neighbour links: two parts in side-by-side slots work together. Bonuses ADD like the Booster's.
@@ -160,15 +179,21 @@
     'grav+rocket': { name: 'Homing Field', fx: { rocket: { dmg: 0.2 }, grav: { rate: 0.15 } }, txt: 'Rockets hit 20% harder, the Well crushes 15% faster' },
     'flame+zapper': { name: 'Plasma', fx: { flame: { dmg: 0.25 }, zapper: { dmg: 0.15 } }, txt: 'Flamethrower hits 25% harder, Zapper 15%' },
     'flame+grav': { name: 'Furnace', fx: { flame: { dmg: 0.3 } }, txt: 'Flamethrower hits 30% harder' },
+    'acid+rail': { name: 'Etch', fx: { rail: { dmg: 0.25 } }, txt: 'Railgun hits 25% harder' },
+    'acid+flame': { name: 'Napalm', fx: { flame: { dmg: 0.25 }, acid: { rate: 0.2 } }, txt: 'Flamethrower hits 25% harder, Acid sprays 20% faster' },
+    'boomer+saw': { name: 'Blade Dance', fx: { boomer: { dmg: 0.2 }, saw: { dmg: 0.2 } }, txt: 'both hit 20% harder' },
+    'ricochet+zapper': { name: 'Arc Bounce', fx: { ricochet: { dmg: 0.25 } }, txt: 'Ricochet Gun hits 25% harder' },
+    'metro+reso': { name: 'Rhythm Section', fx: { reso: { dmg: 0.5 } }, txt: 'Resonator hits 50% harder' },
+    'cannon+ricochet': { name: 'Trick Shot', fx: { cannon: { rate: 0.12 }, ricochet: { rate: 0.12 } }, txt: 'both fire 12% faster' },
     'mortar+quake': { name: 'Aftershock', fx: { mortar: { dmg: 0.2 }, quake: { rate: 0.15 } }, txt: 'Mortar hits 20% harder, Shockwave 15% faster' }
   };
-  const NO_TWIN = ['magnet', 'booster'];
+  const NO_TWIN = ['magnet', 'booster', 'reso', 'metro'];
   function linkOf(a, b) {
     if (!a || !b || PARTS[a].field || PARTS[b].field) return null;
     if (a === b) return NO_TWIN.includes(a) ? null : { name: 'Twin', fx: { [a]: { rate: 0.1 } }, txt: 'both fire 10% faster' };
     return LINKS[[a, b].sort().join('+')] || null;
   }
-  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'sentry', 'mine', 'barricade', 'pylon'];
+  const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'boomer', 'reso', 'ricochet', 'acid', 'metro', 'rail', 'sentry', 'mine', 'barricade', 'pylon'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
   const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
     saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill 8 slots in one run', rocket: 'Clear wave 10', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo', pylon: 'Place 5 field defenses in one run' };
@@ -293,7 +318,7 @@
     const rp = (a) => a[Math.floor(R() * a.length)];
     const pool = Object.keys(PARTS).filter((k) => !PARTS[k].field && (!PARTS[k].bp || sv.bp.includes(k)));
     const start = new Set(G.slots.filter((q) => q.part).map((q) => q.part.type));
-    G.hot = rp(pool.filter((k) => !start.has(k) && PARTS[k].unlock <= 3 && !['shield', 'repair', 'magnet', 'booster'].includes(k)));
+    G.hot = rp(pool.filter((k) => !start.has(k) && PARTS[k].unlock <= 3 && !['shield', 'repair', 'magnet', 'booster', 'reso', 'metro'].includes(k)));
     G.banned = rp(pool.filter((k) => k !== G.hot && !start.has(k) && k !== 'cannon' && k !== 'shield'));
     const tw = rp(RUN_TWISTS);
     G.twist = tw;
@@ -845,6 +870,7 @@
   function perfectTap(x, y) {
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
+    resoBlast(1);
     if (hasPerk('lockon')) G.lockT = 4;
     const bonus = Math.round(((G.rigDef.readMul || 1) - 1) * 2 + (hasPerk('oracle') ? 2 : 0));
     if (bonus) skillOre(bonus);
@@ -1035,6 +1061,7 @@
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0 || e.under) return;
     if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
+    if (e.acidUntil > G.t) dmg *= 1 + (e.acidAmp || 0.25);
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (hasPerk('closecall') && e.x * e.x + e.y * e.y < 230 * 230) dmg *= 1.3;
     if (hasPerk('killzone') && G.field.some((f) => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < 150 * 150)) dmg *= 1.3;
@@ -1248,7 +1275,8 @@
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
       p.cd -= dt * heatRate(p) * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
-      if (p.type === 'magnet' || p.type === 'booster') return;
+      if (p.type === 'magnet' || p.type === 'booster' || p.type === 'reso' || p.type === 'metro') return;
+      if (p.type === 'acid') { fireAcid(p, pos, st, slot); return; }
       if (p.type === 'saw' && (p.lvl >= 3 || (p.lvl >= 2 && specVal('saw', 'disc')))) {
         p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
         if (p.discT <= 0) {
@@ -1409,6 +1437,9 @@
       const ta = Math.atan2(tgt.y - pos.y, tgt.x - pos.x);
       p.aimA = ta;
       p.aimT = p.type === 'laser' ? 1.0 : 0.7;
+      if (p.type === 'boomer') { throwBoomer(p, pos, ta, st); return; }
+      if (p.type === 'ricochet') { fireRicochet(p, pos, tgt, st); return; }
+      if (p.type === 'rail') { fireRail(p, pos, st); return; }
       if (p.type === 'cannon') {
         const spread = p.lvl >= 3 ? rand(-0.07, 0.07) : 0;
         const pc = specVal('cannon', 'pierce');
@@ -2406,10 +2437,10 @@
     heatOn: () => !G.chill && !G.tut,
     ventSweet: 0.55
   };
-  const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav'];
+  const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav', 'reso', 'metro'];
   function startSkill() {
     G.weak = [];
-    G.seq = null; G.hold = null; G.slash = null; G.rhT = 6;
+    G.seq = null; G.hold = null; G.slash = null; G.rhT = 6; G.boomers = [];
     G.fever = 0;
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
@@ -2600,6 +2631,221 @@
   // phone buzz when a PERFECT window opens (Android; ignored elsewhere)
   function buzz(ms) { if (calmFx || !navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return; try { navigator.vibrate(ms); } catch (e) { /* fine */ } }
 
+
+  // ---- New parts (2026-11-29): Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun -------------
+  const NEW_PARTS = ['boomer', 'reso', 'ricochet', 'acid', 'metro', 'rail'];
+  function throwBoomer(p, pos, ta, st) {
+    const evo = p.lvl >= 3;
+    const angs = evo ? [ta - 0.22, ta + 0.22] : [ta];
+    angs.forEach((a) => G.boomers.push({ ox: pos.x, oy: pos.y, a, R: st.range, t: 0, dur: 0.9, dmg: st.dmg, hitOut: new Set(), hitBack: new Set(), x: pos.x, y: pos.y, spin: 0 }));
+    p.fireT = 0.3;
+    SFX('dash');
+  }
+  function updateBoomers(dt) {
+    if (!G.boomers || !G.boomers.length) return;
+    G.boomers.forEach((b) => {
+      b.t += dt;
+      b.spin += dt * 22;
+      const u = Math.min(1, b.t / b.dur);
+      const out = u < 0.5;
+      const k = Math.sin(u * Math.PI); // 0 → 1 → 0
+      const side = Math.sin(u * TAU) * 0.18; // a slight curve
+      const a = b.a + side;
+      b.x = b.ox + Math.cos(a) * b.R * k;
+      b.y = b.oy + Math.sin(a) * b.R * k;
+      const set = out ? b.hitOut : b.hitBack;
+      G.enemies.forEach((e) => {
+        if (e.hp <= 0 || e.under || set.has(e)) return;
+        if (Math.hypot(e.x - b.x, e.y - b.y) < e.d.r + 16) { set.add(e); hitEnemy(e, b.dmg); sparks(e.x, e.y, 3, '#FFFFFF'); }
+      });
+    });
+    G.boomers = G.boomers.filter((b) => b.t < b.dur);
+  }
+  function drawBoomers() {
+    (G.boomers || []).forEach((b) => {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.spin);
+      ctx.beginPath(); ctx.moveTo(-14, -4); ctx.quadraticCurveTo(0, -12, 14, -4); ctx.lineTo(10, 1); ctx.quadraticCurveTo(0, -5, -10, 1); ctx.closePath();
+      ctx.fillStyle = '#E8EEF6'; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    });
+  }
+  function fireRicochet(p, pos, tgt, st) {
+    const evo = p.lvl >= 3;
+    const n = (evo ? 6 : PARTS.ricochet.bounces) + 1;
+    const hit = new Set();
+    let cur = tgt;
+    let px = pos.x;
+    let py = pos.y;
+    let dmg = st.dmg;
+    const pts = [{ x: px, y: py }];
+    for (let k = 0; k < n && cur; k++) {
+      hit.add(cur);
+      pts.push({ x: cur.x, y: cur.y });
+      hitEnemy(cur, dmg);
+      sparks(cur.x, cur.y, 3, '#FFE08A');
+      dmg *= 1.25;
+      px = cur.x; py = cur.y;
+      let nx = null;
+      let bd = 170;
+      G.enemies.forEach((e) => { if (e.hp > 0 && !hit.has(e) && !e.under && !e.d.crate) { const d = Math.hypot(e.x - px, e.y - py); if (d < bd) { bd = d; nx = e; } } });
+      cur = nx;
+    }
+    G.zaps.push({ pts, life: 0.18, max: 0.18, col: '#FFE08A', w: evo ? 4 : 3 });
+    p.fireT = 0.15;
+    muzzle(pos.x + Math.cos(pos.a) * 22, pos.y + Math.sin(pos.a) * 22, Math.atan2(tgt.y - pos.y, tgt.x - pos.x));
+    SFX('shoot');
+  }
+  function fireRail(p, pos, st) {
+    // the toughest enemy in the cone (not the closest)
+    let best = null;
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0 || e.under || e.spawnT < 0.3 || e.d.crate) return;
+      const dx = e.x - pos.x;
+      const dy = e.y - pos.y;
+      if (Math.hypot(dx, dy) > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc) return;
+      if (!best || e.hp > best.hp) best = e;
+    });
+    if (!best) { p.cd = 0.15; return; }
+    const a = Math.atan2(best.y - pos.y, best.x - pos.x);
+    p.aimA = a; p.aimT = 1;
+    const x2 = pos.x + Math.cos(a) * st.range;
+    const y2 = pos.y + Math.sin(a) * st.range;
+    const evo = p.lvl >= 3;
+    G.beams.push({ x1: pos.x, y1: pos.y, x2, y2, life: 0.3, max: 0.3, w: evo ? 14 : 8 });
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0 || e.under || segDist(e.x, e.y, pos.x, pos.y, x2, y2) > e.d.r + 8) return;
+      if (evo && !e.d.boss && e.hp > st.dmg) { e.state = 'stun'; e.stateT = 0.6; }
+      hitEnemy(e, st.dmg * (e.d.boss || e.elite ? 2 : 1), true);
+    });
+    G.shake = Math.max(G.shake, evo ? 5 : 3);
+    p.fireT = 0.45;
+    SFX('railgun');
+  }
+  function fireAcid(p, pos, st, slot) {
+    if (p.cd > 0) return;
+    const evo = p.lvl >= 3;
+    let any = false;
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0 || e.spawnT < 0.3 || e.d.crate || e.under) return;
+      const dx = e.x - pos.x;
+      const dy = e.y - pos.y;
+      const clinging = e.latched && Math.abs(angDiff(e.la, slot.ang)) <= Math.PI / 4 + 0.05;
+      if (!clinging && (Math.hypot(dx, dy) > st.range + e.d.r || Math.abs(angDiff(Math.atan2(dy, dx), pos.a)) > st.arc)) return;
+      any = true;
+      e.acidUntil = G.t + 4;
+      e.acidAmp = Math.max(e.acidAmp || 0, evo ? 0.4 : 0.25);
+      hitEnemy(e, st.dmg);
+      if (evo) G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 70 && !(o.acidUntil > G.t)) { o.acidUntil = G.t + 2.5; o.acidAmp = 0.25; } });
+    });
+    p.cd = any ? st.cd : 0.12;
+    if (any) {
+      p.fireT = 0.2;
+      for (let k = 0; k < 3; k++) {
+        const a = pos.a + rand(-st.arc, st.arc) * 0.7;
+        const r = rand(20, st.range * 0.9);
+        G.fx.push({ x: pos.x + Math.cos(a) * r, y: pos.y + Math.sin(a) * r, vx: 0, vy: 0, life: 0.35, max: 0.35, kind: 'flash', size: rand(10, 18), acid: true });
+      }
+    }
+  }
+  // RESONATOR: every PERFECT tap pulses a shockwave out of every Resonator
+  function resoBlast(scale) {
+    G.slots.forEach((s, i) => {
+      const p = s.part;
+      if (!p || p.type !== 'reso') return;
+      const evo = p.lvl >= 3;
+      const pos = slotWorld(i);
+      const R = evo ? 280 : 200;
+      const dmg = stats(p).dmg * (scale || 1);
+      G.rings.push({ x: pos.x, y: pos.y, r: 12, maxR: R, life: 0.35, max: 0.35, col: '#C9A8FF' });
+      G.enemies.forEach((e) => {
+        if (e.hp <= 0 || e.under || Math.hypot(e.x - pos.x, e.y - pos.y) > R + e.d.r) return;
+        if (evo && !e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = 0.4; }
+        hitEnemy(e, dmg);
+      });
+      p.fireT = 0.3;
+    });
+  }
+  // METRONOME: on every beat, its neighbours' reload ticks down extra (Conductor: everyone during Fever)
+  function onBeat() {
+    G.beatN = (G.beatN || 0) + 1;
+    G.slots.forEach((s, i) => {
+      const p = s.part;
+      if (!p) return;
+      if (p.type === 'reso' && p.lvl >= 3 && G.fever > 0 && G.beatN % 2 === 0) resoBlast(0.5);
+      if (p.type !== 'metro') return;
+      const evo = p.lvl >= 3;
+      const cut = evo ? 0.45 : 0.15 + 0.07 * p.lvl;
+      p.fireT = 0.15;
+      nb(i).forEach((j) => { const q = G.slots[j] && G.slots[j].part; if (q && q.type !== 'metro' && q.cd > 0) { q.cd = Math.max(0, q.cd - cut * (q.cd > 1.5 ? 1.5 : 1)); q.flash = 0.12; } });
+      if (evo && G.fever > 0) G.slots.forEach((o) => { if (o.part && o.part.type !== 'metro' && o.part.cd > 0) o.part.cd = Math.max(0, o.part.cd - 0.15); });
+    });
+  }
+  function watchBeat() {
+    if (!G.slots.some((s) => s.part && (s.part.type === 'metro' || s.part.type === 'reso'))) { G.lastPh = undefined; return; }
+    let ph = 0;
+    try { ph = window.RigMusic.phase(); } catch (e) { return; }
+    if (G.lastPh !== undefined && ph < G.lastPh - 0.5) onBeat();
+    G.lastPh = ph;
+  }
+  // heads for the new parts (evolved: bigger, with gold trim)
+  function drawNewHead(p, rec, shape, evo) {
+    const t = p.type;
+    const trim = evo ? P.gold : GFX.ink;
+    const bp = beatPulse();
+    if (evo) ctx.scale(1.15, 1.15);
+    if (t === 'boomer') {
+      shape(() => ctx.arc(-3, 0, 10, 0, TAU), GFX.metal);
+      const n = evo ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const off = n === 2 ? (k ? 5 : -5) : 0;
+        ctx.save(); ctx.translate(8 + rec * 0.3, off); ctx.rotate(p.fireT > 0 ? 0 : Math.sin(G.t * 3) * 0.2);
+        shape(() => { ctx.moveTo(-6, -9); ctx.quadraticCurveTo(10, -6, 12, 0); ctx.quadraticCurveTo(10, 6, -6, 9); ctx.quadraticCurveTo(4, 0, -6, -9); }, '#E8EEF6');
+        ctx.restore();
+      }
+    } else if (t === 'reso') {
+      shape(() => ctx.arc(0, 0, 12, 0, TAU), GFX.metal);
+      ctx.strokeStyle = '#C9A8FF'; ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(0, 0, 3 + k * 3 + bp * 1.5, 0, TAU); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    } else if (t === 'ricochet') {
+      shape(() => ctx.rect(2 + rec, -3.5, 18, 7), GFX.metalL);
+      shape(() => ctx.arc(-2, 0, 10, 0, TAU), GFX.metal);
+      ctx.strokeStyle = '#FFE08A'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-2, 0, 5, 0.3, TAU - 0.3); ctx.stroke();
+      ctx.beginPath(); ctx.arc(20 + rec, 0, 3, 0, TAU); ctx.fillStyle = '#FFE08A'; ctx.fill();
+    } else if (t === 'acid') {
+      shape(() => ctx.rect(4 + rec, -3, 16, 6), GFX.metalL);
+      shape(() => ctx.arc(-4, 0, 11, 0, TAU), '#4E8A2E');
+      ctx.beginPath(); ctx.arc(-6, -3, 3.5, 0, TAU); ctx.fillStyle = '#9BE15D'; ctx.fill();
+      ctx.beginPath(); ctx.arc(-1, 3, 2.2, 0, TAU); ctx.fill();
+    } else if (t === 'metro') {
+      shape(() => { ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.lineTo(3, -11); ctx.lineTo(-3, -11); ctx.closePath(); }, GFX.metal);
+      let ph = 0;
+      try { ph = window.RigMusic.phase(); } catch (e) { /* still */ }
+      const sw = Math.sin((Math.floor((G.beatN || 0)) % 2 ? 1 : -1) * 0 + ph * Math.PI) * 0.6 * ((G.beatN || 0) % 2 ? 1 : -1);
+      ctx.save(); ctx.translate(0, 8); ctx.rotate(sw);
+      ctx.strokeStyle = trim === GFX.ink ? '#EAF2FF' : P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -17); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -12, 3, 0, TAU); ctx.fillStyle = P.gold; ctx.fill();
+      ctx.restore();
+    } else if (t === 'rail') {
+      shape(() => ctx.rect(-10, -8, 16, 16), GFX.metal);
+      shape(() => ctx.rect(4 + rec, -6, 30, 3.5), GFX.metalL);
+      shape(() => ctx.rect(4 + rec, 2.5, 30, 3.5), GFX.metalL);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(143,227,255,${0.5 + Math.sin(G.t * 9) * 0.3})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6 + rec, 0); ctx.lineTo(32 + rec, 0); ctx.stroke();
+      ctx.restore();
+    }
+    if (evo) { ctx.strokeStyle = P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, -0.6, 0.6); ctx.stroke(); }
+  }
+  // acid-soaked enemies get a green ring
+  function drawAcid() {
+    G.enemies.forEach((e) => {
+      if (!(e.acidUntil > G.t) || e.hp <= 0 || e.under) return;
+      ctx.save(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#9BE15D'; ctx.lineWidth = 2.5 * Math.min(2, wtx()); ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.d.r + 5, G.t * 2, G.t * 2 + TAU); ctx.stroke(); ctx.restore();
+    });
+  }
   // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
   // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
   const RH = {
@@ -2831,6 +3077,8 @@
   }
   function drawRhythm() {
     if (!G.weak) return;
+    drawBoomers();
+    drawAcid();
     const k = wtx();
     // tap sequence
     if (G.seq) {
@@ -3322,7 +3570,9 @@
         if (G.chill || hasPerk('static')) repulse();
         else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Enemies are stuck to your hull. <b>Tap the rig</b> to knock them off.', 6); }
       }
+      watchBeat();
       updateParts(dt);
+      updateBoomers(dt);
       updateField(dt);
       if (G.site.vents) updateVents(dt);
       updateEnemies(dt);
@@ -3368,7 +3618,7 @@
     if (dir === null) return;
     // face the threat with the longest-reaching weapon (not just the gold notch)
     let best = null;
-    G.slots.forEach((sl) => { const p = sl.part; if (!p || ['magnet', 'booster', 'repair', 'shield'].includes(p.type)) return; const r = stats(p).range || 0; if (!best || r > best.r) best = { r, ang: sl.ang }; });
+    G.slots.forEach((sl) => { const p = sl.part; if (!p || ['magnet', 'booster', 'repair', 'shield', 'reso', 'metro'].includes(p.type)) return; const r = stats(p).range || 0; if (!best || r > best.r) best = { r, ang: sl.ang }; });
     const want = best ? dir - best.ang : dir + Math.PI / 2;
     if (Math.abs(angDiff(want, G.rig.angle)) > 0.06) G.rig.target = want;
   }
@@ -3720,7 +3970,7 @@
       else if (sp) linkHtml = `<div class="link spec">★ ${sp.txt[0].toUpperCase() + sp.txt.slice(1)}</div>`;
       else if (mixHit) linkHtml = `<div class="link mix">◆ ${mixHit.txt}</div>`;
       else if (!lv && links.length) linkHtml = `<div class="link">⛓ ${links[0].ln.name}</div>`;
-      const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
+      const cat = d.field ? 'field' : ['zapper', 'frost', 'acid'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav', 'reso', 'metro'].includes(type) ? 'sup' : 'wpn';
       const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
       return `<button class="reward-card${cls} cat-${cat} dealt" data-i="${i}" data-cat="${catName}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
     }).join('');
@@ -4406,6 +4656,7 @@
     const L = GFX.lineW;
     const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = L; ctx.stroke(); };
     if (PARTS[p.type] && PARTS[p.type].field) { drawFieldShape(p); return; }
+    if (NEW_PARTS.includes(p.type)) { drawNewHead(p, rec, shape, lvl >= 3); return; }
     if (lvl >= 3) { drawEvoHead(p, rec, shape); return; }
     if (p.type === 'cannon') {
       const ys = lvl >= 2 ? [-4.5, 4.5] : [0];
@@ -5474,7 +5725,7 @@
       const a = clamp(f.life / f.max, 0, 1);
       if (f.kind === 'flash') {
         const fg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.size);
-        fg.addColorStop(0, `rgba(255,248,220,${a})`); fg.addColorStop(0.4, `rgba(255,190,90,${a * 0.6})`); fg.addColorStop(1, 'rgba(255,150,60,0)');
+        if (f.acid) { fg.addColorStop(0, `rgba(220,255,190,${a})`); fg.addColorStop(0.4, `rgba(140,225,90,${a * 0.6})`); fg.addColorStop(1, 'rgba(90,180,60,0)'); } else { fg.addColorStop(0, `rgba(255,248,220,${a})`); fg.addColorStop(0.4, `rgba(255,190,90,${a * 0.6})`); fg.addColorStop(1, 'rgba(255,150,60,0)'); }
         ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(f.x, f.y, f.size, 0, TAU); ctx.fill();
       } else if (f.kind === 'fire') {
         const r = f.size * (0.6 + (1 - a) * 0.9);
@@ -6153,7 +6404,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29j';
+  const NEWS_VER = '2026-11-29k';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6163,7 +6414,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>8 music tracks</b>, a random one each wave. PERFECT moments land <b>on the beat</b>.</li>
+      <ul><li><b>6 new parts</b>: Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun (each evolves), plus 6 new links.</li>
+      <li><b>8 music tracks</b>, a random one each wave. PERFECT moments land <b>on the beat</b>.</li>
       <li>New: <b>tap sequences</b> (numbers), <b>hold targets</b> (blue ring) and <b>slash lines</b> (swipe).</li>
       <li>PERFECTs in a row start <b>FEVER</b>. Also: swat shots, flick clingers, and the rig aims itself.</li>
       <li>Easier timing: every target lasts a bit longer, and <b>guns show an arrow</b> when it's time to vent.</li></ul>`;
