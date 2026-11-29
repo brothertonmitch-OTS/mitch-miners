@@ -3747,7 +3747,23 @@
     ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * (b.hp / b.maxHp), 10);
   }
   // screen-space lighting: vignette, a light pool around the rig, danger pulses
+  // the light changes over a run: cool start, warm dusk by the last wave, deep night in Endless
+  function drawMood() {
+    if (!G || !G.wave || G.site.dark) return;
+    const w = G.wave;
+    let rgb;
+    let a;
+    if (w <= WAVES) { const u = (w - 1) / (WAVES - 1); rgb = '255,150,70'; a = u * (INK_STYLE ? 0.16 : 0.13); }
+    else { rgb = '40,20,90'; a = Math.min(0.32, 0.12 + (w - WAVES) * 0.02); }
+    if (a <= 0.005) return;
+    ctx.save();
+    ctx.globalCompositeOperation = w <= WAVES ? 'soft-light' : 'multiply';
+    ctx.fillStyle = `rgba(${rgb},${w <= WAVES ? a * 3 : a})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
   function drawLighting() {
+    drawMood();
     const c = viewCenter();
     const R = Math.hypot(W, H) * 0.62;
     const vg = ctx.createRadialGradient(c.x, c.y, 160 * S, c.x, c.y, R);
