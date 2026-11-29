@@ -6385,17 +6385,33 @@
       if (p.type === 'cannon' && p.lvl >= 3) p.spin += 0.25;
       if (Math.random() < 0.012 && p.type !== 'shield' && p.type !== 'repair') p.fireT = 0.2;
     });
-    const c = viewCenter();
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.scale(S0 * 1.35, S0 * 1.35);
-    drawCones();
-    drawRig();
-    drawDrones();
-    ctx.restore();
+    if (W >= 900) {
+      const c = viewCenter();
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(S0 * 1.35, S0 * 1.35);
+      drawCones();
+      drawRig();
+      drawDrones();
+      ctx.restore();
+    } else drawEmblem(); // phones: the card fills the screen, so the rig spins in a small canvas beside the logo
     drawMotes();
     drawLighting();
     G = keep;
+  }
+  let emblemCtx = null;
+  function drawEmblem() {
+    const el = document.getElementById('title-emblem');
+    if (!el || !el.offsetParent) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const sz = el.clientWidth;
+    if (el.width !== Math.round(sz * dpr)) { el.width = el.height = Math.round(sz * dpr); emblemCtx = null; }
+    if (!emblemCtx) emblemCtx = el.getContext('2d');
+    const keepCtx = ctx; ctx = emblemCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, el.width, el.height);
+    const k = (sz * dpr) / 300;
+    ctx.translate(el.width / 2, el.height / 2); ctx.scale(k, k);
+    try { drawRig(); drawDrones(); } finally { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx = keepCtx; }
   }
   const demoRig = (() => {
     const slots = SLOT_ANGS.slice(0, 8).map((ang) => ({ ang, r: SLOT_R, part: null, open: true, unlockAnim: 0 }));

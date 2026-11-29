@@ -637,3 +637,10 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 /* collapsed title boxes get breathing room before the next heading */
 #how, .look-box { margin-bottom: 14px; }
 .look-box summary span { color: var(--line); opacity: 0.75; }
+
+/* Phone title: the rig spins in a small emblem beside the logo (the card covers the field) */
+.title-card { position: relative; }
+#title-emblem { display: none; }
+@media (max-width: 899px) {
+  #title-emblem { display: block; position: absolute; top: 10px; right: 10px; width: 132px; height: 132px; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.35)); }
+}
