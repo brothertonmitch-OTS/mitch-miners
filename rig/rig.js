@@ -472,7 +472,12 @@
     shrapnel: { name: 'Shrapnel Hull', ico: '✶', desc: 'Clingers take a burst of damage.' },
     bounty: { name: 'Bounty Board', ico: '✪', desc: 'Elites drop a pickup when they die.' },
     reload: { name: 'Quick Reload', ico: '↻', desc: 'All parts fire 8% faster.', apply: (G) => { G.mods.rate *= 1.08; } },
-    caliber: { name: 'Heavy Caliber', ico: '⬢', desc: 'All parts hit 10% harder.', apply: (G) => { G.mods.dmg *= 1.1; } }
+    caliber: { name: 'Heavy Caliber', ico: '⬢', desc: 'All parts hit 10% harder.', apply: (G) => { G.mods.dmg *= 1.1; } },
+    map: { name: 'Prospector’s Map', ico: '✧', desc: 'Wave events happen twice as often.' },
+    slayer: { name: 'Giant Slayer', ico: '⚒', desc: 'Giants, elites and bosses take +30% damage.' },
+    nova: { name: 'Star Burst', ico: '✷', desc: 'Every PERFECT blasts enemies near it.' },
+    medic: { name: 'Field Medic', ico: '✚', desc: 'Every PERFECT repairs 3 hull.' },
+    finale: { name: 'Grand Finale', ico: '✺', desc: 'Fever ends with a big chain blast.' }
   };
   const hasMod = (id) => !!(G && G.modsHave && G.modsHave.includes(id));
   const isMod = (k) => typeof k === 'string' && k.startsWith('mod:');
@@ -917,6 +922,8 @@
       G.rings.push({ x, y, r: 10, maxR: 96, life: 0.36, max: 0.36, col: P.gold });
       if (!calmFx) for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU + rand(-0.15, 0.15); const v = rand(300, 460); G.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.26, max: 0.26, col: k % 2 ? '#FFFFFF' : P.gold, kind: 'spark' }); }
     }
+    if (x !== undefined && hasMod('nova')) G.enemies.forEach((o) => { if (o.hp > 0 && !o.under && Math.hypot(o.x - x, o.y - y) < 110) hitEnemy(o, rhythmDmg(0.6)); });
+    if (hasMod('medic') && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 3); addText(0, -HULL_R - 22, '+3', P.good, 13); }
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
     resoBlast(1);
@@ -987,7 +994,7 @@
     G.event = null;
     if (G.tut || G.plan.boss || G.wave < 2) return;
     const R = G.rng || Math.random;
-    if (R() >= 0.33 && !G.forceEv) return;
+    if (R() >= (hasMod('map') ? 0.66 : 0.33) && !G.forceEv) return;
     const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent);
     G.event = G.lastEvent = G.forceEv || keys[Math.floor(R() * keys.length)];
     if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
@@ -1132,6 +1139,7 @@
     if (e.hp <= 0 || e.under) return;
     if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
     if (e.acidUntil > G.t) dmg *= 1 + (e.acidAmp || 0.25);
+    if ((e.giant || e.elite || e.d.boss) && hasMod('slayer')) dmg *= 1.3;
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (hasPerk('closecall') && e.x * e.x + e.y * e.y < 230 * 230) dmg *= 1.3;
     if (hasPerk('killzone') && G.field.some((f) => (f.x - e.x) ** 2 + (f.y - e.y) ** 2 < 150 * 150)) dmg *= 1.3;
@@ -2557,7 +2565,10 @@
     });
     if (G.fever > 0) {
       G.fever -= dt;
-      if (G.fever <= 0) { G.fever = 0; try { window.RigMusic.setFever(false); } catch (e) { /* fine */ } }
+      if (G.fever <= 0) {
+        G.fever = 0; try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
+        if (hasMod('finale')) { chainBlast(0, 0, 8, rhythmDmg(1.4)); for (let k = 0; k < 2; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 320 + k * 120, life: 0.45 + k * 0.15, max: 0.45 + k * 0.15, col: P.gold }); G.shake = Math.max(G.shake, 6); }
+      }
     }
     G.weakT -= dt;
     if (G.weakT <= 0) {
