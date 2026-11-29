@@ -7160,6 +7160,15 @@
       <div class="kicker" style="margin-top:10px">BEST SCORES</div><div class="rec-sites">${SITE_ORDER.filter((id) => sv.sites.includes(id)).map((id) => `<div><span>${SITES[id].name}</span><b>${bestOf(id).toLocaleString()}</b><i>${MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '·')).join('')}</i></div>`).join('')}</div>${featHtml}`;
   }
   document.addEventListener('click', (ev) => {
+    const gb = ev.target.closest && ev.target.closest('.gw[data-guide]');
+    if (gb && $('guide-cap')) {
+      const t = gb.dataset.guide;
+      $('guide-cap').innerHTML = GUIDE[t] ? `<b>${GUIDE[t][0]}</b> · ${GUIDE[t][1]}` : '<b>???</b> · Not met yet.';
+      document.querySelectorAll('.gw.on').forEach((q) => q.classList.remove('on')); gb.classList.add('on');
+      SFX('click');
+    }
+  });
+  document.addEventListener('click', (ev) => {
     const btn = ev.target.closest && ev.target.closest('.fw[data-feat]');
     if (!btn) return;
     const f = FEATS.find((q) => q.id === btn.dataset.feat); const cap = $('feat-cap');
@@ -7191,11 +7200,15 @@
     const met = Object.keys(GUIDE).filter((t) => sv.seen.includes(t));
     const el = $('enemy-guide');
     if (!met.length) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="how-k">ENEMIES YOU'VE MET · ${met.length} / ${Object.keys(GUIDE).length}</div><div class="guide-grid">${met.map((t) => {
+    // a portrait wall of every enemy (unmet ones are dark "?" tiles); tap one to read about it
+    const all = Object.keys(GUIDE);
+    const newest = sv.seen.slice().reverse().find((t) => GUIDE[t]) || met[0];
+    el.innerHTML = `<div class="how-k">ENEMIES YOU'VE MET · ${met.length} / ${all.length}</div><div class="guide-wall">${all.map((t) => {
+      if (!met.includes(t)) return '<button class="gw" data-guide="?" aria-label="Not met yet">?</button>';
       let src = '';
       try { const sp = window.MM.SVGs.getSprite('enemy:' + (ENEMY_SPRITE[t] || t)); if (sp && sp.ready) src = sp.canvas.toDataURL(); else if (t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
-      return `<div class="guide-row">${src ? `<img src="${src}" alt="">` : '<i>📦</i>'}<div><b>${GUIDE[t][0]}</b><span>${GUIDE[t][1]}</span></div></div>`;
-    }).join('')}</div>`;
+      return `<button class="gw met${t === newest ? ' on' : ''}${/^boss_/.test(t) ? ' boss' : ''}" data-guide="${t}" aria-label="${GUIDE[t][0]}">${src ? `<img src="${src}" alt="">` : '<i>📦</i>'}</button>`;
+    }).join('')}</div><p class="feat-cap" id="guide-cap"><b>${GUIDE[newest][0]}</b> · ${GUIDE[newest][1]}</p>`;
     // sprites bake lazily: try again shortly so the real pictures appear
     if (missing && guideTries++ < 8) setTimeout(() => { if (!G) renderGuide(); }, 400);
   }

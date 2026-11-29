@@ -667,3 +667,13 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .feat-cap { margin: 8px 0 0; font-size: 0.82rem; color: var(--soft); min-height: 2.4em; line-height: 1.3; }
 .feat-cap b { font-family: var(--fh); font-weight: 600; color: var(--line); font-size: 0.95rem; }
 .feat-cap em { font-style: normal; color: var(--good, #8FE3A8); }
+
+/* How to play: enemy portraits; tap one to read it */
+.guide-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; margin-top: 6px; }
+.gw { aspect-ratio: 1; display: grid; place-items: center; padding: 3px; border-radius: 10px; cursor: pointer; font-family: var(--fh); font-size: 1.1rem;
+  color: color-mix(in srgb, var(--line) 35%, transparent); background: transparent; border: 1.5px dashed color-mix(in srgb, var(--line) 22%, transparent); }
+.gw.met { border-style: solid; border-color: color-mix(in srgb, var(--line) 30%, transparent); background: color-mix(in srgb, var(--bg) 35%, transparent); }
+.gw.boss { border-color: color-mix(in srgb, var(--danger, #FF6B5A) 55%, transparent); }
+.gw img { width: 100%; height: 100%; object-fit: contain; }
+.gw i { font-style: normal; font-size: 1.3rem; }
+.gw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
