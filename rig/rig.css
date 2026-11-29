@@ -529,3 +529,9 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 #pause .small-card { max-height: calc(100dvh - 24px); overflow-y: auto; text-align: left; }
 #pause h1 { text-align: center; }
 .pause-how { margin: 0 0 12px; }
+
+/* Title fits short screens better: logo scales with height, card a bit wider, compact dock text */
+.logo { font-size: clamp(2.6rem, min(11vw, 8.5vh), 5.8rem); }
+.title-card { width: min(560px, 100%); }
+.challenge-row .daily-sub { -webkit-line-clamp: 2; }
+@media (max-height: 700px) { .tagline { display: none; } .start-dock { padding-top: 8px; } .challenge-row { margin-top: 6px; } }
