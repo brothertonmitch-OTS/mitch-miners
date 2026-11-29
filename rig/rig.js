@@ -205,6 +205,13 @@
   ];
   const xpToNext = (lvl) => 150 + 100 * lvl;
   function pilotLevel(xp) { let lvl = 1; let rest = xp; while (rest >= xpToNext(lvl)) { rest -= xpToNext(lvl); lvl++; } return { lvl, rest, need: xpToNext(lvl) }; }
+  // Contracts: an optional risk for the next wave, paid out if you clear it
+  const CONTRACTS = {
+    swarm: { name: 'Swarm Contract', risk: '2 extra packs next wave', reward: '+1 extra part pick' },
+    bounty: { name: 'Bounty Contract', risk: '30% of next wave are elites', reward: '+30 ore and +500 score' },
+    rush: { name: 'Rush Contract', risk: 'next wave is 25% faster', reward: '×1.5 score for the wave, +300' },
+    clean: { name: 'Clean Job', risk: 'take no hull damage next wave', reward: '+1 reroll and +800 score' }
+  };
   // Boss perks: after every boss you pick 1 of 3 run-wide upgrades
   const PERKS = {
     hair: { name: 'Hair Trigger', ico: '⚡', desc: 'All parts fire 15% faster.', apply: (G) => { G.mods.rate *= 1.15; } },
@@ -390,6 +397,7 @@
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
       hz, ws: sv.ws, rerolls: sv.ws.reroll, mods, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
+      contract: null, contractOffer: null, bonusPick: 0,
       perks: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
@@ -486,6 +494,8 @@
     G.waveT = 0;
     G.waveLen = G.plan.len;
     G.waveDmgStart = G.dmgTaken;
+    G.contractOffer = null;
+    if (G.contract) startContract();
     if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
     let readTaught = false;
     try { readTaught = localStorage.getItem('rig_read_taught') === '1'; } catch (e) { /* show */ }
@@ -500,6 +510,37 @@
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS!` : `WAVE ${G.wave}${G.wave > 1 ? ' · ENEMIES FASTER ▲' : ''}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
     if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots by itself.</b> Each part covers the faint cone in front of it.', 5);
+  }
+  function startContract() {
+    const c = G.contract;
+    G.contractSave = { elite: G.mods.elite, spd: G.mods.spd, scoreMul: G.scoreMul };
+    if (c === 'swarm') {
+      const src = G.plan.pushes.filter((p) => !p.boss);
+      const lastT = G.plan.pushes[G.plan.pushes.length - 1].t;
+      for (let k = 0; k < 2; k++) {
+        const o = src[k % src.length];
+        G.plan.pushes.push({ t: lastT + 2.4 * (k + 1), dir: o.dir, types: o.types.slice(), announced: false, spawned: 0, done: false });
+      }
+      G.plan.len = G.plan.pushes[G.plan.pushes.length - 1].t + 4;
+      G.waveLen = G.plan.len;
+    }
+    if (c === 'bounty') G.mods.elite += 0.3;
+    if (c === 'rush') { G.mods.spd *= 1.25; G.scoreMul *= 1.5; }
+    setTimeout(() => { if (G && G.contract === c) banner(`📜 ${CONTRACTS[c].name.toUpperCase()} · ${CONTRACTS[c].risk}`, 'danger'); }, 1600);
+  }
+  function endContract(success) {
+    const c = G.contract;
+    if (!c) return;
+    Object.assign(G.mods, { elite: G.contractSave.elite, spd: G.contractSave.spd });
+    G.scoreMul = G.contractSave.scoreMul;
+    G.contract = null;
+    if (!success) return;
+    if (c === 'swarm') G.bonusPick = 1;
+    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + 30); addScore(500); }
+    if (c === 'rush') addScore(300);
+    if (c === 'clean') { G.rerolls++; addScore(800); }
+    addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
+    SFX('buy');
   }
   function spawnEnemy(type, ang) {
     const d = ENEMIES[type];
@@ -586,6 +627,7 @@
     G.dmgBy = G.dmgBy || {};
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
+    if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('📜 CONTRACT FAILED · the hull was hit', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
     G.rig.hurtT = 0.2;
@@ -1567,10 +1609,13 @@
     }
     G.rerolls += G.mods.freeReroll;
     const wasBoss = G.plan && G.plan.boss;
+    if (G.contract) endContract(G.contract !== 'clean' || G.dmgTaken === G.waveDmgStart);
     if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
     betweenWaves(wasBoss);
   }
   function betweenWaves(wasBoss) {
+    G.contract = null;
+    G.contractOffer = G.wave >= 2 && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
     // the crew patches the hull between waves
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
@@ -1580,7 +1625,8 @@
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
     G.plan = planWave(G.wave + 1);
-    G.picksLeft = G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1;
+    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= 4 ? 2 : 1) + G.bonusPick;
+    G.bonusPick = 0;
     music('menu');
     if (wasBoss) openPerks(); else openReward();
   }
@@ -1590,7 +1636,19 @@
     G.state = 'reward';
     betweenWaves(true);
   }
+  function renderContract() {
+    const el = $('reward-contract');
+    const id = G.contractOffer;
+    if (!id) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+    const c = CONTRACTS[id];
+    const on = G.contract === id;
+    el.classList.remove('hidden');
+    el.classList.toggle('on', on);
+    el.innerHTML = `<div class="ct-text"><b>📜 ${c.name}</b> <span>Optional · Risk: ${c.risk}. Reward: <em>${c.reward}</em></span></div><button class="btn small${on ? ' primary' : ''}" id="btn-contract">${on ? 'Signed ✓' : 'Sign it'}</button>`;
+    $('btn-contract').onclick = () => { G.contract = on ? null : id; SFX(on ? 'click' : 'buy'); renderContract(); };
+  }
   function openPerks() {
+    $('reward-contract').classList.add('hidden');
     G.state = 'reward';
     const R = G.rng || Math.random;
     const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k));
@@ -1746,6 +1804,7 @@
       // each card flips over in turn; evolution cards land with a flourish
       setTimeout(() => { if (G && G.dealId === dealId && G.state === 'reward') SFX(el.classList.contains('evo') ? 'merge' : 'click'); }, (0.12 + k * 0.2 + 0.22) * 1000);
     });
+    renderContract();
     showUI();
     if (G.tut && G.wave === 1) coach('Wave cleared! <b>Pick a part</b> to add to your rig.', 0);
   }
@@ -3697,7 +3756,7 @@
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
     $('hud-score').textContent = G.score.toLocaleString();
-    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · Daily: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
