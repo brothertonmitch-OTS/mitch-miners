@@ -1448,6 +1448,13 @@
         // Vortex Wisp: zigzags across its lane, so cones with gaps miss it
         if (d.weave && dist > SLOT_R + 40) { const sw = Math.cos(e.bob * 0.45 + e.id) * 120 * slowMul * dt; e.x += -uy * sw; e.y += ux * sw; }
       }
+      // stragglers circle for an opening once a wave drags on, so they drift past the rig's other guns
+      // (all in the same direction, so they don't jam into each other; bosses at half speed)
+      if (!e.latched && G.plan && G.plan.pushes.every((pp) => pp.done) && G.waveT > G.waveLen + 18 && dist < 520) {
+        const cdir = G.wave % 2 ? 1 : -1;
+        const cs = (d.boss ? 17 : 34) * dt;
+        e.x += -uy * cs * cdir; e.y += ux * cs * cdir;
+      }
       for (const b of G.field) {
         if (b.type !== 'barricade' || b.hp <= 0) continue;
         const bx = e.x - b.x;
@@ -1511,8 +1518,8 @@
     const lastT = G.plan.pushes.length ? G.plan.pushes[G.plan.pushes.length - 1].t : 0;
     const late = G.plan.pushes.every((p) => p.done) ? Math.max(0, G.waveT - lastT - 8) : 0;
     // bosses creep in too (slower, and never closer than 200) so short-range builds can always reach them
-    if (d.boss) return Math.max(200, d.stop - late * 6);
-    return Math.max(SLOT_R + 70, d.stop - late * 14);
+    if (d.boss) return Math.max(235, d.stop - late * 6);
+    return Math.max(235, d.stop - late * 14); // 235: in front of every slot cone (closer is a blind ring beside the slots)
   }
   function rangedAttack(e, ang) {
     const d = e.d;
