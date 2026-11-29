@@ -189,6 +189,7 @@
   }
   function stop(mode) {
     cur = null;
+    fever = false;
     if (timer) { clearInterval(timer); timer = null; }
     try { MM.Audio.setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
   }
