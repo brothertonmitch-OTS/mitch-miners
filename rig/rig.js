@@ -535,6 +535,7 @@
     if (kit === 'scout') hz.warn -= 0.4;
     const hull = Math.round((def.hp + sv.ws.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
+      seenBefore: new Set(sv.seen || []),
       ghost: (sv.pace || {})[daily ? daily.key : `${siteId}:${chill ? 'chill' : hz.level}`] || null,
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
@@ -751,6 +752,11 @@
     }
     G.enemies.push(e);
     G.seen = G.seen || {};
+    // first time EVER meeting this enemy: a short tip from the field guide
+    if (!G.seen[type] && G.seenBefore && !G.seenBefore.has(type) && !G.tut && GUIDE[type] && type !== 'scrap_mite' && !d.boss) {
+      G.seenBefore.add(type);
+      setTimeout(() => { if (G && G.state === 'playing') coach(`<b>New enemy: ${GUIDE[type][0]}</b>. ${GUIDE[type][1]}`, 5); }, 600);
+    }
     G.seen[type] = 1;
     if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
@@ -2669,7 +2675,34 @@
     });
   }
   // each part's coverage: a short soft fan (shields: a shimmering energy arc)
+  // while placing: a gold ghost of the new part's cone at every slot it could go, so you see what each choice covers
+  function drawGhostCones() {
+    if (G.state !== 'placing' || !G.placing) return;
+    const d = PARTS[G.placing];
+    if (!d || d.field || !d.range || !d.arc || G.placing === 'shield') return;
+    const st = stats({ type: G.placing, lvl: 1 });
+    const r = Math.min(st.range, 230);
+    const pulse = 0.5 + Math.sin(G.t * 4) * 0.2;
+    G.slots.forEach((slot, i) => {
+      const act = placeAction(i);
+      if (act !== 'add' && act !== 'replace') return;
+      const pos = slotWorld(i);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.arc(pos.x, pos.y, r, pos.a - st.arc, pos.a + st.arc);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255,214,107,${0.07 * pulse})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,214,107,${0.55 * pulse})`;
+      ctx.lineWidth = 2 * wtx();
+      ctx.setLineDash([5, 6]);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
   function drawCones() {
+    drawGhostCones();
     G.slots.forEach((slot, i) => {
       const p = slot.part;
       if (!p || !PARTS[p.type].range) return;
