@@ -2220,7 +2220,7 @@
     const a = rand(0, TAU);
     const r = coin ? rand(140, 320) : rand(170, 310);
     const D = DROPS[type] || {};
-    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * (G.chill ? 1.4 : 1);
+    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * 1.2 * (G.chill ? 1.4 : 1);
     if (D.seq) { // CACHE: three orbs, tap them in order 1, 2, 3
       const grp = G.uid++;
       for (let k = 0; k < D.seq; k++) {
@@ -2398,13 +2398,13 @@
   const SK = {
     weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)) * (G.fever > 0 ? 0.5 : 1),
     feverNeed: () => (G.chill ? 6 : 8),
-    feverLen: 6,
-    weakLife: () => (G.chill ? 1.9 : Math.max(1.0, 1.4 - ST() * 0.03)),
-    parryOpen: () => (G.chill ? 0.3 : 0.45), // fraction of the warning after which a tap parries
-    parryPerfect: () => (G.chill ? 0.68 : 0.8) - (hasPerk('longsight') ? 0.1 : 0),
+    feverLen: 7,
+    weakLife: () => (G.chill ? 2.3 : Math.max(1.2, 1.7 - ST() * 0.03)),
+    parryOpen: () => (G.chill ? 0.25 : 0.4), // fraction of the warning after which a tap parries
+    parryPerfect: () => (G.chill ? 0.62 : 0.75) - (hasPerk('longsight') ? 0.1 : 0),
     weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62),
     heatOn: () => !G.chill && !G.tut,
-    ventSweet: 0.62
+    ventSweet: 0.55
   };
   const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav'];
   function startSkill() {
@@ -2488,9 +2488,9 @@
         addText(w.x, w.y - 30, 'OVERHEAT', P.danger, 15);
         smoke(w.x, w.y, 4);
         SFX('hit');
-        teachOnce('rig_vent_taught', 'A part <b>overheated</b>. Tap a hot part to vent it. Vent in the <b>gold zone</b> for a boost.');
       }
       if (p.hot && p.heat <= 0.3) p.hot = false;
+      if (p.hot || p.heat >= SK.ventSweet) teachOnce('rig_vent_taught2', 'A gun with an <b>arrow</b> is getting hot: <b>tap it</b> to vent. Gold = speed boost, red = overheated.');
     });
   }
   // fire-rate factor from heat (used where parts count down their cooldown)
@@ -2604,8 +2604,8 @@
   // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
   const RH = {
     every: () => (G.chill ? rand(14, 20) : rand(9, 14)),
-    win: () => (G.chill ? 0.17 : 0.12) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1), // PERFECT: within this of the beat
-    ok: () => 0.26 * gameSpeed // still a hit
+    win: () => (G.chill ? 0.2 : 0.14) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1), // PERFECT: within this of the beat
+    ok: () => 0.3 * gameSpeed // still a hit
   };
   function specialBusy() { return !!(G.seq || G.hold || G.slash); }
   function rhythmDmg(k) { return (25 + ST() * 10) * k; }
@@ -2663,7 +2663,7 @@
       const h = G.hold;
       h.t += dt;
       if (h.e.hp <= 0 || h.e.under || (!h.down && h.t > h.life)) { G.hold = null; }
-      else if (h.down && G.t > h.fullAt + RH.ok() * 1.6) holdRelease(false); // held too long: it fizzles
+      else if (h.down && G.t > h.fullAt + RH.ok() * 2) holdRelease(false); // held too long: it fizzles
     }
     // slash line: follows its two anchor enemies
     if (G.slash) {
@@ -2686,7 +2686,7 @@
     const notes = [];
     for (let k = 0; k < n; k++) {
       const a = a0 + dir * k * 0.85;
-      notes.push({ x: Math.cos(a) * R, y: Math.sin(a) * R, at: first + k * step, lead: step * 1.6, res: null });
+      notes.push({ x: Math.cos(a) * R, y: Math.sin(a) * R, at: first + k * step, lead: step * 2, res: null });
     }
     G.seq = { notes, i: 0, clean: true };
     SFX('ultReady');
@@ -2725,7 +2725,7 @@
     const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8);
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
-    G.hold = { e: pool[0], t: 0, life: G.chill ? 4.5 : 3.5, down: false, at0: 0, fullAt: 0 };
+    G.hold = { e: pool[0], t: 0, life: G.chill ? 5.5 : 4.5, down: false, at0: 0, fullAt: 0 };
     teachOnce('rig_hold_taught', '<b>Press and hold</b> the blue ring. Let go when it\'s full, on the beat, for a huge drill shot.');
   }
   function holdAtScreen(sx, sy) {
@@ -2783,7 +2783,7 @@
   function startSlash() {
     const b = slashPick();
     if (!b) return;
-    G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 4 : 3 };
+    G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 5.5 : 4.5 };
     teachOnce('rig_slash_taught', '<b>Swipe across the dotted line</b> to slash every enemy on it. On the beat is PERFECT.');
   }
   function slashEnds() {
@@ -2791,8 +2791,9 @@
     const dx = sl.bx - sl.ax;
     const dy = sl.by - sl.ay;
     const L = Math.hypot(dx, dy) || 1;
-    const ex = (dx / L) * 40;
-    const ey = (dy / L) * 40;
+    const ext = Math.max(80, (200 / VS() - L) / 2); // at least ~200px long on screen, easy to swipe across
+    const ex = (dx / L) * ext;
+    const ey = (dy / L) * ext;
     return [sl.ax - ex, sl.ay - ey, sl.bx + ex, sl.by + ey];
   }
   const segX = (a, b, c, d) => { // do segments ab and cd cross?
@@ -2979,8 +2980,7 @@
       SFX('crit');
       return true;
     }
-    if ((p.heat || 0) > 0.2) { p.heat = Math.max(0, p.heat - 0.25); addText(w.x, w.y - 26, 'TOO SOON', P.soft, 13); SFX('click'); return true; }
-    return false;
+    return false; // not ready yet: the tap falls through (no penalty)
   }
   function drawSkill() {
     if (!G.weak) return;
@@ -2996,6 +2996,12 @@
       for (let k = 0; k < G.barrier; k++) { const a0 = G.t * 0.8 + (k / 4) * TAU; ctx.beginPath(); ctx.arc(0, 0, SLOT_R + 38, a0, a0 + TAU / 4 - 0.25); ctx.stroke(); }
       ctx.restore();
     }
+    // guns ready to vent: the same arrow + ripples as every other target (drawn upright, in world space)
+    G.slots.forEach((sl, i) => {
+      if (!ventReady(i)) return;
+      const w = slotWorld(i);
+      tapCue(w.x, w.y, 30, sl.part.hot ? P.danger : P.gold, true, true);
+    });
     // weak-spot reticles: an outer ring closes in on the inner one; when they meet it's PERFECT
     G.weak.forEach((w) => {
       const e = w.e;
@@ -3064,7 +3070,6 @@
       ctx.strokeStyle = p.hot ? P.danger : P.gold; ctx.lineWidth = 2.5 * k; ctx.globalAlpha = 0.5 + pulse * 0.5;
       ctx.beginPath(); ctx.arc(0, 0, R + 4 * k + pulse * 3 * k, 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1;
-      tapCue(0, 0, R, p.hot ? P.danger : P.gold, true, false);
     }
     ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 5.5 * k;
     ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span); ctx.stroke();
@@ -6148,7 +6153,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29i';
+  const NEWS_VER = '2026-11-29j';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -6160,7 +6165,8 @@
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
       <ul><li><b>8 music tracks</b>, a random one each wave. PERFECT moments land <b>on the beat</b>.</li>
       <li>New: <b>tap sequences</b> (numbers), <b>hold targets</b> (blue ring) and <b>slash lines</b> (swipe).</li>
-      <li>PERFECTs in a row start <b>FEVER</b>. Also: swat shots, flick clingers, and the rig aims itself.</li></ul>`;
+      <li>PERFECTs in a row start <b>FEVER</b>. Also: swat shots, flick clingers, and the rig aims itself.</li>
+      <li>Easier timing: every target lasts a bit longer, and <b>guns show an arrow</b> when it's time to vent.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
