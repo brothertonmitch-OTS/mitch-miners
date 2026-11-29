@@ -34,7 +34,6 @@
       <div class="hud-wave" id="hud-wave">WAVE 1</div>
       <div class="hud-score" id="hud-score">0</div>
       <div class="hud-hull" id="hud-hull"><i id="hud-hull-fill"></i><span id="hud-hull-txt">HULL</span></div>
-      <div class="hud-bar-lbl">WAVE PROGRESS</div>
       <div class="hud-bar"><div id="hud-wave-fill"></div></div>
       <div class="hud-speed" id="hud-speed"></div>
       <div class="hud-perks" id="hud-perks"></div>
@@ -60,7 +59,6 @@
       <div id="reward-cards" class="reward-cards"></div>
       <div id="reward-contract" class="reward-contract hidden"></div>
       <div class="reward-next" id="reward-next"></div>
-      <div class="reward-hint">Tip: tap a part on your rig to see what it does.</div>
     </div>
   </div>
 
@@ -81,34 +79,32 @@
     <div class="title-card panel">
       <div class="kicker">MITCH'S MINERS</div>
       <h1 class="logo">SALVAGE<br /><span>RIG</span></h1>
-      <p class="tagline">Hold the dig site for <b>6 fast waves</b>. Your rig fights by itself. You decide what it becomes.</p>
       <div id="news" class="news hidden"></div>
       <details id="how" class="how-box">
         <summary>How to play</summary>
         <div class="features">
-          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>Your rig shoots on its own</b><span>Enemies walk in from the edges. Tap the ground to point the rig's gold notch that way. You can also swipe, or use A and D.</span></div></div>
-          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>Add parts between waves</b><span>Pick one of the cards, then tap a glowing slot. A part covers the side it faces.</span></div></div>
-          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Stack copies to evolve</b><span>Put a part on top of the same part to level it up. The third copy turns it into something much stronger.</span></div></div>
+          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It shoots by itself</b><span>Tap the ground, swipe or use A/D to turn the gold notch.</span></div></div>
+          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>Add parts</b><span>After each wave, pick a card and tap a slot.</span></div></div>
+          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Stack to evolve</b><span>Same part on top levels it up. The third copy evolves.</span></div></div>
           <details class="how-more">
             <summary>More tips</summary>
             <div class="features">
-              <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Kills drop ore. Tap the round button in the bottom left (or Space) for a burst of power. Save up for a bigger one.</span></div></div>
-              <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Repulse</b><span>If enemies latch on to the hull, tap the rig (or R) to knock them off. The blue ring on the deck shows when it's ready.</span></div></div>
-              <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>Watch the red lanes</b><span>They show where the next pack is coming from. Directions change every run. Turn to face a pack before it arrives for bonus ore.</span></div></div>
-              <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Neighbours</b><span>Some parts help each other when they sit side by side. Empty slots say LINK when that would happen.</span></div></div>
-              <div class="feature"><img data-icon="frost:1" alt="" /><div><b>Mix it up</b><span>4 different kinds of part on the rig give 10% more damage. 6 kinds give 20% more and faster firing.</span></div></div>
-              <div class="feature"><img data-icon="laser:1" alt="" /><div><b>Every run is different</b><span>Each run has a twist, one hot part that hits harder, and one part you won't see. Tap RUN under the wave bar to check them.</span></div></div>
-              <div class="feature"><img data-icon="laser:2" alt="" /><div><b>Bosses and contracts</b><span>Beat a boss to pick a perk. Contracts are optional dares that pay out if you pull them off.</span></div></div>
-              <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Field defenses</b><span>Sentries, mines and barricades go anywhere on the ground, not on the rig.</span></div></div>
+              <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Kills drop ore. Spend it with the bottom-left button.</span></div></div>
+              <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Repulse</b><span>Tap the rig to knock off clinging enemies.</span></div></div>
+              <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>Red lanes</b><span>Packs come from there. Face them early for bonus ore.</span></div></div>
+              <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Neighbours</b><span>Some parts boost the part beside them.</span></div></div>
+              <div class="feature"><img data-icon="frost:1" alt="" /><div><b>Mix it up</b><span>4 or more different parts hit harder.</span></div></div>
+              <div class="feature"><img data-icon="laser:2" alt="" /><div><b>Bosses</b><span>Beat one to pick a perk.</span></div></div>
+              <div class="feature"><img data-icon="sentry:1" alt="" /><div><b>Field defenses</b><span>These go on the ground, not the rig.</span></div></div>
             </div>
           </details>
-          <p class="how-tip">Too hectic? Switch to Chill mode below. The rig turns by itself and enemies are easier.</p>
+          <p class="how-tip">Too hectic? Try Chill mode.</p>
           <div id="enemy-guide"></div>
         </div>
       </details>
 
       <section id="sec-rig" class="t-sec">
-      <div class="kicker">CHOOSE YOUR RIG</div>
+      <div class="kicker">RIG</div>
       <div id="rig-list" class="rig-list"></div>
       <p id="rig-blurb" class="rig-blurb"></p>
       </section>
@@ -199,7 +195,7 @@
     <div class="card panel">
       <div class="kicker">WORKSHOP</div>
       <h1>UPGRADES</h1>
-      <p class="lead">Scrap: <b id="ws-scrap">0</b>. You earn it by playing runs; harder difficulties pay more. Upgrades last forever.</p>
+      <p class="lead">Scrap: <b id="ws-scrap">0</b> · upgrades last forever</p>
       <div id="ws-list" class="ws-list"></div>
       <div class="title-actions"><button id="btn-ws-close" class="btn primary big">Done</button></div>
     </div>

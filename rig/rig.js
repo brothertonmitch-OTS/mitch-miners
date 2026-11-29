@@ -214,15 +214,15 @@
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
-    { name: 'Hazard 1', desc: 'Enemies have 30% more health than Normal.', hp: 1.3 },
-    { name: 'Hazard 2', desc: 'Enemies are 8% faster and warnings come later.', spd: 1.08, warn: 0.3 },
-    { name: 'Hazard 3', desc: 'Elite enemies appear: double health, gold glow, triple ore.', elite: 0.1 },
-    { name: 'Hazard 4', desc: 'The crew patches the hull less between waves.', heal: -0.12 },
-    { name: 'Hazard 5', desc: 'Bosses have 25% more health.', boss: 1.25 }
+    { name: 'Hazard 1', desc: 'Tougher enemies.', hp: 1.3 },
+    { name: 'Hazard 2', desc: 'Faster, tougher enemies. Later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
+    { name: 'Hazard 3', desc: 'Elites appear, and enemies hit 25% harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
+    { name: 'Hazard 4', desc: 'An extra pack every wave, and less repair between waves.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
+    { name: 'Hazard 5', desc: 'Huge bosses, and everything hits harder again.', boss: 1.35, dmg: 1.25, hp: 1.15 }
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
-    const m = { hp: 0.85, spd: 1, warn: 0, elite: 0, heal: 0, boss: 1, level };
+    const m = { hp: 0.85, spd: 1, warn: 0, elite: 0, heal: 0, boss: 1, dmg: 1, packs: 0, level };
     for (let k = 1; k <= level; k++) {
       const h = HAZ[k];
       if (h.hp) m.hp *= h.hp;
@@ -231,6 +231,8 @@
       if (h.elite) m.elite = Math.max(m.elite, h.elite);
       if (h.heal) m.heal += h.heal;
       if (h.boss) m.boss *= h.boss;
+      if (h.dmg) m.dmg *= h.dmg;
+      if (h.packs) m.packs += h.packs;
     }
     return m;
   }
@@ -278,10 +280,9 @@
     if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
   }
   const runDrawHtml = () => `<div class="draw"><div class="draw-h">This run</div>`
-    + (IDENT[G.rigId] ? `<div><span>Your rig</span><p><b>${IDENT[G.rigId].trait[0]}.</b> ${IDENT[G.rigId].trait[1]}</p></div>` : '')
     + `<div><span>Twist</span><p><b>${G.twist.name}.</b> ${G.twist.desc}</p></div>`
-    + `<div><span>Hot part</span><p><b>${PARTS[G.hot].name}</b> does 25% more damage and turns up more often.</p></div>`
-    + `<div><span>Missing</span><p>No <b>${PARTS[G.banned].name}</b> this time.</p></div></div>`;
+    + `<div><span>Hot</span><p>${PARTS[G.hot].name} +25%</p></div>`
+    + `<div><span>Missing</span><p>${PARTS[G.banned].name}</p></div></div>`;
   // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
   const PAINTS = [
     { id: 'factory', name: 'Factory', lvl: 1 },
@@ -753,7 +754,7 @@
     const prev = w > WAVES ? roster : rosterFor(w - 1);
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
-    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0);
+    const n = 3 + w + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
     const gap = Math.max(2.0, 4.2 - w * 0.4);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
     // directions are shuffled per run (Daily/Weekly: per challenge, so everyone faces the same ones).
@@ -832,7 +833,7 @@
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
     G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
     showUI();
-    banner(G.plan.boss ? `WAVE ${G.wave} · BOSS!` : `WAVE ${G.wave}${G.wave > 1 ? ' · ENEMIES FASTER ▲' : ''}`, G.plan.boss ? 'danger' : '');
+    banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : '');
     music(G.plan.boss ? 'boss' : 'combat');
     if (G.tut && G.wave === 1) coach('This is your rig. <b>It shoots on its own.</b> Each gun covers the faint cone in front of it.', 5);
   }
@@ -1059,6 +1060,7 @@
     G.dmgBy = G.dmgBy || {};
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
+    dmg *= G.hz.dmg || 1;
     if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED: you took a hit', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
@@ -2566,12 +2568,12 @@
     G.state = 'reward';
     flushToasts();
     G.offer = offerFor(G.wave);
-    $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · Tinkered: it arrives +1 level' : '');
+    $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · +1 level' : '');
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
     const next = G.plan;
-    $('reward-next').innerHTML = `<b>Next wave comes from</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
+    $('reward-next').innerHTML = `<b>Next</b> ${next.pushes.map((p) => (p.boss ? '<span class="boss-dir">BOSS ' : '<span>') + SHORT_DIR[p.dir.name] + '</span>').join(' → ')}`;
     const owned = G.slots.filter((s) => s.part).map((s) => s.part);
     $('reward-cards').innerHTML = G.offer.map((type, i) => {
       const d = PARTS[type];
@@ -2582,18 +2584,16 @@
       let icon = partIcon(type, 1);
       let nm = d.name;
       let ds = d.short;
-      let path = `<div class="path">3 copies make a <b>${evo.name}</b></div>`;
+      let path = '';
       let cls = '';
       if (lv === 2) {
         tag = '<span class="tag evo">★ EVOLVES!</span>';
         icon = partIcon(type, 3);
         nm = `${d.name} → ${evo.name}`;
         ds = evo.short;
-        path = `<div class="path">Put it on your level 2 ${d.name}</div>`;
         cls = ' evo';
       } else if (lv === 1) {
-        tag = '<span class="tag up">UPGRADE</span>';
-        path = `<div class="path">Your ${d.name} goes to level 2. One more makes a <b>${evo.name}</b></div>`;
+        tag = '<span class="tag up">LV 2</span>';
       }
       if (d.field) tag += '<span class="tag field">FIELD</span>';
       const seen = new Set();
@@ -2604,10 +2604,10 @@
       const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1 + (isRig('prospector') ? 1 : 0));
       let linkHtml = '';
       const sp = specOf(type);
-      if (type === G.hot) linkHtml = '<div class="link hot">Hot this run: 25% more damage</div>';
-      else if (sp) linkHtml = `<div class="link spec">★ ${RIGS[G.rigId].name} specialty: ${sp.txt}</div>`;
-      else if (mixHit) linkHtml = `<div class="link mix">${mixHit.n} different parts: ${mixHit.txt}</div>`;
-      else if (!lv && links.length) linkHtml = `<div class="link">Beside your ${PARTS[links[0].q.type].name}: ${links[0].ln.txt}</div>`;
+      if (type === G.hot) linkHtml = '<div class="link hot">🔥 Hot: +25% damage</div>';
+      else if (sp) linkHtml = `<div class="link spec">★ ${sp.txt[0].toUpperCase() + sp.txt.slice(1)}</div>`;
+      else if (mixHit) linkHtml = `<div class="link mix">◆ ${mixHit.txt}</div>`;
+      else if (!lv && links.length) linkHtml = `<div class="link">⛓ ${links[0].ln.name}</div>`;
       const cat = d.field ? 'field' : ['zapper', 'frost'].includes(type) ? 'elem' : ['shield', 'repair', 'quake', 'saw'].includes(type) ? 'def' : ['magnet', 'booster', 'drone', 'grav'].includes(type) ? 'sup' : 'wpn';
       const catName = { field: 'FIELD', elem: 'ELEMENTAL', def: 'DEFENSE', sup: 'SUPPORT', wpn: 'WEAPON' }[cat];
       return `<button class="reward-card${cls} cat-${cat} dealt" data-i="${i}" data-cat="${catName}" style="--d:${(0.12 + i * 0.2).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${tag}<div class="ico"><img src="${icon}" alt=""></div><div><div class="nm">${nm}</div><div class="ds">${ds}</div>${path}${linkHtml}</div></button>`;
@@ -2977,7 +2977,6 @@
       [[230, 'R 230 · CRATER'], [420, 'R 420'], [620, 'R 620']].forEach(([r, t]) => {
         g.setLineDash([10, 8]); g.strokeStyle = 'rgba(234,242,255,0.12)';
         g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.setLineDash([]);
-        g.fillText(t, r * 0.72 + 6, -r * 0.7);
       });
     }
     groundCache = { key, c, R };
@@ -3018,7 +3017,7 @@
       const a = w.dir.ang;
       const half = 0.38;
       const r0 = SLOT_R + 40;
-      const alpha = w.live ? 0.34 + Math.sin(G.t * 9) * 0.1 : 0.22;
+      const alpha = w.live ? 0.17 + Math.sin(G.t * 9) * 0.05 : 0.1; // kept light so enemies inside the lane stay readable
       const wg = ctx.createRadialGradient(0, 0, r0, 0, 0, spawnR);
       wg.addColorStop(0, `rgba(${DANGER_RGB},${alpha * 0.35})`);
       wg.addColorStop(1, `rgba(${DANGER_RGB},${alpha})`);
@@ -3037,8 +3036,8 @@
       [a - half, a + half].forEach((e) => { ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(e) * spawnR, Math.sin(e) * spawnR); ctx.stroke(); });
       ctx.restore();
       // chevrons marching toward the rig
-      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.85 : 0.5})`;
-      ctx.lineWidth = w.live ? 6 : 4;
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${w.live ? 0.55 : 0.35})`;
+      ctx.lineWidth = w.live ? 4.5 : 3.5;
       ctx.lineCap = 'round';
       const sp = w.live ? 140 : 45;
       for (let k = 0; k < 5; k++) {
@@ -4027,10 +4026,41 @@
     }
     ctx.restore();
   }
+  // enemy silhouettes: a two-tone sticker outline (dark rim, warm fill) baked once per sprite,
+  // so enemies read clearly against the terrain in both art styles
+  const outlineCache = {};
+  function enemyOutline(key) {
+    if (outlineCache[key] !== undefined) return outlineCache[key];
+    const sp = window.MM.SVGs.getSprite(key);
+    if (!sp || !sp.ready) return null;
+    const src = sp.canvas;
+    const w = src.width;
+    const h = src.height;
+    const pad = Math.ceil(w * 0.075);
+    const c = document.createElement('canvas');
+    c.width = w + pad * 2; c.height = h + pad * 2;
+    const x = c.getContext('2d');
+    const tmp = document.createElement('canvas');
+    tmp.width = c.width; tmp.height = c.height;
+    const t = tmp.getContext('2d');
+    const stamp = (r, col) => {
+      t.globalCompositeOperation = 'source-over';
+      t.clearRect(0, 0, tmp.width, tmp.height);
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; t.drawImage(src, pad + Math.cos(a) * r, pad + Math.sin(a) * r); }
+      t.globalCompositeOperation = 'source-in';
+      t.fillStyle = col;
+      t.fillRect(0, 0, tmp.width, tmp.height);
+      x.drawImage(tmp, 0, 0);
+    };
+    stamp(pad, INK_STYLE ? '#1E1A17' : '#061630');
+    stamp(pad * 0.6, INK_STYLE ? '#FFF2DC' : '#FF7A66');
+    outlineCache[key] = { c, k: c.width / w };
+    return outlineCache[key];
+  }
   function drawEnemies() {
     G.enemies.forEach((e) => {
       const d = e.d;
-      const size = d.r * 2.8;
+      const size = d.r * (d.boss ? 2.8 : 3.15);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
       const squash = 1 + walk * 0.06;
       const face = e.x > 0 ? -1 : 1; // they always head for the rig
@@ -4084,7 +4114,12 @@
       const rise = Math.min(1, e.spawnT * 3);
       ctx.scale(face / squash, squash);
       if (d.crate) drawCrate(e, size);
-      else sprite('enemy:' + (ENEMY_SPRITE[e.type] || e.type), 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
+      else {
+        const key = 'enemy:' + (ENEMY_SPRITE[e.type] || e.type);
+        const ol = enemyOutline(key);
+        if (ol) { const s2 = size * rise * ol.k; ctx.drawImage(ol.c, -s2 / 2, -s2 / 2, s2, s2); }
+        sprite(key, 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
+      }
       ctx.restore();
       if (e.slowT > 0) {
         ctx.fillStyle = `rgba(190,235,255,${e.frozen ? 0.4 : 0.22})`;
@@ -4268,12 +4303,12 @@
   }
   function drawEdgeArrows() {
     let list = [];
-    if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ a: p.dir.ang, label: p.boss ? 'BOSS!' : 'INCOMING', big: p.boss }));
+    if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ a: p.dir.ang, label: p.boss ? 'BOSS' : '', big: p.boss }));
     else if ((G.state === 'reward' || G.state === 'placing') && G.plan) {
       G.plan.dirs.forEach((n) => {
         const d = DIRS.find((q) => q.name === n);
         const order = G.plan.pushes.map((p, k) => (p.dir.name === n ? (p.boss ? 'B' : String(k + 1)) : null)).filter(Boolean);
-        list.push({ a: d.ang, label: `${order.length > 1 ? 'PACKS' : 'PACK'} ${order.map((n) => (n === 'B' ? 'BOSS' : n)).join(', ')}`, big: false, calm: true });
+        list.push({ a: d.ang, label: order.map((n) => (n === 'B' ? 'BOSS' : n)).join(' · '), big: false, calm: true });
       });
     }
     if (!list.length) return;
@@ -4297,7 +4332,8 @@
       ctx.fillStyle = `rgb(${DANGER_RGB})`; ctx.fill();
       ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.restore();
-      // label sits just inside the arrow
+      // label sits just inside the arrow (only bosses and the pick-screen pack order get one)
+      if (!w.label) return;
       const lx = x - dx * 42;
       const ly = y - dy * 30;
       ctx.font = "700 16px 'Big Shoulders Stencil Display', sans-serif";
@@ -4591,6 +4627,7 @@
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
+    ctx.save(); ctx.globalAlpha = INK_STYLE ? 0.3 : 0.45; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
     const sh = G.shake * (calmFx ? 0.25 : 1);
     const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
     ctx.save();
@@ -4797,7 +4834,7 @@
     const wk = weeklyInfo();
     const wb = sv.daily.best[wk.key];
     $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hazard 3 · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
-    $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>: ${d.mod.desc}${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
+    $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
   }
   function renderKits() {
     const sv = loadSave();
@@ -4870,10 +4907,8 @@
   function identHtml(id) {
     const d = IDENT[id];
     if (!d) return '';
-    const perks = Object.keys(PERKS).filter((k) => PERKS[k].rig === id).map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ');
     return `<span class="rig-ident"><span><i>★ ${d.trait[0]}</i> ${d.trait[1]}</span>`
-      + `<span><i>Specialty</i> ${Object.entries(d.spec).map(([k, v]) => `<b>${PARTS[k].name}</b> (${v.txt})`).join(', ')}</span>`
-      + `<span><i>Boss perks</i> ${perks}</span></span>`;
+      + `<span class="spec-icons"><i>Best with</i> ${Object.entries(d.spec).map(([k, v]) => `<img src="${partIcon(k, 1)}" alt="${PARTS[k].name}" title="${PARTS[k].name}: ${v.txt}">`).join('')}</span></span>`;
   }
   function renderRigPicker() {
     const sv = loadSave();
@@ -4883,9 +4918,7 @@
       return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
-    const ml = masteryLevel(sv.mastery[sv.choice] || 0);
-    const nextT = MASTERY[ml];
-    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)} <span class="mastery-line">Mastery Lv ${ml}${ml > 1 ? ` (${MASTERY_PERKS.slice(2, ml + 1).join(', ')})` : ''}${nextT !== undefined ? ` · next: ${MASTERY_PERKS[ml + 1]} at ${nextT} mastery XP (${sv.mastery[sv.choice] || 0} now)` : ''}</span>`;
+    $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)}`;
     $('rig-list').querySelectorAll('.rig-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.choice = el.dataset.rig; writeSave(s); SFX('click'); renderRigPicker(); };
     });
@@ -4894,7 +4927,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29d';
+  const NEWS_VER = '2026-11-29e';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -4904,9 +4937,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Every rig has its own identity now:</b> a signature trait, specialty parts that turn up more and get a twist only that rig gets, and two boss perks only that rig can pick.</li>
-      <li>Bastion's Shields bounce shots back, Trapper always gets a field defense, Pulsar's Repulse is a weapon, Daredevil speeds up with its combo, and more. Check each rig on the title screen.</li>
-      <li>New field defense: the <b>Tesla Pylon</b>. Place two near each other and lightning arcs between them.</li></ul>`;
+      <ul><li>Every rig has its own powers, best parts and boss perks.</li>
+      <li>New: the <b>Tesla Pylon</b>. Two of them make a lightning fence.</li>
+      <li>Enemies are easier to see. Hazard 3 to 5 hit harder.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -4989,7 +5022,7 @@
   function syncHud() {
     if (!G || G.state !== 'playing') return;
     $('hud-wave').textContent = G.endless ? `WAVE ${G.wave} · ENDLESS` : `WAVE ${G.wave} / ${WAVES}`;
-    $('hud-score').innerHTML = '<span class="lbl">SCORE</span> ' + G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
+    $('hud-score').innerHTML = G.score.toLocaleString() + (G.paceDelta !== undefined ? ` <small class="${G.paceDelta >= 0 ? 'ahead' : 'behind'}">${G.paceDelta >= 0 ? '▲' : '▼'}${Math.abs(G.paceDelta).toLocaleString()}</small>` : '');
     const pk = G.perks.join(',') + (G.contract || '') + (G.mix ? G.mix.n : '') + (G.twist ? G.twist.name : '');
     if (pk !== G.hudPerks) {
       G.hudPerks = pk;
@@ -4998,7 +5031,7 @@
     $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Chill' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
     $('hud-hull-fill').style.width = `${clamp(hp, 0, 1) * 100}%`;
-    $('hud-hull-txt').textContent = `HULL ${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
+    $('hud-hull-txt').textContent = `${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
     $('hud-hull').className = `hud-hull${hp < 0.3 ? ' low' : hp < 0.6 ? ' mid' : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }

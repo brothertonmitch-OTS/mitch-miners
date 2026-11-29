@@ -612,3 +612,9 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .rig-ident b { color: var(--line); font-weight: 500; }
 .reward-card .tag.perk.rigp { background: linear-gradient(90deg, #A8ECFF, #8FE3A8); color: #0B2547; }
 .reward-card .link.spec { color: var(--accent); font-weight: 600; }
+
+/* Declutter pass (2026-11-29): fewer labels, quieter cards */
+.hud-speed { display: none; }
+.reward-card::after { content: none; }
+.rig-ident .spec-icons { display: flex; align-items: center; gap: 6px; }
+.rig-ident .spec-icons img { width: 30px; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--line) 8%, transparent); }
