@@ -506,14 +506,14 @@
   // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
   const WORKSHOP = [
     { id: 'hull', name: 'Reinforced Hull', per: '+25 max hull', costs: [40, 80, 140] },
-    { id: 'ore', name: 'Ore Pouch', per: 'start each run with +10 ore', costs: [40, 80, 140] },
-    { id: 'reroll', name: 'Reroll Tokens', per: '+1 part reroll per run', costs: [60, 120, 200] },
-    { id: 'patch', name: 'Quick Patch', per: '+4% hull repair between waves', costs: [40, 80, 140] },
+    { id: 'ore', name: 'Ore Pouch', per: '+10 starting ore', costs: [40, 80, 140] },
+    { id: 'reroll', name: 'Reroll Tokens', per: '+1 reroll per run', costs: [60, 120, 200] },
+    { id: 'patch', name: 'Quick Patch', per: '+4% repair between waves', costs: [40, 80, 140] },
     { id: 'cap', name: 'Overdrive Capacitor', per: 'Overdrive lasts 8% longer', costs: [50, 100, 160] },
     { id: 'sense', name: 'Scrap Sense', per: '+15% scrap from runs', costs: [30, 70, 120] },
     { id: 'field', name: 'Field Kit', per: '+1 field defense spot', costs: [120, 240] },
     { id: 'pulse', name: 'Pulse Capacitor', per: 'Repulse recharges 10% faster', costs: [80, 160, 260] },
-    { id: 'insight', name: 'Perk Insight', per: 'choose from 4 boss perks instead of 3', costs: [300] },
+    { id: 'insight', name: 'Perk Insight', per: '4 perk choices instead of 3', costs: [300] },
     { id: 'lawyer', name: 'Contract Lawyer', per: '+25% contract payouts', costs: [100, 200] }
   ];
   function loadSave() {
@@ -2654,8 +2654,17 @@
     return !!(p && SK.heatOn() && !HEATLESS.includes(p.type) && (p.hot || (p.heat || 0) >= SK.ventSweet));
   }
   // TAP CUE: a bobbing arrow above a target, plus ripples when its PERFECT window is open
+  // arrows that would sit on top of each other are drawn once per frame (the ripples still show)
+  let cueAt = -1;
+  const cueArrows = [];
   function tapCue(x, y, r, col, hot, arrow) {
     const k = wtx();
+    if (cueAt !== G.t) { cueAt = G.t; cueArrows.length = 0; }
+    if (arrow) {
+      const near = 46 / VS();
+      if (cueArrows.some(([ax, ay]) => Math.hypot(ax - x, ay - y) < near)) arrow = false;
+      else cueArrows.push([x, y]);
+    }
     ctx.save();
     if (hot) {
       for (let j = 0; j < 2; j++) {
@@ -3507,6 +3516,9 @@
     const nt = { x: e.x, y: e.y - e.d.r - 8, text: `${n}${crit ? '!' : ''}`, col: crit ? P.gold : P.label, size: 12, life: 0.8, max: 0.8, val: n, crit, dmg: true };
     G.texts.push(nt);
     e.dmgText = nt;
+    // fewer damage numbers at once on small screens, so tap targets stay easy to see
+    const cap = innerWidth < 640 ? 10 : 28;
+    if (G.texts.filter((q) => q.dmg).length > cap) G.texts.splice(G.texts.findIndex((q) => q.dmg), 1);
     if (G.texts.length > 40) G.texts.shift();
   }
 
@@ -6398,6 +6410,8 @@
     }).join('');
     const cur = KITS.find((k) => k.id === sv.kit);
     $('kit-desc').innerHTML = `<b>${cur.name}:</b> ${cur.desc}`;
+    const pt = PAINTS.find((q) => q.id === sv.paint) || PAINTS[0];
+    $('look-sum').textContent = `${pt.name} · ${cur.name}`;
     $('kit-list').querySelectorAll('.kit-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s2 = loadSave(); s2.kit = el.dataset.kit; writeSave(s2); SFX('click'); renderKits(); };
     });
@@ -6442,7 +6456,7 @@
       const lvl = sv.ws[w.id];
       const max = lvl >= w.costs.length;
       const cost = max ? 0 : w.costs[lvl];
-      return `<div class="ws-row"><div class="ws-info"><b>${w.name}</b><span>${w.per} per level</span><i>${'●'.repeat(lvl)}${'○'.repeat(w.costs.length - lvl)}</i></div>
+      return `<div class="ws-row"><div class="ws-info"><b>${w.name}</b><span>${w.per[0].toUpperCase() + w.per.slice(1)}</span><i>${'●'.repeat(lvl)}${'○'.repeat(w.costs.length - lvl)}</i></div>
         <button class="btn small${max ? '' : ' primary'}" data-ws="${w.id}" ${max || sv.scrap < cost ? 'disabled' : ''}>${max ? 'MAX' : `Buy · ${cost}`}</button></div>`;
     }).join('');
     $('ws-list').querySelectorAll('[data-ws]').forEach((el) => {

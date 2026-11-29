@@ -634,3 +634,6 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .overlay > .card { animation: rise 0.32s ease-out; }
 @media (max-width: 640px) { .banner { animation: fade-in 0.25s ease-out; } }
 @media (prefers-reduced-motion: reduce) { .overlay, .overlay > .card, .banner { animation: none; } }
+/* collapsed title boxes get breathing room before the next heading */
+#how, .look-box { margin-bottom: 14px; }
+.look-box summary span { color: var(--line); opacity: 0.75; }
