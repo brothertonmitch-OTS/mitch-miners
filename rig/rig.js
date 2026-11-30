@@ -7137,6 +7137,7 @@
     drawArenaFog();
     if (G.meteors && G.meteors.length) drawMeteors();
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
+    drawKeyCaps();
     ctx.restore();
     drawDarkness();
     drawMotes();
@@ -7580,6 +7581,101 @@
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
   }
 
+
+  // ---- Keyboard rhythm mode (computers): every rhythm target wears a letter keycap; press it on the beat.
+  // Tap sequences use their number keys. The mouse still works for everything in this mode.
+  let rhythmKeys = false;
+  try {
+    const v = localStorage.getItem('rig_input');
+    rhythmKeys = v ? v === 'keys' : !!(window.matchMedia && matchMedia('(pointer: fine)').matches && !('ontouchstart' in window));
+  } catch (e) { /* tap */ }
+  const KEY_POOL = ['f', 'j', 'k', 'l', 'g', 'h', 's', 'e']; // home row first; not P (pause), R (repulse), A/D, Space (Overdrive)
+  let keyMap = new WeakMap();
+  let keysTaught = false;
+  // live targets a key can hit: [{ o, kind, x, y }] (positions in world space, for the keycap)
+  function keyTargets() {
+    const out = [];
+    if (!G || G.state !== 'playing') return out;
+    (G.weak || []).forEach((w) => out.push({ o: w, kind: 'weak', x: w.e.x + w.ox, y: w.e.y + w.oy, r: w.e.d.r }));
+    (G.marks || []).forEach((m) => { if (m.hit && m.onDone && !m.fumbled) out.push({ o: m, kind: 'parry', x: m.line ? m.x2 : m.x, y: m.line ? m.y2 : m.y, r: m.r || 30 }); });
+    if (G.hold) out.push({ o: G.hold, kind: 'hold', x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r });
+    if (G.slash) { const [x1, y1, x2, y2] = slashEnds(); out.push({ o: G.slash, kind: 'slash', x: (x1 + x2) / 2, y: (y1 + y2) / 2, r: 20 }); }
+    if (G.roll) out.push({ o: G.roll, kind: 'roll', x: G.roll.x, y: G.roll.y, r: 34 });
+    (G.meteors || []).forEach((m) => { if (m.t < MET_FALL - 0.25) out.push({ o: m, kind: 'meteor', x: m.x, y: m.y, r: 30 }); });
+    G.enemies.forEach((e) => {
+      if (e.hp <= 0 || e.spawnT < 0.4) return;
+      if (e.shell) out.push({ o: e, kind: 'shell', x: e.x, y: e.y, r: e.d.r });
+      else if (e.d.bomb && Math.hypot(e.x, e.y) < HULL_R + 330) out.push({ o: e, kind: 'tick', x: e.x, y: e.y, r: e.d.r });
+    });
+    return out;
+  }
+  function keyOf(o, live) {
+    let k = keyMap.get(o);
+    if (k) return k;
+    const used = new Set(live.map((t) => keyMap.get(t.o)).filter(Boolean));
+    k = KEY_POOL.find((q) => !used.has(q));
+    if (k) keyMap.set(o, k);
+    return k;
+  }
+  function keyHit(t, ev) {
+    stampTap(ev);
+    const o = t.o;
+    if (t.kind === 'weak') hitWeak(o);
+    else if (t.kind === 'parry') parry(o);
+    else if (t.kind === 'hold') { if (!o.down) holdPress(o); }
+    else if (t.kind === 'slash') { // a key press counts as a swipe straight across the line
+      const [x1, y1, x2, y2] = slashEnds();
+      const A = toScreen(x1, y1); const B = toScreen(x2, y2);
+      const mx = (A.x + B.x) / 2; const my = (A.y + B.y) / 2; const dx = B.x - A.x; const dy = B.y - A.y; const L = Math.hypot(dx, dy) || 1;
+      trySlash([{ x: mx - (dy / L) * 40, y: my + (dx / L) * 40 }, { x: mx + (dy / L) * 40, y: my - (dx / L) * 40 }]);
+    } else if (t.kind === 'roll') rollTap(o);
+    else if (t.kind === 'meteor') meteorImpact(o, true);
+    else if (t.kind === 'shell') crackShell(o, true);
+    else if (t.kind === 'tick') popTick(o);
+  }
+  function rhythmKeyDown(ev, k) {
+    if (!rhythmKeys || !G || G.state !== 'playing' || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (/^[1-9]$/.test(k)) { // tap sequence: press the number of the glowing note
+      const sq = G.seq; const n = sq && sq.notes[sq.i];
+      if (n && +k === sq.i + 1 && RT() >= n.at - n.lead) { stampTap(ev); hitSeq(n); return true; }
+      return false;
+    }
+    if (ev.repeat) return false;
+    const live = keyTargets();
+    const t = live.find((q) => keyMap.get(q.o) === k);
+    if (!t) return false;
+    keyHit(t, ev);
+    return true;
+  }
+  function rhythmKeyUp(ev, k) {
+    if (!rhythmKeys || !G || !G.hold || !G.hold.down || keyMap.get(G.hold) !== k) return;
+    stampTap(ev); holdRelease(false);
+  }
+  // keycaps over the targets (world space, drawn after the rhythm layer)
+  function drawKeyCaps() {
+    if (!rhythmKeys) return;
+    const live = keyTargets();
+    if (!live.length) return;
+    if (!keysTaught) { keysTaught = true; teachOnce('rig_keys_taught', '<b>Press the letter</b> on each target, on the beat. Numbers for 1-2-3.'); }
+    const k = wtx() * 1.2;
+    const s = 15 * k;
+    const bob = beatPulse();
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(s * 1.25)}px 'Big Shoulders Stencil Display', sans-serif`;
+    live.forEach((t) => {
+      const key = keyOf(t.o, live);
+      if (!key) return;
+      const x = t.x; const y = t.y - (t.r || 20) - s * 1.6 - bob * 3 * k;
+      const hot = t.kind === 'hold' && t.o.down;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(ctx, x - s + 2 * k, y - s + 3 * k, s * 2, s * 2, 5 * k); ctx.fill();
+      ctx.fillStyle = hot ? P.gold : '#FFF6E0'; roundRect(ctx, x - s, y - s, s * 2, s * 2, 5 * k); ctx.fill();
+      ctx.lineWidth = 2.5 * k; ctx.strokeStyle = '#1E1A17'; ctx.stroke();
+      ctx.fillStyle = '#1E1A17'; ctx.fillText(key.toUpperCase(), x, y + s * 0.08);
+    });
+    ctx.restore();
+  }
+  function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   // ---- Input -------------------------------------------------------------------------------------------------
   let drag = null;
   let audioUnlocked = false;
@@ -7666,12 +7762,13 @@
   window.addEventListener('keydown', (ev) => {
     const k = ev.key.toLowerCase();
     keys[k] = true;
+    if (rhythmKeyDown(ev, k)) { ev.preventDefault(); return; }
     if ((k === 'p' || k === 'escape') && G) togglePause();
     if (k === ' ' && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
     if (k === 'r' && G && G.state === 'playing') repulse();
     if (k === 'enter' && G && (G.state === 'over' || G.state === 'won') && !$('endscreen').classList.contains('hidden')) { ev.preventDefault(); $('btn-again').click(); }
   });
-  window.addEventListener('keyup', (ev) => { keys[ev.key.toLowerCase()] = false; });
+  window.addEventListener('keyup', (ev) => { const k = ev.key.toLowerCase(); keys[k] = false; rhythmKeyUp(ev, k); });
   window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); if (G && G.state === 'playing') togglePause(); });
   function pauseInfo() {
     const links = [];
@@ -7829,6 +7926,9 @@
     SFX('buy');
   });
   $('btn-sync').onclick = () => { SFX('click'); openSync(); };
+  const syncInputBtn = () => { $('btn-input').textContent = `Rhythm: ${rhythmKeys ? 'Keys' : 'Tap'}`; };
+  syncInputBtn();
+  $('btn-input').onclick = () => { rhythmKeys = !rhythmKeys; try { localStorage.setItem('rig_input', rhythmKeys ? 'keys' : 'tap'); } catch (e) { /* fine */ } SFX('click'); syncInputBtn(); };
   $('btn-sync-done').onclick = closeSync;
   $('btn-sync-reset').onclick = () => { syncOffset = 0; try { localStorage.removeItem('rig_sync'); } catch (e) { /* fine */ } syncLabel(); $('sync-out').textContent = 'Back to auto.'; SFX('click'); };
   syncLabel();
