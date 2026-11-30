@@ -723,8 +723,7 @@
   // View setting: pull the camera back to see more of the dig site. Enemies still spawn at the classic
   // distance (so wave pacing is unchanged) and walk in out of a fog ring at the arena edge.
   const VIEWS = { normal: { z: 1, name: 'Close' }, wide: { z: 0.8, name: 'Wide' }, widest: { z: 0.64, name: 'Widest' } };
-  let viewMode = 'wide';
-  try { const v = localStorage.getItem('rig_view'); if (VIEWS[v]) viewMode = v; } catch (e) { /* default */ }
+  const viewMode = 'normal'; // one zoom level: the old "Close" view, so rhythm targets are big enough to tap
   function resize() {
     // phones: use the area actually visible (the browser toolbar can hide part of 100vh)
     const vv = window.visualViewport;
@@ -768,7 +767,7 @@
     camZ += (want - camZ) * Math.min(1, dt * 7);
     if (Math.abs(want - camZ) < 0.002) camZ = want;
   }
-  const wtx = () => Math.max(1, 0.8 / VS());
+  const wtx = () => Math.max(1, 0.95 / VS());
   const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * VS(), y: c.y + y * VS() }; };
   // the rotate dial (screen space, bottom-right)
   function dialPos() { const r = W < 640 ? 40 : 52; return { x: W - r - 24, y: H - r - 38, r }; }
@@ -2686,7 +2685,7 @@
     G.weakT -= dt;
     if (G.weakT <= 0) {
       G.weakT = SK.weakEvery();
-      if (G.weak.length < 2) {
+      if (G.weak.length < 3) {
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30);
         if (pool.length) {
           // prefer tougher enemies (they're worth it)
@@ -3056,7 +3055,7 @@
   // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
   // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
   const RH = {
-    every: () => (G.chill ? rand(14, 20) : rand(9, 14)),
+    every: () => (G.chill ? rand(9, 13) : rand(5, 8)),
     win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
@@ -3066,6 +3065,7 @@
   // big tap targets go on enemies well inside the screen (clear of the HUD, edge arrows and Overdrive button)
   function inSafeView(e) { const p = toScreen(e.x, e.y); return p.x > 70 && p.x < innerWidth - 70 && p.y > 170 && p.y < innerHeight - 180; }
   function startRoll() {
+    G.rhFlash = 1;
     const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
@@ -3176,6 +3176,7 @@
   }
   // TAP SEQUENCE: 4 notes on an arc, one per beat
   function startSeq() {
+    G.rhFlash = 1;
     const n = hasMod('encore') ? 5 : 4;
     const bl = beatLenG();
     const step = bl < 0.36 ? bl * 2 : bl; // fast tracks: every other beat
@@ -3197,7 +3198,7 @@
     const n = G.seq.notes[G.seq.i];
     if (!n || RT() < n.at - n.lead) return null;
     const p = toScreen(n.x, n.y);
-    return Math.hypot(p.x - sx, p.y - sy) < Math.max(44, 26 * wtx() * VS() + 20) ? n : null;
+    return Math.hypot(p.x - sx, p.y - sy) < Math.max(50, 32 * wtx() * VS() + 22) ? n : null;
   }
   function hitSeq(n) {
     const sq = G.seq;
@@ -3222,6 +3223,7 @@
   }
   // HOLD TARGET: press, keep holding while the ring fills, let go on the beat when it's full
   function startHold() {
+    G.rhFlash = 1;
     const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
@@ -3281,6 +3283,7 @@
     return best;
   }
   function startSlash() {
+    G.rhFlash = 1;
     const b = slashPick();
     if (!b) return;
     G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 5.5 : 4.5 };
@@ -3329,11 +3332,20 @@
     SFX(perfect ? 'crit' : 'explode');
     return true;
   }
+  // a gold glow sweeps in from the screen edges when a rhythm special starts, so it's never missed
+  function drawRhFlash() {
+    if (!(G.rhFlash > 0)) return;
+    G.rhFlash = Math.max(0, G.rhFlash - 1 / 40);
+    const a = Math.sin(G.rhFlash * Math.PI) * (calmFx ? 0.25 : 0.45);
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+    g.addColorStop(0, 'rgba(255,214,107,0)'); g.addColorStop(1, `rgba(255,214,107,${a})`);
+    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
   function drawRhythm() {
     if (!G.weak) return;
     drawBoomers();
     drawAcid();
-    const k = wtx();
+    const k = wtx() * 1.25; // rhythm targets are drawn big so they're easy to see and hit
     // tap sequence
     if (G.seq) {
       const sq = G.seq;
@@ -7130,6 +7142,7 @@
     drawMotes();
     drawLighting();
     drawEventMood();
+    drawRhFlash();
     drawEdgeArrows();
     drawBossBar();
     if (G.state === 'playing') drawCombo();
@@ -7769,14 +7782,6 @@
     } catch (e) { /* cancelled or blocked */ }
   };
   $('btn-art').textContent = `Art: ${INK_STYLE ? 'Ink & Grit' : 'Blueprint'}`;
-  const syncViewBtn = () => document.querySelectorAll('.btn-view').forEach((b) => { b.textContent = `View: ${VIEWS[viewMode].name}`; });
-  syncViewBtn();
-  document.querySelectorAll('.btn-view').forEach((b) => { b.onclick = () => {
-    const keys = Object.keys(VIEWS);
-    viewMode = keys[(keys.indexOf(viewMode) + 1) % keys.length];
-    try { localStorage.setItem('rig_view', viewMode); } catch (e) { /* fine */ }
-    SFX('click'); resize(); syncViewBtn();
-  }; });
   // ---- Beat sync check: tap along to a click track; the median lateness becomes the player's own offset
   let syncTaps = null;
   const SYNC_N = 12;
