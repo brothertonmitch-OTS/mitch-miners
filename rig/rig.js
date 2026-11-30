@@ -926,8 +926,9 @@
     const fresh = roster.filter((t) => !prev.includes(t));
     const pushes = [];
     const st = stageOf(w);
-    const n = 3 + Math.round(st) + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
-    const gap = Math.max(2.0, 4.2 - st * 0.4);
+    // longer waves (user: "rounds are too short"): more packs, a bit further apart, each a little smaller
+    const n = 5 + Math.round(st * 1.2) + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
+    const gap = Math.max(2.8, 5 - st * 0.35);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
     // directions are shuffled per run (Daily/Weekly: per challenge, so everyone faces the same ones).
     // The pick screen previews the next wave's order, so you can still plan, just not memorize.
@@ -939,7 +940,7 @@
       if (dir === lastDir) dir = spick(pool.filter((d) => d !== lastDir));
       lastDir = dir;
       const R = (G && G.rng) || Math.random;
-      const count = 2 + Math.ceil(st * 0.8) + Math.floor(R() * 2);
+      const count = 1 + Math.ceil(st * 0.75) + Math.floor(R() * 2);
       const types = [];
       for (let c = 0; c < count; c++) {
         if (fresh.length && c === 0 && k % 2 === 0) types.push(fresh[(k / 2) % fresh.length]);
