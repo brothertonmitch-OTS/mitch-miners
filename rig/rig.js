@@ -2710,11 +2710,10 @@
   function addWeak(e, life) {
     if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
     const a = rand(0, TAU);
-    // rhythm: stretch the life so the middle-early part of the PERFECT window falls on a beat
+    // rhythm: the rings meet exactly on a beat (at wp of the life); PERFECT is a short window around that moment
     const base = life || SK.weakLife();
     const wp = SK.weakPerfect();
-    const aim = wp + (1 - wp) * 0.3;
-    const L = beatIn(base * aim * 0.8) / aim;
+    const L = beatIn(base * wp * 0.85) / wp;
     G.weak.push({ e, t: 0, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
   function updateSkill(dt) {
@@ -3637,13 +3636,14 @@
       }
     }
   }
+  const weakWin = () => Math.max(0.16, RH.win() * 1.4); // ± seconds around the beat that count as PERFECT
   function hitWeak(w) {
     const i = G.weak.indexOf(w);
     if (i < 0) return false;
     G.weak.splice(i, 1);
     const e = w.e;
-    const u = w.t / w.life;
-    const perfect = u >= SK.weakPerfect();
+    const off = w.t - SK.weakPerfect() * w.life; // seconds from the beat the rings meet on
+    const perfect = Math.abs(off) <= weakWin();
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
@@ -3655,7 +3655,7 @@
     if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = perfect ? 0.8 : 0.4; }
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
-    skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : 'CRIT!', P.gold);
+    skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : off < 0 ? 'EARLY' : 'LATE', P.gold);
     if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3822,7 +3822,9 @@
       const r0 = Math.max(24, e.d.r * 0.95) * k * (1 + 0.1 * bp);
       const wp = SK.weakPerfect();
       const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / wp));
-      const hot = u >= wp;
+      const hot = Math.abs(w.t - wp * w.life) <= weakWin(); // white = PERFECT right now (rings meet on the beat)
+      const late = w.t - wp * w.life > weakWin();
+      if (late) ctx.globalAlpha = 0.55;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       glow(x, y, r0 * 2.2, '255,214,107', hot ? 0.55 : 0.3);
@@ -3836,6 +3838,7 @@
       if (!hot) { ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
       ctx.restore();
       tapCue(x, y, r0, P.gold, hot, true);
+      ctx.globalAlpha = 1;
     });
     // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
     G.marks.forEach((m) => {
@@ -7882,7 +7885,7 @@
       case 'seq': return Math.abs(o.at - now) <= RH.ok() * 1.2 ? Math.abs(o.at - now) - 0.05 : null;
       case 'hold': return o.down ? null : 0.12;
       case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
-      case 'weak': return Math.max(0, SK.weakPerfect() * o.life - o.t);
+      case 'weak': return Math.abs(SK.weakPerfect() * o.life - o.t);
       case 'slash': return beatOff(now);
       case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
       case 'tick': return 0.2 + Math.hypot(t.x, t.y) / 2000;
