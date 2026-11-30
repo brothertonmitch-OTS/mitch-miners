@@ -208,6 +208,16 @@
   }
   function tick() {
     if (!cur) return;
+    // the track started while audio was asleep (phones before a touch, after a call or app switch): it was running on
+    // wall time and silent. As soon as audio wakes, move to the audio clock on the same beat grid, and tell the game
+    // how far every clock time moved so live rhythm targets stay on the beat.
+    if (!useCtx && getBus() && bus.ctx.state === 'running') {
+      const wall = now();
+      useCtx = true;
+      const shift = bus.ctx.currentTime - wall;
+      t0 += shift; nextT += shift;
+      try { if (window.RigMusic.onClockShift) window.RigMusic.onClockShift(shift); } catch (e) { /* game hook optional */ }
+    }
     const n = now();
     if (nextT < n - 0.25) { // fell behind (tab hidden): jump ahead on the same grid
       const skip = Math.ceil((n - nextT) / stepLen());

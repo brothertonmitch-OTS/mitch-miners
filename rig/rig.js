@@ -15,7 +15,16 @@
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const $ = (id) => document.getElementById(id);
-  const SFX = (name, ...args) => { try { if (themeSound(name)) return; window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ } };
+  // effects sit under the music (the music carries the rhythm), and the same sound can't stack up faster than ~12/s
+  try { window.MM.Audio.setSfxMix(0.5); } catch (e) { /* older audio.js */ }
+  const sfxLast = {};
+  const SFX_GAP = 0.085;
+  const SFX = (name, ...args) => {
+    const t = performance.now() / 1000;
+    if (sfxLast[name] && t - sfxLast[name] < SFX_GAP) return;
+    sfxLast[name] = t;
+    try { if (themeSound(name)) return; window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ }
+  };
   // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
   const music = (mode) => {
     try {
@@ -748,7 +757,9 @@
     H = Math.round(vv ? vv.height : window.innerHeight);
     cv.style.width = `${W}px`;
     cv.style.height = `${H}px`;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // phones: 1.5× pixels is sharp enough and ~45% less to paint than 2× (runs cooler)
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
     cv.width = Math.floor(W * dpr);
     cv.height = Math.floor(H * dpr);
     S0 = clamp(Math.min(W / 820, H / 760), 0.4, 1.6);
@@ -2455,6 +2466,7 @@
     ['beams', 'zaps', 'rings'].forEach((k) => { G[k].forEach((b) => { b.life -= dt; }); G[k] = G[k].filter((b) => b.life > 0); });
     G.fx.forEach((f) => { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.9; f.vy *= 0.9; f.life -= dt; if (f.kind === 'smoke') f.vy -= 20 * dt; });
     G.fx = G.fx.filter((f) => f.life > 0);
+    if (G.fx.length > 320) G.fx.splice(0, G.fx.length - 320); // busy moments: drop the oldest particles (phones run cooler)
     G.decals.forEach((dc) => { dc.life -= dt; });
     if (G.decals.length && G.decals[0].life <= 0) G.decals = G.decals.filter((dc) => dc.life > 0);
     G.texts.forEach((t) => { t.y -= 26 * dt; t.life -= dt; });
@@ -3183,7 +3195,11 @@
       if (G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
       if (slashPick()) kinds.push('slash');
       kinds.push('roll');
-      if (G.wave >= 2) kinds.push('echo');
+      // the player's favourites (holds, drum rolls, slashes) come up twice as often as tap sequences.
+      // Echo is off: too much going on to hear a call and answer it (user, PC build #8). startEcho still works.
+      if (kinds.includes('hold')) kinds.push('hold');
+      if (kinds.includes('slash')) kinds.push('slash');
+      kinds.push('roll');
       const k = pick(kinds);
       if (k === 'seq') startSeq();
       else if (k === 'echo') startEcho();
@@ -7669,7 +7685,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30b';
+  const NEWS_VER = '2026-11-30c';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7679,8 +7695,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
-      <li><b>New: Echo.</b> Listen to the teal pad, then tap the rhythm back.</li>
+      <ul><li><b>Music fixed on phones</b>, effects quieter so the beat comes through, and the game runs cooler.</li>
+      <li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
+      <li><b>More holds, drum rolls and slashes.</b></li>
       <li><b>Rig picker</b> shows every rig's hull. <b>Holds</b> fill on beat 1 or 3.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
@@ -8038,11 +8055,18 @@
     G.lastRT = null;
     if (!(d > 0)) return;
     const bl = beatLenG();
-    const sh = Math.ceil(d / bl) * bl;
+    moveRhythm(Math.ceil(d / bl) * bl);
+  }
+  // move every live rhythm time by `sh` seconds (pause catch-up, or the music clock switching when phone audio wakes)
+  function moveRhythm(sh) {
+    if (!G) return;
+    G.lastRT = null;
     if (G.seq) G.seq.notes.forEach((n) => { n.at += sh; });
     if (G.echo) { const ec = G.echo; ec.call0 += sh; ec.resp0 += sh; ec.calls = ec.calls.map((c) => c + sh); ec.notes.forEach((n) => { n.at += sh; }); }
     if (G.hold && G.hold.down) { G.hold.at0 += sh; G.hold.fullAt += sh; }
+    if (G.pauseRT) G.pauseRT += sh;
   }
+  try { window.RigMusic.onClockShift = moveRhythm; } catch (e) { /* no music */ }
   function togglePause() {
     if (G.state === 'playing') { G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
   }
@@ -8233,7 +8257,9 @@
 
   // ---- Loop -------------------------------------------------------------------------------------------------
   let last = performance.now();
+  const MIN_FRAME = 1000 / 61; // cap at ~60 fps: 120 Hz phones were drawing twice as often for no gain (and running hot)
   function frame(now) {
+    if (now - last < MIN_FRAME - 1.5) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {

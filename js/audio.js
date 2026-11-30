@@ -37,8 +37,9 @@ window.MM = window.MM || {};
     } catch (e) {}
   }
 
+  let sfxMix = 1; // a game can sit its effects lower under the music (Salvage Rig does)
   function applyVolumes() {
-    if (sfxGain) sfxGain.gain.value = sfxEnabled ? sfxVolume * 0.34 : 0;
+    if (sfxGain) sfxGain.gain.value = sfxEnabled ? sfxVolume * 0.34 * sfxMix : 0;
     if (musicGain) musicGain.gain.value = musicEnabled ? musicVolume * 0.16 : 0;
   }
 
@@ -126,12 +127,9 @@ window.MM = window.MM || {};
     if (!c) return;
     const targetDest = dest || sfxGain;
     if (!dest && (!sfxEnabled || sfxVolume <= 0.001)) return;
-    const len = Math.max(1, Math.floor(c.sampleRate * dur));
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     const src = c.createBufferSource();
-    src.buffer = buf;
+    src.buffer = noiseBuffer(c); // shared 1s buffer (building a fresh one per sound was costly on phones)
+    const off = Math.random() * Math.max(0, 0.98 - dur);
     const filter = c.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = freq;
@@ -143,7 +141,7 @@ window.MM = window.MM || {};
     src.connect(filter);
     filter.connect(g);
     g.connect(targetDest);
-    src.start(now);
+    src.start(now, off, Math.min(dur, 0.98));
   }
 
   let levelMul = 1; // per-sound balance, set while an SFX schedules its layers
@@ -653,6 +651,9 @@ window.MM = window.MM || {};
     getSfxVolume: () => sfxVolume,
     getMusicVolume: () => musicVolume,
     getTrackOverride: () => trackOverride,
+    setSfxMix(k) { sfxMix = Math.max(0, Math.min(1, Number(k) || 0)); applyVolumes(); },
+    // phones suspend or interrupt audio (calls, app switches, first load): wake it on the next touch
+    resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
     setSfxVolume(v) {
       sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
       if (sfxVolume > 0) sfxEnabled = true;
@@ -702,4 +703,7 @@ window.MM = window.MM || {};
       if (musicEnabled && !musicTimer) startMusic();
     }
   };
+  const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 })();
