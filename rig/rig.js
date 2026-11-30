@@ -989,7 +989,16 @@
       if (G.fstreak >= SK.feverNeed()) startFever();
     }
   }
-  function feverMiss() { if (!(G.fever > 0)) G.fstreak = 0; }
+  function feverMiss() { G.wMiss = (G.wMiss || 0) + 1; if (!(G.fever > 0)) G.fstreak = 0; }
+  // RHYTHM GRADE: every judged tap this wave counts (PERFECT = 1, good = 0.5, miss = 0); shown when the wave clears
+  function rhGrade(perfect) { if (perfect) G.wP = (G.wP || 0) + 1; else G.wG = (G.wG || 0) + 1; }
+  function waveGrade() {
+    const n = (G.wP || 0) + (G.wG || 0) + (G.wMiss || 0);
+    if (n < 3) return null;
+    const acc = ((G.wP || 0) + 0.5 * (G.wG || 0)) / n;
+    return acc >= 0.9 ? 'S' : acc >= 0.75 ? 'A' : acc >= 0.55 ? 'B' : 'C';
+  }
+  const gradeHtml = () => { const g = waveGrade(); return g ? ` <span class="grade g-${g}" title="${G.wP || 0} PERFECT · ${G.wMiss || 0} missed">${g}</span><span class="grade-sub">${G.wP || 0} PERFECT</span>` : ''; };
   function startFever() {
     G.fever = G.feverMax = SK.feverLen + (hasMod('longfever') ? 3 : 0) + (isRig('conductor') ? 3 : 0);
     G.fevers = (G.fevers || 0) + 1;
@@ -1067,6 +1076,7 @@
     G.waveT = 0;
     G.waveLen = G.plan.len;
     G.waveDmgStart = G.dmgTaken;
+    G.wP = 0; G.wG = 0; G.wMiss = 0;
     G.contractOffer = null;
     G.stallTold = false;
     if (G.contract) startContract();
@@ -3228,6 +3238,7 @@
       return true;
     }
     const perfect = off <= RH.win();
+    rhGrade(perfect);
     n.res = perfect ? 'perfect' : 'hit';
     if (!perfect) sq.clean = false;
     G.rings.push({ x: n.x, y: n.y, r: 8, maxR: perfect ? 70 : 46, life: 0.3, max: 0.3, col: perfect ? P.gold : '#FFFFFF' });
@@ -3270,6 +3281,7 @@
     const fill = (tapT() - h.at0) / Math.max(0.01, h.fullAt - h.at0);
     if (fill < 0.6) { addText(e.x, e.y - 20, 'TOO SOON', P.soft, 13); feverMiss(); SFX('click'); return; }
     const perfect = Math.abs(off) <= RH.win() * 1.2;
+    rhGrade(perfect);
     const good = perfect || Math.abs(off) <= RH.ok() || fill >= 0.85;
     const k = (perfect ? 1 : good ? 0.6 : 0.3) * (hasMod('drillbit') ? 1.3 : 1);
     const dmg = e.d.boss ? e.maxHp * (perfect ? 0.1 : 0.05) * k : Math.max(rhythmDmg(3) * k, e.maxHp * 1.2 * k);
@@ -3333,6 +3345,7 @@
     G.slash = null;
     const off = beatOff(tapT());
     const perfect = off <= RH.win() * 1.3;
+    rhGrade(perfect);
     let n = 0;
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.under) return;
@@ -3468,6 +3481,7 @@
     const e = w.e;
     const u = w.t / w.life;
     const perfect = u >= SK.weakPerfect();
+    rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
     const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1);
@@ -3582,6 +3596,7 @@
       return true;
     }
     const perfect = u >= SK.parryPerfect();
+    rhGrade(perfect);
     if (perfect) perfectTap(mx, my);
     m.onDone = null;
     m.life = 0;
@@ -4182,7 +4197,7 @@
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     teachOnce('rig_perk_taught', '<b>Perks</b> last the whole run.');
-    $('reward-kicker').textContent = `BOSS DOWN · WAVE ${G.wave}`;
+    $('reward-kicker').innerHTML = `BOSS DOWN · WAVE ${G.wave}${gradeHtml()}`;
     $('reward-title').textContent = 'Pick a perk';
     $('btn-reroll').classList.add('hidden');
     $('btn-pass').classList.add('hidden');
@@ -4394,7 +4409,7 @@
     $('btn-reroll').classList.toggle('hidden', !G.rerolls);
     $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
     $('btn-pass').classList.toggle('hidden', !!G.tut);
-    $('reward-kicker').textContent = `WAVE ${G.wave} CLEARED`;
+    $('reward-kicker').innerHTML = `WAVE ${G.wave} CLEARED${gradeHtml()}`;
     const next = G.plan;
     // the rig aims itself, so the next wave's direction order isn't shown as text (the edge arrows number the packs)
     $('reward-next').innerHTML = next.boss ? '<span class="boss-dir">BOSS NEXT</span>' : '';

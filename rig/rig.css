@@ -709,3 +709,15 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 #hz-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
 #hz-list .hz-chip { padding: 10px 8px; font-size: 1.05rem; min-width: 0; text-align: center; }
 #hz-list .hz-chip.on:not(.hard) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* Rhythm grade on the wave-clear kicker */
+.grade { display: inline-grid; place-items: center; width: 1.9em; height: 1.9em; margin: -0.5em 0 -0.4em 8px; vertical-align: middle; border-radius: 8px;
+  font-family: var(--fh); font-size: 1.45rem; font-weight: 800; letter-spacing: 0; color: #1E1A17; border: 2px solid #1E1A17; transform: rotate(-6deg);
+  animation: grade-pop 0.5s 0.3s cubic-bezier(.2,1.6,.4,1) backwards; }
+.grade.g-S { background: linear-gradient(135deg, #FFF3B0, #FFC24A); box-shadow: 0 0 14px rgba(255,214,107,0.8); }
+.grade.g-A { background: #8FE3A8; }
+.grade.g-B { background: #A8ECFF; }
+.grade.g-C { background: #D8D2C8; }
+.grade-sub { margin-left: 8px; font-size: 0.85em; color: var(--accent); }
+@keyframes grade-pop { from { transform: rotate(-6deg) scale(0); } }
+@media (prefers-reduced-motion: reduce) { .grade { animation: none; } }
