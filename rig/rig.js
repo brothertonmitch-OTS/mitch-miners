@@ -3077,7 +3077,7 @@
   // big tap targets go on enemies well inside the screen (clear of the HUD, edge arrows and Overdrive button)
   function inSafeView(e) { const p = toScreen(e.x, e.y); return p.x > 70 && p.x < innerWidth - 70 && p.y > 170 && p.y < innerHeight - 180; }
   function startRoll() {
-    G.rhFlash = 1;
+    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
     const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
@@ -3188,7 +3188,7 @@
   }
   // TAP SEQUENCE: 4 notes on an arc, one per beat
   function startSeq() {
-    G.rhFlash = 1;
+    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
     const n = hasMod('encore') ? 5 : 4;
     const bl = beatLenG();
     const step = bl < 0.36 ? bl * 2 : bl; // fast tracks: every other beat
@@ -3235,7 +3235,7 @@
   }
   // HOLD TARGET: press, keep holding while the ring fills, let go on the beat when it's full
   function startHold() {
-    G.rhFlash = 1;
+    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
     const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8 && inSafeView(e));
     if (!pool.length) return;
     pool.sort((a, b) => b.maxHp - a.maxHp);
@@ -3295,7 +3295,7 @@
     return best;
   }
   function startSlash() {
-    G.rhFlash = 1;
+    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
     const b = slashPick();
     if (!b) return;
     G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 5.5 : 4.5 };

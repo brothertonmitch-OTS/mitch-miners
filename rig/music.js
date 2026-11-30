@@ -246,6 +246,13 @@
     tone(f, 'triangle', t, 0.55, 0.14);
     tone(f * 2, 'sine', t, 0.28, 0.05);
   }
+  // a snare pickup on the next four 16ths: the "here it comes" cue when a rhythm special starts
+  function fill() {
+    if (!cur || !audible()) return;
+    const sl = stepLen();
+    const k = Math.ceil((now() - t0) / sl + 0.05);
+    for (let i = 0; i < 4; i++) noise(t0 + (k + i) * sl, 0.07, 0.1 + i * 0.05, 2000 + i * 300, 0.9);
+  }
   function stop(mode) {
     cur = null;
     fever = false;
@@ -270,7 +277,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime,
+    start, stop, toBeat, phase, phaseAt, latency, chime, fill,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,
