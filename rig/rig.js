@@ -724,7 +724,7 @@
   // HP ramps from ×hp at wave 1 to ×(hp + ramp) at wave 15 (late waves are where an auto-aiming rig is strongest)
   let CHALLENGE = { hp: 1.25, ramp: 1.0, dmg: 1.6 };
   // enemies get clearly faster every wave
-  const SPD_MUL = [1].concat(Array.from({ length: WAVES }, (_, k) => +(0.7 + k * 0.055).toFixed(3)));
+  const SPD_MUL = [1].concat(Array.from({ length: WAVES }, (_, k) => +(0.63 + k * 0.05).toFixed(3)));
   const ROSTER = rosterFrom(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp'], ['mortar_crab', 'shield_drone', 'swarm_brooder'], ['laser_sentinel', 'shield_golem', 'quantum_stalker']);
 
   // ---- Canvas & view --------------------------------------------------------------------
@@ -3235,7 +3235,9 @@
     let bl = 0.5; try { bl = window.RigMusic.beatLen(); } catch (e) { /* default */ }
     const unit = bl < 0.36 ? 2 : 1; // fast songs: count in half time
     const cnt = bl * unit; // one count of the 4-count phrase
-    const pats = ECHO_PATS.filter((pt) => cnt >= 0.42 || pt.every((v) => v % 1 === 0));
+    const hard = !!(G.hz && G.hz.level);
+    // Normal: whole counts only and simpler shapes; Challenge: everything (off-beats when the tempo allows)
+    const pats = ECHO_PATS.filter((pt) => (hard ? cnt >= 0.42 : pt.length <= 3) || pt.every((v) => v % 1 === 0)).filter((pt) => hard || pt.every((v) => v % 1 === 0));
     const pat = pick(pats);
     const call0 = barAt(1.0);
     const resp0 = call0 + 4 * cnt;
@@ -3259,7 +3261,7 @@
       G.rings.push({ x: ec.x, y: ec.y, r: 20, maxR: 64, life: 0.35, max: 0.35, col: ECHO_COL });
     }
     ec.notes.forEach((n) => {
-      if (!n.res && RT() > n.at + RH.ok()) { n.res = 'miss'; ec.clean = false; feverMiss(); addText(ec.x, ec.y - 40, 'MISS', P.soft, 13); }
+      if (!n.res && RT() > n.at + RH.ok() * 1.3) { n.res = 'miss'; ec.clean = false; feverMiss(); addText(ec.x, ec.y - 40, 'MISS', P.soft, 13); }
     });
     if (ec.notes.every((n) => n.res)) {
       if (ec.clean) {
@@ -3283,8 +3285,9 @@
     if (t < ec.resp0 - RH.ok()) { SFX('click'); return true; } // still the rig's turn: listen
     let best = null; let bo = 1e9;
     ec.notes.forEach((n) => { if (!n.res && Math.abs(t - n.at) < bo) { bo = Math.abs(t - n.at); best = n; } });
-    if (!best || bo > RH.ok()) { ec.clean = false; addText(ec.x, ec.y - 40, 'OFF BEAT', P.danger, 13); SFX('click'); return true; }
-    const perfect = bo <= RH.win();
+    const easy = !(G.hz && G.hz.level);
+    if (!best || bo > RH.ok() * (easy ? 1.3 : 1)) { SFX('click'); return true; } // stray taps don't count against you
+    const perfect = bo <= RH.win() * (easy ? 1.5 : 1.2);
     rhGrade(perfect);
     best.res = perfect ? 'perfect' : 'hit';
     if (!perfect) ec.clean = false;
@@ -5310,6 +5313,7 @@
     return [];
   }
   function drawDangerWedges() {
+    if (!SHOW_LANES) return; // the rig aims itself now, so incoming-pack lanes are off (user request, PC build #8)
     dangerList().forEach((w) => {
       const a = w.dir.ang;
       const half = 0.38;
@@ -6927,7 +6931,9 @@
       ctx.globalAlpha = 1;
     });
   }
+  const SHOW_LANES = false;
   function drawEdgeArrows() {
+    if (!SHOW_LANES) return;
     let list = [];
     if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ a: p.dir.ang, label: p.boss ? 'BOSS' : '', big: p.boss }));
     else if ((G.state === 'reward' || G.state === 'placing') && G.plan) {
@@ -7070,17 +7076,18 @@
   function drawBossBar() {
     const b = G.bossBar;
     if (!b || b.hp <= 0) return;
+    // a slim strip on the bottom edge (it used to be a big box over the field): name + thin bar
     const narrow = W < 640;
-    const w = narrow ? W - 40 : Math.min(520, W - 300);
-    const x = (W - w) / 2;
-    const y = narrow ? H - 172 : H - 52; // phones: above the Overdrive button and the dial
-    ctx.fillStyle = INK_STYLE ? 'rgba(58,42,34,0.92)' : 'rgba(18,54,101,0.92)';
-    ctx.fillRect(x - 10, y - 24, w + 20, 46);
-    ctx.strokeStyle = P.danger; ctx.lineWidth = 2; ctx.strokeRect(x - 10, y - 24, w + 20, 46);
-    ctx.fillStyle = P.danger; ctx.font = "700 16px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(b.d.name, x, y - 7);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, w, 10);
-    ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * (b.hp / b.maxHp), 10);
+    const x = narrow ? 150 : (W - Math.min(420, W - 300)) / 2;
+    const w = narrow ? W - x - 16 : Math.min(420, W - 300);
+    const y = H - 14;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * clamp(b.hp / b.maxHp, 0, 1), 6);
+    ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(b.d.name, x, y - 4);
+    ctx.fillStyle = '#FFB3B0'; ctx.fillText(b.d.name, x, y - 4);
+    ctx.restore();
   }
   // screen-space lighting: vignette, a light pool around the rig, danger pulses
   // the light changes over a run: cool start, warm dusk by the last wave, deep night in Endless
@@ -7662,7 +7669,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30a';
+  const NEWS_VER = '2026-11-30b';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7672,10 +7679,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>New: Echo.</b> Listen to the teal pad, then tap the rhythm back.</li>
-      <li><b>Holds</b> now fill on beat 1 or 3.</li>
-      <li><b>Wave bar</b> shows each incoming pack.</li>
-      <li><b>Rig picker</b> shows every rig's hull.</li>
+      <ul><li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
+      <li><b>New: Echo.</b> Listen to the teal pad, then tap the rhythm back.</li>
+      <li><b>Rig picker</b> shows every rig's hull. <b>Holds</b> fill on beat 1 or 3.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
