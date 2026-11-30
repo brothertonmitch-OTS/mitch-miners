@@ -44,15 +44,17 @@
   const tapT = () => (tapRT != null ? tapRT : RT());
   const stampTap = (ev) => { tapRT = RT() - (ev && ev.timeStamp ? Math.max(0, Math.min(0.2, (performance.now() - ev.timeStamp) / 1000)) : 0); };
   const halfBeats = () => { try { return window.RigMusic.beatLen() > 0.56; } catch (e) { return false; } }; // slow tracks use half-beats
+  const beatLenS = () => { try { return window.RigMusic.beatLen(); } catch (e) { return 0.5; } }; // the song's real beat
   const beatLenG = () => { try { const bl = window.RigMusic.beatLen(); return halfBeats() ? bl / 2 : bl; } catch (e) { return 0.5; } };
   // the rhythm-clock time of the first beat at least `lead` seconds away
-  const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), halfBeats() ? 0.5 : 1); } catch (e) { return RT() + lead; } };
+  // always a real beat of the song (slow songs used to land targets on the off-beat "and", which felt off)
+  const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 1); } catch (e) { return RT() + lead; } };
   const beatIn = (lead) => beatAt(lead) - RT(); // seconds from now until that beat
   const halfBarAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 2); } catch (e) { return beatAt(lead); } }; // next beat 1 or 3
   const barAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 4); } catch (e) { return beatAt(lead); } }; // next bar start
   // how far (seconds) a rhythm-clock time is from the nearest beat
   // signed: + = after the nearest beat (late), − = before it (early)
-  const beatSigned = (t, full) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats() && !full) p = (p * 2) % 1; return (p < 0.5 ? p : p - 1) * (full ? window.RigMusic.beatLen() : beatLenG()); } catch (e) { return 0; } };
+  const beatSigned = (t) => { try { const p = window.RigMusic.phaseAt(t); return (p < 0.5 ? p : p - 1) * beatLenS(); } catch (e) { return 0; } };
   const heardPhase = () => window.RigMusic.phaseAt(window.RigMusic.now() - LAT());
   const gridPulse = () => { try { if (!window.RigMusic.playing()) return 0; return Math.pow(1 - heardPhase(), 4); } catch (e) { return 0; } };
   const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - heardPhase(), 3) : 0; } catch (e) { return 0; } };
@@ -2745,7 +2747,7 @@
       m.synced = true; m.rt = true;
       const ub = (SK.parryPerfect() + 1) / 2;
       const tPerf = m.life - (1 - ub) * m.max;
-      const tb = beatIn(Math.max(0.3, tPerf - beatLenG() / 2));
+      const tb = beatIn(Math.max(0.3, tPerf - beatLenS() / 2));
       m.life += tb - tPerf;
       if (m.life > m.max) m.max = m.life;
     });
@@ -3527,11 +3529,11 @@
     if (!crossed) return false;
     G.slash = null;
     // judged on the song's real beats (half-beats on slow songs left no room to miss: the window was wider than the gap)
-    const sOff = beatSigned(tapT(), true);
+    const sOff = beatSigned(tapT());
     const off = Math.abs(sOff);
     const perfect = off <= RH.win() * 1.1;
     rhGrade(perfect);
-    if (off < window.RigMusic.beatLen() * 0.3) learnTiming(sOff); // far from any beat could be either side, so it doesn't teach
+    if (off < beatLenS() * 0.3) learnTiming(sOff); // far from any beat could be either side, so it doesn't teach
     let n = 0;
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.under) return;
@@ -7922,7 +7924,7 @@
       case 'hold': return o.down ? null : 0.12;
       case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
       case 'weak': return Math.abs(SK.weakPerfect() * o.life - o.t);
-      case 'slash': return Math.abs(beatSigned(now, true));
+      case 'slash': return Math.abs(beatSigned(now));
       case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
       case 'tick': case 'meteor': case 'shell': return null; // mouse
       default: return null;
@@ -8110,8 +8112,8 @@
   function shiftRhythm(d) {
     G.lastRT = null;
     if (!(d > 0)) return;
-    const bl = beatLenG();
-    moveRhythm(Math.ceil(d / bl) * bl);
+    const bar = beatLenS() * 4; // whole bars, so sequences still start on beat 1 and holds still fill on beat 1 or 3
+    moveRhythm(Math.ceil(d / bar) * bar);
   }
   // move every live rhythm time by `sh` seconds (pause catch-up, or the music clock switching when phone audio wakes)
   function moveRhythm(sh) {
