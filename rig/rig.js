@@ -239,6 +239,8 @@
     bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 6', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
     overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
+    conductor: { name: 'Conductor', icon: ['metro', 2], hp: 480, start: ['cannon', null, 'metro'], how: 'Start Fever 3 times in one run', blurb: 'The band leader. Lives for PERFECTs and Fever.' },
+    alchemist: { name: 'Alchemist', icon: ['acid', 2], hp: 470, start: ['cannon', null, 'acid'], how: 'Evolve Acid, Flame or Frost', blurb: 'The chemist. Soak, burn and freeze them, then watch them melt.' },
     golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'The show-off. Starts with a Gatling Rig already evolved.' },
     navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 25 Perfects in one run', blurb: 'The sniper. Hits harder up front, and every PERFECT tap pays extra ore.' },
     trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'The field engineer. Turrets, mines and pylons out in the dig site.' }
@@ -249,25 +251,29 @@
   // ---- Rig identities: every rig has a signature trait, specialty parts (offered more often, with a twist only
   // that rig gets) and two rig-only boss perks (see PERKS, `rig:`), so each one pushes toward its own kind of build
   const IDENT = {
-    prospector: { trait: ['Prospector’s Eye', 'Mix bonuses need one fewer part type.'],
+    prospector: { plan: 'Mix lots of different parts for Mix bonuses.', trait: ['Prospector’s Eye', 'Mix bonuses need one fewer part type.'],
       spec: { cannon: { txt: 'shots pierce one extra enemy', pierce: 1 }, magnet: { txt: 'its ore bonus is doubled', magnet2: 1 } } },
-    bastion: { trait: ['Mirror Plating', 'Shields bounce shots back. +40 hull each.'],
+    bastion: { plan: 'Build a wall of Shields and Repair Bays and outlast everything.', trait: ['Mirror Plating', 'Shields bounce shots back. +40 hull each.'],
       spec: { shield: { txt: 'bounces shots back from level 1, +40 hull', reflect: 1 }, repair: { txt: 'repairs 40% faster', rate: 0.4 } } },
-    overclocker: { trait: ['Redline', 'Overdrive needs 30% less ore. Charged = fire faster.'],
+    overclocker: { plan: 'Hoard ore and fire Overdrive often.', trait: ['Redline', 'Overdrive needs 30% less ore. Charged = fire faster.'],
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
-    tinker: { trait: ['Tinkerer', '4 cards to pick from. Every 4th part arrives a level up.'],
+    tinker: { plan: 'Let Drones and Gravity Wells do the work.', trait: ['Tinkerer', '4 cards to pick from. Every 4th part arrives a level up.'],
       spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
-    navigator: { trait: ['Spotlight', 'Front slots hit 25% harder. PERFECT gives +2 ore.'],
+    navigator: { plan: 'Hit PERFECTs; put Lasers and Rockets up front.', trait: ['Spotlight', 'Front slots hit 25% harder. PERFECT gives +2 ore.'],
       spec: { laser: { txt: 'charges and fires 30% faster', rate: 0.3, charge: 0.6 }, rocket: { txt: 'fires one extra rocket', rockets: 1 } } },
-    trapper: { trait: ['Fieldcraft', 'Starts with a Sentry and Mine. Stronger field defenses.'],
+    trapper: { plan: 'Build out into the field with Sentries, Mines and Pylons.', trait: ['Fieldcraft', 'Starts with a Sentry and Mine. Stronger field defenses.'],
       spec: { sentry: { txt: 'reaches 25% further', range: 0.25 }, mine: { txt: 'blasts set enemies on fire', burn: 1 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 } } },
-    contractor: { trait: ['Reputation', 'A contract every wave, paying double. Each one done: +6% damage.'],
+    contractor: { plan: 'Take every contract; Mortars and Flak for big booms.', trait: ['Reputation', 'A contract every wave, paying double. Each one done: +6% damage.'],
       spec: { mortar: { txt: 'blasts are 30% bigger', blast: 0.3 }, flak: { txt: 'fires 3 extra pellets', pellets: 3 } } },
-    pulsar: { trait: ['Nova', 'Repulse recharges 2× faster and hits harder.'],
+    pulsar: { plan: 'Let them close in, then Repulse. Shockwave and Frost hold them.', trait: ['Nova', 'Repulse recharges 2× faster and hits harder.'],
       spec: { quake: { txt: 'reaches 20% further', qr: 0.2 }, frost: { txt: 'slows 15% more', slow: 0.15 } } },
-    daredevil: { trait: ['Adrenaline', 'Combo makes parts fire faster (up to +40%).'],
+    daredevil: { plan: 'Fight up close and keep the combo alive.', trait: ['Adrenaline', 'Combo makes parts fire faster (up to +40%).'],
       spec: { saw: { txt: 'hurls saw discs from level 2', disc: 1 }, flame: { txt: 'burns last 50% longer', burnT: 0.5 } } },
-    golden: { trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
+    conductor: { plan: 'Hit every beat, stack rhythm parts and live in Fever.', trait: ['Showtime', 'Fever needs 3 fewer PERFECTs and lasts 3s longer.'],
+      spec: { reso: { txt: 'hits 40% harder', dmg: 0.4 }, ricochet: { txt: 'fires 25% faster', rate: 0.25 } } },
+    alchemist: { plan: 'Mix Acid, Flame and Frost: each one makes the others hurt more.', trait: ['Catalyst', 'Burning, soaked or slowed enemies take 25% more damage.'],
+      spec: { acid: { txt: 'sprays 30% faster', rate: 0.3 }, flame: { txt: 'hits 25% harder', dmg: 0.25 }, frost: { txt: 'reaches 25% further', range: 0.25 } } },
+    golden: { plan: 'Evolve parts fast: every evolution heals.', trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
       spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
   };
   const specOf = (type) => (G && G.rigId && IDENT[G.rigId] && IDENT[G.rigId].spec[type]) || null;
@@ -275,7 +281,8 @@
   const isRig = (id) => !!(G && G.rigId === id);
   // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
   const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
-  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden'];
+  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'golden'];
+  const DAILY_RIGS = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
@@ -519,7 +526,7 @@
     let h = 7;
     for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const r = seeded(h);
-    return { key, seed: h, rig: RIG_ORDER[Math.floor(r() * RIG_ORDER.length)], site: DAILY_SITES[Math.floor(r() * DAILY_SITES.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
+    return { key, seed: h, rig: DAILY_RIGS[Math.floor(r() * DAILY_RIGS.length)], site: DAILY_SITES[Math.floor(r() * DAILY_SITES.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
   }
   // Weekly Gauntlet: one seeded run per week (Monday to Sunday) on Hazard 3 with TWO twists stacked
   function weekKey(d = new Date()) { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return `W${todayKey(m)}`; }
@@ -527,7 +534,7 @@
     let h = 11;
     for (const c of key) h = (h * 37 + c.charCodeAt(0)) >>> 0;
     const r = seeded(h);
-    const rig = RIG_ORDER[Math.floor(r() * RIG_ORDER.length)];
+    const rig = DAILY_RIGS[Math.floor(r() * DAILY_RIGS.length)];
     const site = DAILY_SITES[Math.floor(r() * DAILY_SITES.length)];
     const i1 = Math.floor(r() * DAILY_MODS.length);
     let i2 = Math.floor(r() * (DAILY_MODS.length - 1));
@@ -976,7 +983,9 @@
   }
   function feverMiss() { if (!(G.fever > 0)) G.fstreak = 0; }
   function startFever() {
-    G.fever = G.feverMax = SK.feverLen + (hasMod('longfever') ? 3 : 0);
+    G.fever = G.feverMax = SK.feverLen + (hasMod('longfever') ? 3 : 0) + (isRig('conductor') ? 3 : 0);
+    G.fevers = (G.fevers || 0) + 1;
+    if (G.fevers >= 3) unlock('rig', 'conductor');
     G.fstreak = 0;
     G.fevers = (G.fevers || 0) + 1;
     banner('FEVER!', 'good');
@@ -1181,6 +1190,7 @@
     if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
     if (e.shell) { e.shellHp -= dmg; dmg *= 0.25; e.shellHit = 0.1; if (e.shellHp <= 0) crackShell(e, false); }
     if (e.acidUntil > G.t) dmg *= 1 + (e.acidAmp || 0.25);
+    if (isRig('alchemist') && (e.burnT > 0 || e.acidUntil > G.t || e.slowT > 0)) dmg *= 1.25;
     if ((e.giant || e.elite || e.d.boss) && hasMod('slayer')) dmg *= 1.3;
     if (hasPerk('lucky') && Math.random() < 0.12) { dmg *= 2; crit = true; }
     if (hasPerk('closecall') && e.x * e.x + e.y * e.y < 230 * 230) dmg *= 1.3;
@@ -2620,7 +2630,7 @@
   // Skill (not kills) is now the main way to charge Overdrive.
   const SK = {
     weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
-    feverNeed: () => (G.chill ? 6 : 8) - (hasMod('fevchip') ? 2 : 0),
+    feverNeed: () => (G.chill ? 6 : 8) - (hasMod('fevchip') ? 2 : 0) - (isRig('conductor') ? 3 : 0),
     feverLen: 7,
     weakLife: () => (G.chill ? 2.3 : Math.max(1.2, 1.7 - ST() * 0.03)),
     parryOpen: () => (G.chill ? 0.25 : 0.4), // fraction of the warning after which a tap parries
@@ -4419,6 +4429,7 @@
       const mixHit = !d.field && !types.has(type) && MIX.find((m) => m.n === types.size + 1 + (isRig('prospector') ? 1 : 0));
       let linkHtml = '';
       const sp = specOf(type);
+      if (sp && !d.field || sp && isRig('trapper')) { tag += `<span class="tag pick">★ ${RIGS[G.rigId].name}</span>`; cls += ' spec-pick'; }
       if (type === G.hot) linkHtml = '<div class="link hot">🔥 Hot: +25% damage</div>';
       else if (sp) linkHtml = `<div class="link spec">★ ${sp.txt[0].toUpperCase() + sp.txt.slice(1)}</div>`;
       else if (mixHit) linkHtml = `<div class="link mix">◆ ${mixHit.txt}</div>`;
@@ -4563,6 +4574,7 @@
     addText(w.x, w.y - 38, `${evo.name.toUpperCase()}!`, P.gold, 19);
     G.evolved = (G.evolved || 0) + 1;
     p.evoT = 1.6;
+    if (['acid', 'flame', 'frost'].includes(p.type)) unlock('rig', 'alchemist');
     if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
     G.zoomPunch = 0.07;
     setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
@@ -5324,6 +5336,24 @@
         ctx.beginPath(); ctx.moveTo(R0 - 2, -6); ctx.quadraticCurveTo(R0 + 6 * f, -5, R0 + 12 * f, 0); ctx.quadraticCurveTo(R0 + 5 * f, 1, R0 + 7 * f, 5); ctx.quadraticCurveTo(R0 + 2, 4, R0 - 2, 6); ctx.closePath();
         ctx.fillStyle = '#FF5A3C'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.beginPath(); ctx.moveTo(R0, -2); ctx.quadraticCurveTo(R0 + 5 * f, -1, R0 + 7 * f, 1); ctx.quadraticCurveTo(R0 + 3, 2, R0, 2); ctx.fillStyle = '#FFC34A'; ctx.fill(); ctx.restore(); });
+    } else if (id === 'conductor') { // music notes on the rim that hop on the beat
+      const bp = beatPulse();
+      gaps.forEach((a, k) => { ctx.save(); ctx.rotate(a); ctx.translate(R0 + 4, 0); ctx.rotate(-a + Math.PI / 2 * 0); ctx.rotate(a + Math.PI / 2);
+        const s2 = 1 + (k % 2 ? bp : 1 - bp) * 0.25;
+        ctx.scale(s2, s2);
+        ctx.fillStyle = k % 2 ? P.gold : '#B9A2FF'; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(-2, 3, 3.4, 2.6, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(1.2, 2.5); ctx.lineTo(1.2, -6); ctx.lineTo(5, -4.5); ctx.stroke();
+        ctx.restore(); });
+    } else if (id === 'alchemist') { // glowing vials: acid green, flame orange, frost blue
+      const cols = ['#9BE15D', '#FF8A3C', '#8FE3FF'];
+      gaps.forEach((a, k) => { const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3); const c = cols[k % 3];
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(x, y, 9, c === '#9BE15D' ? '155,225,93' : c === '#FF8A3C' ? '255,138,60' : '143,227,255', 0.35 + Math.sin(t * 3 + k) * 0.15); ctx.restore();
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+        ctx.fillStyle = c; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(0, 1.5, 3.6, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = GFX.metalL; ctx.fillRect(-1.3, -5, 2.6, 3.5); ctx.strokeRect(-1.3, -5, 2.6, 3.5);
+        ctx.restore(); });
     }
     ctx.restore();
   }
@@ -7425,7 +7455,8 @@
     const d = IDENT[id];
     if (!d) return '';
     return `<span class="rig-ident"><span><i>★ ${d.trait[0]}</i> ${d.trait[1]}</span>`
-      + `<span class="spec-icons"><i>Best with</i> ${Object.entries(d.spec).map(([k, v]) => `<img src="${partIcon(k, 1)}" alt="${PARTS[k].name}" title="${PARTS[k].name}: ${v.txt}">`).join('')}</span></span>`;
+      + (d.plan ? `<span class="ri-plan">${d.plan}</span>` : '')
+      + `<span class="ri-best"><i>BEST PARTS</i>${Object.entries(d.spec).map(([k, v]) => `<span class="ri-part"><img src="${partIcon(k, 1)}" alt=""><b>${PARTS[k].name}</b><em>${v.txt}</em></span>`).join('')}</span></span>`;
   }
   function renderRigPicker() {
     const sv = loadSave();
@@ -7444,7 +7475,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29s';
+  const NEWS_VER = '2026-11-29t';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7454,9 +7485,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>New enemy: Fuse Tick.</b> A walking bomb. Tap it to blow up its friends.</li>
-      <li><b>Bosses go out with a bang.</b></li>
-      <li><b>New mod: Geode Shells.</b> Cracked shells explode.</li>
+      <ul><li><b>Rhythm locked to the music.</b> Bigger targets, more of them. Check <b>Beat sync</b> in settings.</li>
+      <li><b>Two new rigs: Conductor and Alchemist.</b> Each rig now shows its best parts.</li>
+      <li><b>On a computer?</b> Play the rhythm with your keyboard.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }

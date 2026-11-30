@@ -689,3 +689,16 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .sync-dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); opacity: 0.45; }
 .sync-dots i.on { background: var(--accent); border-color: var(--accent); opacity: 1; }
 #sync .title-actions { justify-content: center; }
+
+/* Rig build panel: the game plan and the rig's best parts, big and clear */
+.rig-ident .ri-plan { color: var(--line); font-weight: 600; margin: 2px 0; }
+.rig-ident .ri-best { display: grid; gap: 4px; margin-top: 2px; }
+.rig-ident .ri-best > i { margin: 0; }
+.rig-ident .ri-part { display: grid; grid-template-columns: 34px auto 1fr; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rig-ident .ri-part img { width: 34px; height: 34px; }
+.rig-ident .ri-part b { font-family: var(--fh); font-weight: 600; font-size: 1rem; white-space: nowrap; }
+.rig-ident .ri-part em { font-style: normal; color: var(--soft); font-size: 0.85em; }
+/* Reward cards: the rig's own parts wear a gold ribbon and border */
+.reward-card .tag.pick { right: auto; left: 10px; background: linear-gradient(90deg, #FFE28A, #FFC24A); color: #1E1A17; font-weight: 700; }
+.reward-card.spec-pick { border-color: var(--accent) !important; box-shadow: 0 0 0 1.5px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
