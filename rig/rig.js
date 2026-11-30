@@ -386,10 +386,10 @@
     if (tw.fx.hull) { G.rig.maxHp = Math.round(G.rig.maxHp * tw.fx.hull); G.rig.hp = G.rig.maxHp; }
     if (tw.fx.freeReroll) G.rerolls += tw.fx.freeReroll;
   }
-  const runDrawHtml = () => `<div class="draw"><div class="draw-h">This run</div>`
-    + `<div><span>Twist</span><p><b>${G.twist.name}.</b> ${G.twist.desc}</p></div>`
-    + `<div><span>Hot</span><p>${PARTS[G.hot].name} +25%</p></div>`
-    + `<div><span>Missing</span><p>${PARTS[G.banned].name}</p></div></div>`;
+  // the run's draw in two short lines: the twist, then the hot part and the missing part as icon chips
+  const runDrawHtml = () => `<div class="draw"><p><b>${G.twist.name}.</b> ${G.twist.desc}</p>`
+    + `<div class="draw-chips"><span class="hot"><img src="${partIcon(G.hot, 1)}" alt="">${PARTS[G.hot].name} <b>+25%</b></span>`
+    + `<span class="miss"><img src="${partIcon(G.banned, 1)}" alt=""><s>${PARTS[G.banned].name}</s></span></div></div>`;
   // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
   const PAINTS = [
     { id: 'factory', name: 'Factory', lvl: 1 },
@@ -5551,8 +5551,10 @@
     ctx.lineWidth = 6;
     ctx.strokeStyle = P.faint;
     ctx.beginPath(); ctx.arc(0, 0, HULL_R + 9, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = pct > 0.6 ? P.good : (pct > 0.3 ? P.gold : P.danger);
+    ctx.strokeStyle = G.thumbTint || (pct > 0.6 ? P.good : (pct > 0.3 ? P.gold : P.danger)); // picker thumbnails: the rig's colour
+    if (G.thumbTint) ctx.lineWidth = 9;
     ctx.beginPath(); ctx.arc(0, 0, HULL_R + 9, -Math.PI / 2, -Math.PI / 2 + TAU * pct); ctx.stroke();
+    if (G.thumbTint && G.rigId === 'contractor') { ctx.setLineDash([7, 7]); ctx.lineCap = 'butt'; ctx.strokeStyle = '#1E1A17'; ctx.stroke(); ctx.setLineDash([]); }
     ctx.lineCap = 'butt';
     drawBoostLinks();
     drawPartLinks();
@@ -7380,6 +7382,29 @@
     $('endscreen').classList.toggle('hidden', st !== 'over' && st !== 'won');
     $('pause').classList.toggle('hidden', st !== 'paused');
   }
+  // rig-picker portraits: each chip shows that rig's own hull and trim (cached per rig + art style)
+  // each rig's signature colour (matches its trim); a theme can set RIGS.<id>.tint instead
+  const RIG_TINT = { prospector: '#62D68A', bastion: '#C9D3E0', overclocker: '#FF8A3C', tinker: '#5ED1C0', golden: '#FFD24A', navigator: '#7FB2FF', trapper: '#D9A35B', contractor: '#FFE14A', pulsar: '#5FE3FF', daredevil: '#FF5A3C', conductor: '#B9A2FF', storm: '#7C8CFF', alchemist: '#B5E05D' };
+  const rigThumbs = {};
+  function rigThumb(id) {
+    const key = `${id}:${INK_STYLE ? 'i' : 'b'}`;
+    if (rigThumbs[key]) return rigThumbs[key];
+    const def = RIGS[id];
+    const slots = []; // just the hull: the trim is what tells rigs apart
+    const keepG = G; const keepCtx = ctx;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    try {
+      G = Object.assign({}, demoRig, { thumbTint: def.tint || RIG_TINT[id] || P.good, rigId: id, t: 1.3, slots, rig: { angle: -Math.PI / 2, vel: 0, hp: def.hp, maxHp: def.hp, drill: 0.6, hurtT: 0 }, paint: null, drones: [] });
+      ctx = c.getContext('2d');
+      ctx.translate(64, 64); ctx.scale(0.78, 0.78); ctx.beginPath(); ctx.arc(0, 0, 81, 0, TAU); ctx.clip();
+      drawRig();
+      rigThumbs[key] = c.toDataURL();
+    } catch (e) {
+      rigThumbs[key] = partIcon(def.icon[0], def.icon[1]);
+    } finally { G = keepG; ctx = keepCtx; }
+    return rigThumbs[key];
+  }
   function setDemoLoadout(def) {
     // the title rig is a trophy case: the rig's own start parts, then every evolution found, then basics
     const mk = (t, l) => ({ type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 });
@@ -7503,7 +7528,7 @@
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
-      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars" title="${sv.hzWin[id] >= 5 ? 'Won on Challenge' : 'Won'}">${sv.hzWin[id] >= 5 ? '★★' : '★'}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
+      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img class="rig-thumb" src="${rigThumb(id)}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars" title="${sv.hzWin[id] >= 5 ? 'Won on Challenge' : 'Won'}">${sv.hzWin[id] >= 5 ? '★★' : '★'}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
     $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)}`;

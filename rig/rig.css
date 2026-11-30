@@ -177,6 +177,10 @@ h1 span { color: var(--accent); }
   background: color-mix(in srgb, var(--bg) 35%, transparent); border: 2px solid color-mix(in srgb, var(--line) 28%, transparent); border-radius: 10px;
 }
 .rig-chip img { width: 40px; height: 40px; }
+.rig-chip img.rig-thumb { width: 52px; height: 52px; margin: -4px 0 -2px; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.3)); }
+.rig-chip.on img.rig-thumb { animation: rigthumb 9s linear infinite; }
+@keyframes rigthumb { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rig-chip.on img.rig-thumb { animation: none; } }
 .rig-chip b { font-family: var(--fh); font-weight: 600; font-size: 0.8rem; line-height: 1.1; text-align: center; }
 .rig-chip span { font-size: 0.66rem; color: var(--soft); line-height: 1.15; text-align: center; }
 .rig-chip.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -586,11 +590,15 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .reward-card .link.hot { color: #FF9A3C; }
 
 /* run info card (start of a run, or tap RUN on the HUD) */
-.coach .draw { text-align: left; display: grid; gap: 4px; }
-.coach .draw-h { font-family: var(--fh); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
-.coach .draw > div:not(.draw-h) { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; align-items: baseline; }
-.coach .draw span { font-family: var(--fh); font-weight: 600; font-size: 0.78em; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.coach .draw { text-align: left; display: grid; gap: 6px; }
 .coach .draw p { margin: 0; }
+.coach .draw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach .draw-chips span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 3px; border-radius: 999px; font-size: 0.85em; border: 1.5px solid currentColor; }
+.coach .draw-chips img { width: 22px; height: 22px; }
+.coach .draw-chips .hot { background: rgba(255,255,255,0.35); font-weight: 700; }
+.coach .draw-chips .hot b { color: #1f7a3a; }
+.coach .draw-chips .miss { opacity: 0.7; border-style: dashed; }
+.coach .draw-chips .miss img { filter: grayscale(1); }
 .hud-perks span.chip { width: auto; height: 20px; padding: 0 7px; border-radius: 10px; font-family: var(--fh); font-weight: 700; font-size: 0.66rem; letter-spacing: 0.08em; }
 /* phones: part cards stay short so all three fit without scrolling */
 @media (max-width: 640px) {
