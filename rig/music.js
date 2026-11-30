@@ -14,8 +14,35 @@
   //   bass: 16 tokens per bar: a scale step above the chord root, 'o' = root an octave up, '.' = rest
   //   lead: 64 tokens (4 bars) of scale degrees from the key (may be negative or above 7), '.' = rest
   //   leadB: optional second phrase (played every other loop)
+  //   '~' in a lead holds the note before it for another 16th (so hooks can sing)
   const T = (o) => o;
   const TRACKS = [
+    T({ id: 'pop', name: 'Pickaxe Pop', bpm: 120, key: 60, scale: MAJ, prog: [0, 4, 5, 3],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '....x.......x...' },
+      bass: '0 . 0 o . 0 0 . 0 . 0 o . 0 4 .', bassWave: 'square',
+      arp: true,
+      lead: '4 . 4 . 5 . 4 . 2 ~ ~ . 0 . 2 . 4 ~ ~ . . . . . 2 . 1 . 0 ~ ~ . 4 . 4 . 5 . 4 . 7 ~ ~ . 6 . 5 . 4 ~ ~ ~ ~ ~ . . . . . . . . . .',
+      leadB: '7 . 7 . 9 . 7 . 6 ~ 4 . 6 ~ 7 . 4 ~ ~ ~ . . 2 . 4 . 5 . 4 . 2 . 7 . 7 . 9 . 11 . 9 ~ 7 . 6 ~ 7 . 9 ~ ~ ~ 7 ~ ~ ~ . . . . . . . .',
+      leadWave: 'square' }),
+    T({ id: 'swing', name: 'Lantern Swing', bpm: 96, key: 57, scale: DOR, prog: [0, 3, 0, 4],
+      drums: { k: 'x.....x...x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . 0 . 4 o . 0 . . 0 . 3 4 .', bassWave: 'square',
+      lead: '0 . 2 3 . 4 . . 7 . 4 . . 3 2 . 0 ~ ~ . . . . . . . 0 . 2 . 3 . 4 . 3 2 . 0 . . -2 . 0 . . 2 3 . 2 ~ ~ ~ ~ . . . . . . . . . . .',
+      leadB: '7 . 7 6 . 4 . . 7 . 9 . . 7 6 . 4 ~ ~ . . . . . 3 . 4 . 6 . 7 . 9 . 7 6 . 4 . . 3 . 4 . . 2 0 . 0 ~ ~ ~ ~ ~ . . . . . . . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'geyser', name: 'Geyser Bounce', bpm: 132, key: 55, scale: MIN, prog: [0, 5, 3, 6],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', c: '....x.......x...' },
+      bass: '0 0 o 0 0 0 o 0 0 0 o 0 0 0 o 0', bassWave: 'sawtooth',
+      lead: '7 . 7 . 0 . 7 . 6 . 4 . 3 . 4 . 7 . 7 . 0 . 7 . 9 ~ ~ . 8 . 7 . 7 . 7 . 0 . 7 . 6 . 4 . 3 . 2 . 0 ~ ~ ~ . . . . 4 . 3 . 2 . 1 .',
+      leadB: '11 ~ ~ . 10 . 9 . 10 ~ ~ . 9 . 7 . 9 ~ ~ . 8 . 7 . 8 ~ ~ . 7 . 5 . 7 ~ 8 . 9 ~ 10 . 11 . 12 . 11 . 10 . 11 ~ ~ ~ ~ ~ ~ ~ . . . . . . . .',
+      leadWave: 'sawtooth' }),
+    T({ id: 'starlit', name: 'Starlit Shaft', bpm: 100, key: 54, scale: PEN, prog: [0, 0, 2, 1],
+      drums: { k: 'x.......x.x.....', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . . . 0 . 2 . 0 . . . 0 . 1 .', bassWave: 'triangle',
+      arp: true, pad: true,
+      lead: '2 . 3 . 4 ~ 3 . 2 . 1 . 2 ~ ~ . 1 . 0 . 1 ~ ~ . . . . . . . . . 2 . 3 . 4 ~ 5 . 6 ~ 5 . 4 ~ ~ . 3 ~ ~ ~ ~ ~ ~ . . . . . . . . .',
+      leadB: '5 . 5 . 6 ~ 5 . 4 . 3 . 4 ~ ~ . 3 . 2 . 1 ~ ~ . 0 . 1 . 2 . . . 5 . 5 . 6 ~ 7 . 8 ~ 7 . 6 ~ ~ . 5 ~ ~ ~ ~ ~ ~ ~ . . . . . . . .',
+      leadWave: 'triangle' }),
     T({ id: 'neon', name: 'Neon Drill', bpm: 110, key: 57, scale: MIN, prog: [0, 5, 2, 6],
       drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
       bass: '0 0 o 0 0 0 o 0 0 0 o 0 0 0 o 0', bassWave: 'sawtooth',
@@ -52,6 +79,12 @@
       leadWave: 'square' })
   ];
   const BOSS = [
+    T({ id: 'anthem', name: 'Iron Anthem', bpm: 140, key: 52, scale: MIN, prog: [0, 0, 5, 6], boss: true,
+      drums: { k: 'x.x.x...x.x.x...', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
+      bass: '0 0 0 0 0 0 0 0 1 1 1 1 0 0 o 0', bassWave: 'sawtooth',
+      lead: '0 . 0 . 7 . 0 . 6 . 0 . 4 . 3 . 0 . 0 . 7 . 0 . 8 ~ 7 . 6 . 4 . 0 . 0 . 7 . 0 . 6 . 0 . 9 . 8 . 7 ~ ~ ~ 6 ~ ~ ~ 4 ~ ~ ~ 3 ~ 2 .',
+      leadB: '7 ~ 7 . 9 . 10 . 9 ~ 7 . 6 . 7 . 4 ~ ~ ~ 3 . 4 . 6 ~ ~ ~ 7 . . . 7 ~ 7 . 9 . 10 . 12 ~ 11 . 10 . 9 . 10 ~ ~ ~ ~ ~ ~ ~ 7 . . . . . . .',
+      leadWave: 'square' }),
     T({ id: 'colossus', name: 'Colossus', bpm: 132, key: 50, scale: MIN, prog: [0, 0, 5, 6], boss: true,
       drums: { k: 'x...x...x...x.x.', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
       bass: '0 0 o 0 0 0 o 0 1 1 o 1 0 0 o 0', bassWave: 'sawtooth',
@@ -63,7 +96,7 @@
       lead: '11 . . . 10 . . . 11 . . . 10 . . . 9 . 8 . 7 . 8 . 9 . . . . . . . 11 . . . 10 . . . 12 . . . 11 . . . 10 . 9 . 8 . 7 . 8 . . . . . . .',
       leadWave: 'sawtooth' })
   ];
-  const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map((x) => (x === '.' ? null : x === 'o' ? 'o' : Number(x))); while (a.length < n) a.push(null); return a; };
+  const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map((x) => (x === '.' ? null : x === 'o' || x === '~' ? x : Number(x))); while (a.length < n) a.push(null); return a; };
   [...TRACKS, ...BOSS].forEach((t) => { t.bassP = parse(t.bass, 16); t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null; });
 
   const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -109,6 +142,7 @@
     fl.type = 'lowpass'; fl.frequency.value = type === 'sawtooth' ? (fever ? 2800 : 1900) : 3000;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    if (dur > 0.4) g.gain.linearRampToValueAtTime(vol * 0.7, t + dur * 0.55); // long held notes sing, then fade
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(fl); fl.connect(g); g.connect(outNode());
     o.start(t); o.stop(t + dur + 0.03);
@@ -162,10 +196,13 @@
     if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, tr.prog[bar] + k)), 'triangle', t, sl * 15, 0.06));
     const phrase = tr.leadBP && loop % 2 === 1 ? tr.leadBP : tr.leadP;
     const l = phrase[s % 64];
-    if (l !== null) {
+    if (typeof l === 'number') {
+      let hold = 0;
+      while (hold < 15 && phrase[(s + 1 + hold) % 64] === '~') hold++;
+      const len = sl * (1.8 + hold);
       const f = midiHz(tr.key + 12 + deg(tr, l));
-      tone(f, tr.leadWave, t, sl * 1.8, tr.leadWave === 'square' ? 0.12 : 0.15, 5);
-      tone(f, 'triangle', t, sl * 1.8, 0.08, -5);
+      tone(f, tr.leadWave, t, len, tr.leadWave === 'square' ? 0.12 : 0.15, 5);
+      tone(f, 'triangle', t, len, 0.08, -5);
       if (fever) tone(f * 2, 'triangle', t, sl * 1.2, 0.05);
     }
   }
