@@ -970,6 +970,7 @@
     if (hasMod('medic') && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 3); addText(0, -HULL_R - 22, '+3', P.good, 13); }
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
+    try { window.RigMusic.chime(G.fstreak || 0); } catch (e) { /* no music */ }
     resoBlast(1);
     if (hasPerk('lockon')) G.lockT = 4;
     const bonus = Math.round(((G.rigDef.readMul || 1) - 1) * 2 + (hasPerk('oracle') ? 2 : 0));

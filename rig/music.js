@@ -236,6 +236,16 @@
     tick();
     return tr;
   }
+  // PERFECT taps: a bright note in the song's key and current chord, climbing up the chord with the streak
+  function chime(n) {
+    if (!cur || !cur.prog || !audible()) return;
+    const t = getBus().ctx.currentTime + 0.004;
+    const bar = Math.floor(Math.max(0, now() - t0) / stepLen() / 16) % 4;
+    const up = [0, 2, 4, 7, 9, 11, 14][Math.max(0, n) % 7];
+    const f = midiHz(cur.key + 24 + deg(cur, cur.prog[bar] + up));
+    tone(f, 'triangle', t, 0.55, 0.14);
+    tone(f * 2, 'sine', t, 0.28, 0.05);
+  }
   function stop(mode) {
     cur = null;
     fever = false;
@@ -260,7 +270,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency,
+    start, stop, toBeat, phase, phaseAt, latency, chime,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,
