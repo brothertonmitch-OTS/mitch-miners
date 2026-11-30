@@ -7687,7 +7687,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30d';
+  const NEWS_VER = '2026-11-30e';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7697,7 +7697,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Calmer screen:</b> no damage-number clouds, fewer gold targets at once, more breathing room between specials.</li>
+      <ul><li><b>On a computer?</b> Rhythm is now one key: <b>Space</b> hits whatever is on the beat. E = Overdrive.</li>
+      <li><b>Calmer screen:</b> no damage-number clouds, fewer gold targets at once, more breathing room between specials.</li>
       <li><b>Music fixed on phones</b>, effects quieter so the beat comes through, and the game runs cooler.</li>
       <li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
       <li><b>More holds, drum rolls and slashes.</b></li>
@@ -7844,16 +7845,12 @@
   }
 
 
-  // ---- Keyboard rhythm mode (computers): every rhythm target wears a letter keycap; press it on the beat.
-  // Tap sequences use their number keys. The mouse still works for everything in this mode.
+  // ---- Keyboard rhythm mode (computers). The mouse still works for everything in this mode.
   let rhythmKeys = false;
   try {
     const v = localStorage.getItem('rig_input');
     rhythmKeys = v ? v === 'keys' : !!(window.matchMedia && matchMedia('(pointer: fine)').matches && !('ontouchstart' in window));
   } catch (e) { /* tap */ }
-  const KEY_POOL = ['f', 'j', 'k', 'l', 'g', 'h', 's', 'e']; // home row first; not P (pause), R (repulse), A/D, Space (Overdrive)
-  let keyMap = new WeakMap();
-  let keysTaught = false;
   // live targets a key can hit: [{ o, kind, x, y }] (positions in world space, for the keycap)
   function keyTargets() {
     const out = [];
@@ -7872,18 +7869,42 @@
     });
     return out;
   }
-  function keyOf(o, live) {
-    let k = keyMap.get(o);
-    if (k) return k;
-    const used = new Set(live.map((t) => keyMap.get(t.o)).filter(Boolean));
-    k = KEY_POOL.find((q) => !used.has(q));
-    if (k) keyMap.set(o, k);
-    return k;
+  // One-key rhythm (PC build #8; letters on every target felt awkward): Space (or J, F, K, D) hits whatever target is
+  // closest to its perfect moment. Hold the key for holds, mash it for drum rolls. One small "SPACE" tag shows what the
+  // next press will hit. E is Overdrive in this mode.
+  const RHYTHM_KEYS = [' ', 'j', 'f', 'k', 'd'];
+  let keysTaught = false;
+  // how long (seconds) until a target's perfect moment: 0 = now. null = pressing now would only waste it.
+  function keyWait(t, now) {
+    const o = t.o;
+    switch (t.kind) {
+      case 'roll': return -1; // mash
+      case 'seq': return Math.abs(o.at - now) <= RH.ok() * 1.2 ? Math.abs(o.at - now) - 0.05 : null;
+      case 'hold': return o.down ? null : 0.12;
+      case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
+      case 'weak': return Math.max(0, SK.weakPerfect() * o.life - o.t);
+      case 'slash': return beatOff(now);
+      case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
+      case 'tick': return 0.2 + Math.hypot(t.x, t.y) / 2000;
+      case 'meteor': return 0.35;
+      case 'shell': return 0.4;
+      default: return null;
+    }
+  }
+  function keyPick() {
+    const live = keyTargets();
+    const sq = G && G.seq; const n = sq && sq.notes[sq.i];
+    if (n) live.push({ o: n, kind: 'seq', x: n.x, y: n.y, r: 30 });
+    const now = RT();
+    let best = null; let bw = Infinity;
+    live.forEach((t) => { const w = keyWait(t, now); if (w !== null && w < bw) { bw = w; best = t; } });
+    return best;
   }
   function keyHit(t, ev) {
     stampTap(ev);
     const o = t.o;
-    if (t.kind === 'weak') hitWeak(o);
+    if (t.kind === 'seq') hitSeq(o);
+    else if (t.kind === 'weak') hitWeak(o);
     else if (t.kind === 'parry') parry(o);
     else if (t.kind === 'hold') { if (!o.down) holdPress(o); }
     else if (t.kind === 'slash') { // a key press counts as a swipe straight across the line
@@ -7899,44 +7920,35 @@
   }
   function rhythmKeyDown(ev, k) {
     if (!rhythmKeys || !G || G.state !== 'playing' || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
-    if (/^[1-9]$/.test(k)) { // tap sequence: press the number of the glowing note
-      const sq = G.seq; const n = sq && sq.notes[sq.i];
-      if (n && +k === sq.i + 1 && RT() >= n.at - n.lead) { stampTap(ev); hitSeq(n); return true; }
-      return false;
-    }
-    if (ev.repeat) return false;
-    const live = keyTargets();
-    const t = live.find((q) => keyMap.get(q.o) === k);
-    if (!t) return false;
-    keyHit(t, ev);
+    if (!RHYTHM_KEYS.includes(k)) return false;
+    if (ev.repeat) return true; // a held key is a hold, not a stream of taps
+    const t = keyPick();
+    if (t) keyHit(t, ev);
     return true;
   }
   function rhythmKeyUp(ev, k) {
-    if (!rhythmKeys || !G || !G.hold || !G.hold.down || keyMap.get(G.hold) !== k) return;
+    if (!rhythmKeys || !G || !G.hold || !G.hold.down || !RHYTHM_KEYS.includes(k)) return;
     stampTap(ev); holdRelease(false);
   }
-  // keycaps over the targets (world space, drawn after the rhythm layer)
+  // one small tag over the target the next press will hit (world space, drawn after the rhythm layer)
   function drawKeyCaps() {
-    if (!rhythmKeys) return;
-    const live = keyTargets();
-    if (!live.length) return;
-    if (!keysTaught) { keysTaught = true; teachOnce('rig_keys_taught', '<b>Press the letter</b> on each target, on the beat. Numbers for 1-2-3.'); }
-    const k = wtx() * 1.2;
-    const s = 15 * k;
+    if (!rhythmKeys || !G || G.state !== 'playing') return;
+    let t = keyPick();
+    if (!t && G.hold && G.hold.down) t = { x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r, kind: 'held' };
+    if (!t) return;
+    if (!keysTaught) { keysTaught = true; teachOnce('rig_keys1_taught', '<b>Space</b> hits whatever is on the beat. Hold it for holds, mash it for drums. <b>E</b> = Overdrive.'); }
+    const k = Math.max(1.1, wtx() * 1.6);
+    const label = t.kind === 'held' ? 'LET GO ON THE BEAT' : t.kind === 'roll' ? 'MASH' : 'SPACE';
     const bob = beatPulse();
     ctx.save();
+    ctx.font = `800 ${Math.round(12 * k)}px 'Big Shoulders Stencil Display', sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `800 ${Math.round(s * 1.25)}px 'Big Shoulders Stencil Display', sans-serif`;
-    live.forEach((t) => {
-      const key = keyOf(t.o, live);
-      if (!key) return;
-      const x = t.x; const y = t.y - (t.r || 20) - s * 1.6 - bob * 3 * k;
-      const hot = t.kind === 'hold' && t.o.down;
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(ctx, x - s + 2 * k, y - s + 3 * k, s * 2, s * 2, 5 * k); ctx.fill();
-      ctx.fillStyle = hot ? P.gold : '#FFF6E0'; roundRect(ctx, x - s, y - s, s * 2, s * 2, 5 * k); ctx.fill();
-      ctx.lineWidth = 2.5 * k; ctx.strokeStyle = '#1E1A17'; ctx.stroke();
-      ctx.fillStyle = '#1E1A17'; ctx.fillText(key.toUpperCase(), x, y + s * 0.08);
-    });
+    const w = ctx.measureText(label).width + 14 * k; const h = 18 * k;
+    const x = t.x; const y = t.y - (t.r || 20) - 22 * k - bob * 2 * k;
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = t.kind === 'held' ? P.gold : '#FFF6E0'; roundRect(ctx, x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+    ctx.lineWidth = 2 * k; ctx.strokeStyle = '#1E1A17'; ctx.stroke();
+    ctx.fillStyle = '#1E1A17'; ctx.fillText(label, x, y + 0.5 * k);
     ctx.restore();
   }
   function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -8030,7 +8042,7 @@
     keys[k] = true;
     if (rhythmKeyDown(ev, k)) { ev.preventDefault(); return; }
     if ((k === 'p' || k === 'escape') && G) togglePause();
-    if (k === ' ' && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
+    if ((k === 'e' || (k === ' ' && !rhythmKeys)) && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
     if (k === 'r' && G && G.state === 'playing') repulse();
     if (k === 'enter' && G && (G.state === 'over' || G.state === 'won') && !$('endscreen').classList.contains('hidden')) { ev.preventDefault(); $('btn-again').click(); }
   });
