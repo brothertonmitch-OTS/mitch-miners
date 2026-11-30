@@ -51,8 +51,10 @@
   const halfBarAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 2); } catch (e) { return beatAt(lead); } }; // next beat 1 or 3
   const barAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 4); } catch (e) { return beatAt(lead); } }; // next bar start
   // how far (seconds) a rhythm-clock time is from the nearest beat
-  const beatOff = (t) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats()) p = (p * 2) % 1; return Math.min(p, 1 - p) * beatLenG(); } catch (e) { return 0; } };
+  // signed: + = after the nearest beat (late), − = before it (early)
+  const beatSigned = (t, full) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats() && !full) p = (p * 2) % 1; return (p < 0.5 ? p : p - 1) * (full ? window.RigMusic.beatLen() : beatLenG()); } catch (e) { return 0; } };
   const heardPhase = () => window.RigMusic.phaseAt(window.RigMusic.now() - LAT());
+  const gridPulse = () => { try { if (!window.RigMusic.playing()) return 0; return Math.pow(1 - heardPhase(), 4); } catch (e) { return 0; } };
   const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - heardPhase(), 3) : 0; } catch (e) { return 0; } };
 
   // ---- Theme ------------------------------------------------------------------
@@ -3522,9 +3524,12 @@
     for (let k = 1; k < path.length && !crossed; k++) crossed = segX(A, B, path[k - 1], path[k]);
     if (!crossed) return false;
     G.slash = null;
-    const off = beatOff(tapT());
-    const perfect = off <= RH.win() * 1.3;
+    // judged on the song's real beats (half-beats on slow songs left no room to miss: the window was wider than the gap)
+    const sOff = beatSigned(tapT(), true);
+    const off = Math.abs(sOff);
+    const perfect = off <= RH.win() * 1.1;
     rhGrade(perfect);
+    if (off < window.RigMusic.beatLen() * 0.3) learnTiming(sOff); // far from any beat could be either side, so it doesn't teach
     let n = 0;
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.under) return;
@@ -3537,7 +3542,7 @@
     G.beams.push({ x1, y1, x2, y2, life: 0.25, max: 0.25, w: perfect ? 10 : 6, col: '#FFFFFF' });
     G.shake = Math.max(G.shake, 5);
     addScore((perfect ? 80 : 40) * n);
-    skillOre(perfect ? 3 : 1, (x1 + x2) / 2, (y1 + y2) / 2, `${perfect ? 'PERFECT ' : ''}SLASH ×${n}`, perfect ? P.gold : '#FFFFFF');
+    skillOre(perfect ? 3 : 1, (x1 + x2) / 2, (y1 + y2) / 2, perfect ? `PERFECT SLASH ×${n}` : `SLASH ×${n} · ${sOff < 0 ? 'EARLY' : 'LATE'}`, perfect ? P.gold : '#FFFFFF');
     if (perfect) perfectTap((x1 + x2) / 2, (y1 + y2) / 2);
     SFX(perfect ? 'crit' : 'explode');
     return true;
@@ -3648,6 +3653,9 @@
         ctx.setLineDash([10 * k, 8 * k]); ctx.lineDashOffset = -G.t * 60;
         ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.5 * k * (1 + 0.25 * beatPulse()); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([]);
+        // the line flashes gold on every beat: swipe on the flash for PERFECT
+        const gp = gridPulse();
+        if (gp > 0.05) { ctx.globalAlpha = gp; ctx.strokeStyle = P.gold; ctx.lineWidth = 5 * k; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.globalAlpha = 1; }
         // scissor ends
         [[x1, y1], [x2, y2]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 6 * k, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2 * k; ctx.stroke(); });
         ctx.restore();
@@ -7911,7 +7919,7 @@
       case 'hold': return o.down ? null : 0.12;
       case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
       case 'weak': return Math.abs(SK.weakPerfect() * o.life - o.t);
-      case 'slash': return beatOff(now);
+      case 'slash': return Math.abs(beatSigned(now, true));
       case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
       case 'tick': case 'meteor': case 'shell': return null; // mouse
       default: return null;
@@ -8061,6 +8069,7 @@
   window.addEventListener('pointermove', (ev) => {
     if (!swipe || !G || !G.slash) return;
     swipe.pts.push({ x: ev.clientX, y: ev.clientY });
+    stampTap(ev); // judge the slash when the finger actually crossed the line
     if (trySlash(swipe.pts)) swipe = null;
   });
   const pointerEnd = (ev) => { stampTap(ev); if (G && G.hold && G.hold.down && G.state === 'playing') holdRelease(false); swipe = null; };
