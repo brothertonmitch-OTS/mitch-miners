@@ -242,6 +242,7 @@
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
     conductor: { name: 'Conductor', icon: ['metro', 2], hp: 480, start: ['cannon', null, 'metro'], how: 'Start Fever 3 times in one run', blurb: 'The band leader. Lives for PERFECTs and Fever.' },
     alchemist: { name: 'Alchemist', icon: ['acid', 2], hp: 470, start: ['cannon', null, 'acid'], how: 'Evolve Acid, Flame or Frost', blurb: 'The chemist. Soak, burn and freeze them, then watch them melt.' },
+    storm: { name: 'Stormcaller', icon: ['zapper', 2], hp: 460, start: ['cannon', null, 'zapper'], how: 'Evolve a Zapper', blurb: 'The weather maker. Kills call down lightning.' },
     golden: { name: 'Golden Rig', icon: ['cannon', 3], hp: 430, start: [['cannon', 3]], how: 'Win a run', blurb: 'The show-off. Starts with a Gatling Rig already evolved.' },
     navigator: { name: 'Navigator', icon: ['cannon', 2], hp: 480, readMul: 2, start: [['cannon', 2]], how: 'Get 25 Perfects in one run', blurb: 'The sniper. Hits harder up front, and every PERFECT tap pays extra ore.' },
     trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'The field engineer. Turrets, mines and pylons out in the dig site.' }
@@ -274,6 +275,8 @@
       spec: { reso: { txt: 'hits 40% harder', dmg: 0.4 }, ricochet: { txt: 'fires 25% faster', rate: 0.25 } } },
     alchemist: { plan: 'Mix Acid, Flame and Frost: each one makes the others hurt more.', trait: ['Catalyst', 'Burning, soaked or slowed enemies take 25% more damage.'],
       spec: { acid: { txt: 'sprays 30% faster', rate: 0.3 }, flame: { txt: 'hits 25% harder', dmg: 0.25 }, frost: { txt: 'reaches 25% further', range: 0.25 } } },
+    storm: { plan: 'Kill fast and often: every 10th kill brings a lightning strike. Zappers and Pylons.', trait: ['Thunderhead', 'Every 10th kill calls lightning on the toughest enemy.'],
+      spec: { zapper: { txt: 'fires 25% faster', rate: 0.25 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 }, ricochet: { txt: 'hits 20% harder', dmg: 0.2 } } },
     golden: { plan: 'Evolve parts fast: every evolution heals.', trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
       spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
   };
@@ -282,7 +285,7 @@
   const isRig = (id) => !!(G && G.rigId === id);
   // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
   const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
-  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'golden'];
+  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'storm', 'golden'];
   const DAILY_RIGS = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
@@ -1248,6 +1251,22 @@
       G.shake = Math.max(G.shake, 5);
     }
   }
+  // Stormcaller: a bolt from the sky onto the toughest enemy in view
+  function thunder() {
+    const pool = G.enemies.filter((o) => o.hp > 0 && !o.under && Math.hypot(o.x, o.y) < viewR * 0.85);
+    if (!pool.length) return;
+    const t = pool.reduce((a, b) => (b.hp > a.hp ? b : a));
+    const pts = [{ x: t.x + rand(-60, 60), y: t.y - 420 }];
+    for (let k = 1; k < 6; k++) pts.push({ x: t.x + rand(-26, 26) * (1 - k / 6), y: t.y - 420 + (420 * k) / 6 });
+    pts.push({ x: t.x, y: t.y });
+    G.zaps.push({ pts, life: 0.3, max: 0.3, col: '#A8ECFF', jag: true, w: 5 });
+    G.fx.push({ x: t.x, y: t.y, vx: 0, vy: 0, life: 0.2, max: 0.2, kind: 'flash', size: 90 });
+    G.rings.push({ x: t.x, y: t.y, r: 8, maxR: 90, life: 0.35, max: 0.35, col: '#A8ECFF' });
+    sparks(t.x, t.y, 12, '#E6FAFF');
+    G.enemies.forEach((o) => { if (o.hp > 0 && !o.under && Math.hypot(o.x - t.x, o.y - t.y) < 70 + o.d.r) hitEnemy(o, rhythmDmg(o === t ? 2.2 : 0.8)); });
+    G.shake = Math.max(G.shake, 4);
+    SFX('zap');
+  }
   // Fuse Tick blast: hits everything nearby (other ticks go off too, so packs chain)
   function tickBlast(e, R, k) {
     G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.2, max: 0.2, kind: 'flash', size: R * 1.1 });
@@ -1337,6 +1356,7 @@
       sparks(e.x, e.y, 8, P.gold);
     }
     if (e.d.boss) G.bossKills++;
+    if (isRig('storm') && G.kills % 10 === 0) thunder();
     if (e.d.bomb && !e.popped) { e.popped = true; tickBlast(e, 85, 0.6); }
     dropOre(e);
     if (G.kills % 10 === 0 && loadSave().kills + G.kills >= 250) unlock('bp', 'saw');
@@ -4594,6 +4614,7 @@
     G.evolved = (G.evolved || 0) + 1;
     p.evoT = 1.6;
     if (['acid', 'flame', 'frost'].includes(p.type)) unlock('rig', 'alchemist');
+    if (p.type === 'zapper') unlock('rig', 'storm');
     if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
     G.zoomPunch = 0.07;
     setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
@@ -5364,6 +5385,10 @@
         ctx.beginPath(); ctx.ellipse(-2, 3, 3.4, 2.6, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(1.2, 2.5); ctx.lineTo(1.2, -6); ctx.lineTo(5, -4.5); ctx.stroke();
         ctx.restore(); });
+    } else if (id === 'storm') { // little lightning bolts that flicker on and off
+      gaps.forEach((a, k) => { if (Math.sin(t * 7 + k * 2.1) < -0.2) return; ctx.save(); ctx.rotate(a); ctx.translate(R0 + 2, 0);
+        ctx.beginPath(); ctx.moveTo(-1, -6); ctx.lineTo(3, -1); ctx.lineTo(0, 0); ctx.lineTo(4, 6); ctx.lineTo(-2, 1); ctx.lineTo(1, 0); ctx.closePath();
+        ctx.fillStyle = '#A8ECFF'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.stroke(); ctx.restore(); });
     } else if (id === 'alchemist') { // glowing vials: acid green, flame orange, frost blue
       const cols = ['#9BE15D', '#FF8A3C', '#8FE3FF'];
       gaps.forEach((a, k) => { const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3); const c = cols[k % 3];
