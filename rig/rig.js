@@ -7693,6 +7693,7 @@
   }
   function renderRigPicker() {
     const sv = loadSave();
+    const keepX = $('rig-list').scrollLeft;
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
@@ -7706,6 +7707,11 @@
     $('rig-list').querySelectorAll('.rig-chip.locked').forEach((el) => {
       el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb}${identHtml(el.dataset.rig)} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
     });
+    // phones show one swipeable row: keep where it was, and on first show bring the chosen rig into view
+    const list = $('rig-list');
+    const on = list.querySelector('.rig-chip.on');
+    if (keepX) list.scrollLeft = keepX;
+    else if (on && list.scrollWidth > list.clientWidth + 4) list.scrollLeft = Math.max(0, on.getBoundingClientRect().left - list.getBoundingClientRect().left - (list.clientWidth - on.offsetWidth) / 2);
     setDemoLoadout(cur);
   }
   const NEWS_VER = '2026-11-30h';
