@@ -2731,13 +2731,15 @@
     // rhythm: the rings meet exactly on a beat (at wp of the life); PERFECT is a short window around that moment
     const base = life || SK.weakLife();
     const wp = SK.weakPerfect();
-    const L = beatIn(base * wp * 0.85) / wp;
-    G.weak.push({ e, t: 0, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
+    const at = beatAt(base * wp * 0.85); // music-clock time of the beat the rings meet on
+    const L = Math.max(0.3, at - RT()) / wp;
+    G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
   function updateSkill(dt) {
     if (G.tut || !G.weak) return;
     // weak spots
-    G.weak.forEach((w) => { w.t += G.rdt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
+    const rn = RT();
+    G.weak.forEach((w) => { w.t = w.t0 != null ? Math.max(0, rn - w.t0) : w.t + G.rdt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
     G.marks.forEach((m) => {
       if (!m.hit || !m.onDone || m.synced) return;
       m.synced = true; m.rt = true;
@@ -3668,7 +3670,8 @@
     if (i < 0) return false;
     G.weak.splice(i, 1);
     const e = w.e;
-    const off = w.t - SK.weakPerfect() * w.life; // seconds from the beat the rings meet on
+    const off = w.at != null ? tapT() - w.at : w.t - SK.weakPerfect() * w.life; // seconds from the beat the rings meet on
+    learnTiming(off);
     const perfect = Math.abs(off) <= weakWin();
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
@@ -8117,6 +8120,7 @@
     if (G.seq) G.seq.notes.forEach((n) => { n.at += sh; });
     if (G.echo) { const ec = G.echo; ec.call0 += sh; ec.resp0 += sh; ec.calls = ec.calls.map((c) => c + sh); ec.notes.forEach((n) => { n.at += sh; }); }
     if (G.hold && G.hold.down) { G.hold.at0 += sh; G.hold.fullAt += sh; }
+    if (G.weak) G.weak.forEach((w) => { if (w.at != null) { w.at += sh; w.t0 += sh; } });
     if (G.pauseRT) G.pauseRT += sh;
   }
   try { window.RigMusic.onClockShift = moveRhythm; } catch (e) { /* no music */ }
