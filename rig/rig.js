@@ -998,7 +998,7 @@
     const acc = ((G.wP || 0) + 0.5 * (G.wG || 0)) / n;
     return acc >= 0.9 ? 'S' : acc >= 0.75 ? 'A' : acc >= 0.55 ? 'B' : 'C';
   }
-  const gradeHtml = () => { const g = waveGrade(); return g ? ` <span class="grade g-${g}" title="${G.wP || 0} PERFECT · ${G.wMiss || 0} missed">${g}</span><span class="grade-sub">${G.wP || 0} PERFECT</span>` : ''; };
+  const gradeHtml = () => { const g = waveGrade(); return g ? ` <span class="grade g-${g}" title="${G.wP || 0} PERFECT · ${G.wMiss || 0} missed">${g}</span><span class="grade-sub">${G.gradeBonus ? '+1 reroll' : `${G.wP || 0} PERFECT`}</span>` : ''; };
   function startFever() {
     G.fever = G.feverMax = SK.feverLen + (hasMod('longfever') ? 3 : 0) + (isRig('conductor') ? 3 : 0);
     G.fevers = (G.fevers || 0) + 1;
@@ -4083,6 +4083,7 @@
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
+    { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
     G.event = null; G.meteors = [];
     G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
@@ -4342,7 +4343,7 @@
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Perfects', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
-      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
+      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.grades && Object.keys(G.grades).length ? `<p class="end-perks">Rhythm: ${['S', 'A', 'B', 'C'].filter((g) => G.grades[g]).map((g) => `<b class="g-${g}">${g}</b>×${G.grades[g]}`).join(' · ')}</p>` : '') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
       + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }

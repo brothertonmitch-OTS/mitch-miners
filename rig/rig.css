@@ -721,3 +721,5 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .grade-sub { margin-left: 8px; font-size: 0.85em; color: var(--accent); }
 @keyframes grade-pop { from { transform: rotate(-6deg) scale(0); } }
 @media (prefers-reduced-motion: reduce) { .grade { animation: none; } }
+
+.end-perks b.g-S { color: #FFC24A; } .end-perks b.g-A { color: #8FE3A8; } .end-perks b.g-B { color: #A8ECFF; }
