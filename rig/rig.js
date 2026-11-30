@@ -1007,6 +1007,22 @@
   function feverMiss() { G.wMiss = (G.wMiss || 0) + 1; if (!(G.fever > 0)) G.fstreak = 0; }
   // RHYTHM GRADE: every judged tap this wave counts (PERFECT = 1, good = 0.5, miss = 0); shown when the wave clears
   function rhGrade(perfect) { if (perfect) G.wP = (G.wP || 0) + 1; else G.wG = (G.wG || 0) + 1; }
+  // AUTO SYNC: quietly learns the player's timing. Every beat-judged hit gives a signed offset (+ = late);
+  // when the recent median leans one way, half of it moves into the sync offset, so phones with audio delay
+  // (or Bluetooth) drift onto PERFECT without a sync check. Small and slow so one sloppy run can't wreck it.
+  const syncLog = [];
+  function learnTiming(off) {
+    if (!(Math.abs(off) <= RH.ok())) return;
+    try { if (!window.RigMusic.playing()) return; } catch (e) { return; }
+    syncLog.push(off);
+    if (syncLog.length < 12) return;
+    const m = syncLog.slice().sort((a, b) => a - b)[6];
+    syncLog.length = 0;
+    if (Math.abs(m) < 0.025) return;
+    syncOffset = clamp(syncOffset + clamp(m * 0.5, -0.06, 0.06), -0.25, 0.4);
+    try { localStorage.setItem('rig_sync', String(Math.round(syncOffset * 1000))); } catch (e) { /* fine */ }
+    try { syncLabel(); } catch (e) { /* menu not built yet */ }
+  }
   function waveGrade() {
     const n = (G.wP || 0) + (G.wG || 0) + (G.wMiss || 0);
     if (n < 3) return null;
@@ -3391,6 +3407,7 @@
   function hitSeq(n) {
     const sq = G.seq;
     const off = Math.abs(tapT() - n.at);
+    learnTiming(tapT() - n.at);
     sq.i++;
     if (off > RH.ok()) { // way off the beat: counts as a miss
       n.res = 'miss'; sq.clean = false; feverMiss();
@@ -3441,6 +3458,7 @@
     const off = tapT() - h.fullAt;
     const fill = (tapT() - h.at0) / Math.max(0.01, h.fullAt - h.at0);
     if (fill < 0.6) { addText(e.x, e.y - 20, 'TOO SOON', P.soft, 13); feverMiss(); SFX('click'); return; }
+    learnTiming(off);
     const perfect = Math.abs(off) <= RH.win() * 1.2;
     rhGrade(perfect);
     const good = perfect || Math.abs(off) <= RH.ok() || fill >= 0.85;
@@ -7690,7 +7708,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30g';
+  const NEWS_VER = '2026-11-30h';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7700,8 +7718,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Calmer:</b> fewer targets at once, music up, effects down.</li>
-      <li><b>On the beat:</b> gold targets now meet on the beat; misses say EARLY or LATE.</li>
+      <ul><li><b>Auto sync:</b> the beat learns your timing.</li>
+      <li><b>On the beat:</b> gold rings meet on the beat.</li>
       <li><b>Computer?</b> <b>Space</b> on the beat, <b>1 2 3 4</b> for numbers, click the rest.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
