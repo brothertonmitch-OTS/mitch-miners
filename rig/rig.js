@@ -39,6 +39,7 @@
   // the rhythm-clock time of the first beat at least `lead` seconds away
   const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), halfBeats() ? 0.5 : 1); } catch (e) { return RT() + lead; } };
   const beatIn = (lead) => beatAt(lead) - RT(); // seconds from now until that beat
+  const barAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 4); } catch (e) { return beatAt(lead); } }; // next bar start
   // how far (seconds) a rhythm-clock time is from the nearest beat
   const beatOff = (t) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats()) p = (p * 2) % 1; return Math.min(p, 1 - p) * beatLenG(); } catch (e) { return 0; } };
   const heardPhase = () => window.RigMusic.phaseAt(window.RigMusic.now() - LAT());
@@ -3192,7 +3193,7 @@
     const n = hasMod('encore') ? 5 : 4;
     const bl = beatLenG();
     const step = bl < 0.36 ? bl * 2 : bl; // fast tracks: every other beat
-    const first = beatAt(1.2);
+    const first = barAt(1.2); // the 1-2-3-4 starts on the first beat of a bar, like the song's phrases
     const a0 = rand(0, TAU);
     const dir = Math.random() < 0.5 ? 1 : -1;
     const R = Math.min(viewR * 0.55, 250);
