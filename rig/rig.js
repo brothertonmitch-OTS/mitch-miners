@@ -2746,7 +2746,7 @@
     G.weakT -= dt;
     if (G.weakT <= 0) {
       G.weakT = SK.weakEvery();
-      if (G.weak.length < 3) {
+      if (G.weak.length < 2 && !specialBusy()) { // calm pass: 2 at most, and none start during a special
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30);
         if (pool.length) {
           // prefer tougher enemies (they're worth it)
@@ -3116,7 +3116,7 @@
   // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
   // One at a time, every 5-8s. All of them judge against the beat clock (game seconds).
   const RH = {
-    every: () => (G.chill ? rand(9, 13) : rand(5, 8)),
+    every: () => (G.chill ? rand(9, 13) : G.hz && G.hz.level ? rand(5, 8) : rand(7, 11)), // Normal leaves room to breathe between specials
     win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
@@ -4058,6 +4058,7 @@
   }
   function addText(x, y, text, col, size = 13) { G.texts.push({ x, y, text, col, size, life: 1.0, max: 1.0 }); }
   function damageNumber(e, n, crit) {
+    if (!crit) return; // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
     const t = e.dmgText;
     if (t && t.life > 0.5 && G.texts.includes(t)) {
       t.val += n; t.crit = t.crit || crit; t.text = `${t.val}${t.crit ? '!' : ''}`; t.life = 0.8; t.x = e.x; t.y = e.y - e.d.r - 8;
@@ -4068,7 +4069,7 @@
     G.texts.push(nt);
     e.dmgText = nt;
     // fewer damage numbers at once on small screens, so tap targets stay easy to see
-    const cap = innerWidth < 640 ? 10 : 28;
+    const cap = innerWidth < 640 ? 3 : 8;
     if (G.texts.filter((q) => q.dmg).length > cap) G.texts.splice(G.texts.findIndex((q) => q.dmg), 1);
     if (G.texts.length > 40) G.texts.shift();
   }
@@ -7685,7 +7686,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30c';
+  const NEWS_VER = '2026-11-30d';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7695,7 +7696,8 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Music fixed on phones</b>, effects quieter so the beat comes through, and the game runs cooler.</li>
+      <ul><li><b>Calmer screen:</b> no damage-number clouds, fewer gold targets at once, more breathing room between specials.</li>
+      <li><b>Music fixed on phones</b>, effects quieter so the beat comes through, and the game runs cooler.</li>
       <li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
       <li><b>More holds, drum rolls and slashes.</b></li>
       <li><b>Rig picker</b> shows every rig's hull. <b>Holds</b> fill on beat 1 or 3.</li>
