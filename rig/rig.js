@@ -3406,7 +3406,7 @@
     sparks(n.x, n.y, perfect ? 12 : 6, P.gold);
     zapNearest(n.x, n.y, rhythmDmg(perfect ? 1.5 : 1), P.gold);
     addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT!' : 'HIT', perfect ? P.gold : '#FFFFFF');
+    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT!' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : '#FFFFFF'); // tells you which way to adjust
     if (perfect) perfectTap(n.x, n.y);
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3455,7 +3455,7 @@
     G.shake = Math.max(G.shake, perfect ? 8 : 4);
     G.hitStop = Math.max(G.hitStop, perfect ? 0.07 : 0.03);
     addScore(perfect ? 250 : 100);
-    skillOre(perfect ? 4 : 2, e.x, e.y, perfect ? 'PERFECT DRILL!' : 'DRILL!', perfect ? P.gold : '#8FE3FF');
+    skillOre(perfect ? 4 : 2, e.x, e.y, perfect ? 'PERFECT DRILL!' : off < 0 ? 'DRILL! · EARLY' : 'DRILL! · LATE', perfect ? P.gold : '#8FE3FF');
     if (perfect) perfectTap(e.x, e.y);
     SFX(perfect ? 'crit' : 'explode');
   }
