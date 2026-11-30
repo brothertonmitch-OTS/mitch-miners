@@ -7690,7 +7690,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30e';
+  const NEWS_VER = '2026-11-30f';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7700,12 +7700,9 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>On a computer?</b> Rhythm is now one key: <b>Space</b> hits whatever is on the beat. E = Overdrive.</li>
-      <li><b>Calmer screen:</b> no damage-number clouds, fewer gold targets at once, more breathing room between specials.</li>
-      <li><b>Music fixed on phones</b>, effects quieter so the beat comes through, and the game runs cooler.</li>
-      <li><b>Calmer field:</b> no more red lanes, a slim boss bar, enemies a touch slower.</li>
-      <li><b>More holds, drum rolls and slashes.</b></li>
-      <li><b>Rig picker</b> shows every rig's hull. <b>Holds</b> fill on beat 1 or 3.</li>
+      <ul><li><b>Calmer:</b> fewer targets at once, music up, effects down.</li>
+      <li><b>On the beat:</b> gold targets now meet on the beat; misses say EARLY or LATE.</li>
+      <li><b>Computer?</b> One key: <b>Space</b>.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
