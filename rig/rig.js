@@ -7690,7 +7690,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30f';
+  const NEWS_VER = '2026-11-30g';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7702,7 +7702,7 @@
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
       <ul><li><b>Calmer:</b> fewer targets at once, music up, effects down.</li>
       <li><b>On the beat:</b> gold targets now meet on the beat; misses say EARLY or LATE.</li>
-      <li><b>Computer?</b> One key: <b>Space</b>.</li>
+      <li><b>Computer?</b> <b>Space</b> on the beat, <b>1 2 3 4</b> for numbers, click the rest.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
@@ -7869,32 +7869,28 @@
     });
     return out;
   }
-  // One-key rhythm (PC build #8; letters on every target felt awkward): Space (or J, F, K, D) hits whatever target is
-  // closest to its perfect moment. Hold the key for holds, mash it for drum rolls. One small "SPACE" tag shows what the
-  // next press will hit. E is Overdrive in this mode.
-  const RHYTHM_KEYS = [' ', 'j', 'f', 'k', 'd'];
+  // Keyboard mode = three things (user, PC build #8): SPACE hits the beat targets (gold spots, parries, holds, slashes,
+  // drum rolls: whichever is closest to its perfect moment; hold it for holds, mash it for drums), the NUMBER keys play
+  // tap sequences, and the MOUSE clicks everything else (meteors, shells, fuse ticks, pickups). E is Overdrive.
+  const RHYTHM_KEYS = [' '];
   let keysTaught = false;
   // how long (seconds) until a target's perfect moment: 0 = now. null = pressing now would only waste it.
   function keyWait(t, now) {
     const o = t.o;
     switch (t.kind) {
       case 'roll': return -1; // mash
-      case 'seq': return Math.abs(o.at - now) <= RH.ok() * 1.2 ? Math.abs(o.at - now) - 0.05 : null;
+      case 'seq': return null; // number keys
       case 'hold': return o.down ? null : 0.12;
       case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
       case 'weak': return Math.abs(SK.weakPerfect() * o.life - o.t);
       case 'slash': return beatOff(now);
       case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
-      case 'tick': return 0.2 + Math.hypot(t.x, t.y) / 2000;
-      case 'meteor': return 0.35;
-      case 'shell': return 0.4;
+      case 'tick': case 'meteor': case 'shell': return null; // mouse
       default: return null;
     }
   }
   function keyPick() {
     const live = keyTargets();
-    const sq = G && G.seq; const n = sq && sq.notes[sq.i];
-    if (n) live.push({ o: n, kind: 'seq', x: n.x, y: n.y, r: 30 });
     const now = RT();
     let best = null; let bw = Infinity;
     live.forEach((t) => { const w = keyWait(t, now); if (w !== null && w < bw) { bw = w; best = t; } });
@@ -7920,6 +7916,11 @@
   }
   function rhythmKeyDown(ev, k) {
     if (!rhythmKeys || !G || G.state !== 'playing' || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (/^[1-9]$/.test(k)) { // tap sequence: press the glowing note's number on its beat
+      const sq = G.seq; const n = sq && sq.notes[sq.i];
+      if (!ev.repeat && n && +k === sq.i + 1 && RT() >= n.at - n.lead) { stampTap(ev); hitSeq(n); }
+      return !!n;
+    }
     if (!RHYTHM_KEYS.includes(k)) return false;
     if (ev.repeat) return true; // a held key is a hold, not a stream of taps
     const t = keyPick();
@@ -7936,7 +7937,7 @@
     let t = keyPick();
     if (!t && G.hold && G.hold.down) t = { x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r, kind: 'held' };
     if (!t) return;
-    if (!keysTaught) { keysTaught = true; teachOnce('rig_keys1_taught', '<b>Space</b> hits whatever is on the beat. Hold it for holds, mash it for drums. <b>E</b> = Overdrive.'); }
+    if (!keysTaught) { keysTaught = true; teachOnce('rig_keys2_taught', '<b>Space</b> on the beat · <b>1 2 3 4</b> for numbers · <b>click</b> the rest. <b>E</b> = Overdrive.'); }
     const k = Math.max(1.1, wtx() * 1.6);
     const label = t.kind === 'held' ? 'LET GO ON THE BEAT' : t.kind === 'roll' ? 'MASH' : 'SPACE';
     const bob = beatPulse();
