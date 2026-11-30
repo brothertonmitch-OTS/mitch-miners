@@ -736,3 +736,5 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 @media (prefers-reduced-motion: reduce) { .grade { animation: none; } }
 
 .end-perks b.g-S { color: #FFC24A; } .end-perks b.g-A { color: #8FE3A8; } .end-perks b.g-B { color: #A8ECFF; }
+/* the menu button between waves (card pick / placing), same spot as the in-wave pause button */
+#btn-menu-mid { position: fixed; top: 14px; right: 14px; z-index: 40; }

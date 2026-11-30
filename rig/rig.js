@@ -7527,6 +7527,7 @@
     $('place').classList.toggle('hidden', st !== 'placing');
     $('endscreen').classList.toggle('hidden', st !== 'over' && st !== 'won');
     $('pause').classList.toggle('hidden', st !== 'paused');
+    $('btn-menu-mid').classList.toggle('hidden', st !== 'reward' && st !== 'placing');
   }
   // rig-picker portraits: each chip shows that rig's own hull and trim (cached per rig + art style)
   // each rig's signature colour (matches its trim); a theme can set RIGS.<id>.tint instead
@@ -8070,7 +8071,8 @@
   }
   try { window.RigMusic.onClockShift = moveRhythm; } catch (e) { /* no music */ }
   function togglePause() {
-    if (G.state === 'playing') { G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
+    // the menu opens mid-wave and between waves (card pick / placing); Resume goes back to the same screen
+    if (G.state === 'playing' || G.state === 'reward' || G.state === 'placing') { G.prePause = G.state; G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = G.prePause || 'playing'; G.prePause = null; if (G.state === 'playing') shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
@@ -8236,6 +8238,7 @@
     finishPlacement(false);
   };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
+  $('btn-menu-mid').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
   $('hud-perks').addEventListener('pointerdown', (ev) => {
     const k = ev.target && ev.target.dataset && ev.target.dataset.k;
