@@ -702,3 +702,10 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 /* Reward cards: the rig's own parts wear a gold ribbon and border */
 .reward-card .tag.pick { right: auto; left: 10px; background: linear-gradient(90deg, #FFE28A, #FFC24A); color: #1E1A17; font-weight: 700; }
 .reward-card.spec-pick { border-color: var(--accent) !important; box-shadow: 0 0 0 1.5px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Challenge difficulty chip */
+.hz-chip.hard.on { background: linear-gradient(90deg, #FF8A7A, #FF5A3C); border-color: #FF8A7A; color: #1E1A17; }
+/* two difficulty buttons, side by side, easy to hit */
+#hz-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+#hz-list .hz-chip { padding: 10px 8px; font-size: 1.05rem; min-width: 0; text-align: center; }
+#hz-list .hz-chip.on:not(.hard) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }

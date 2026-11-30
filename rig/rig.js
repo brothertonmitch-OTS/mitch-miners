@@ -294,7 +294,7 @@
     magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents burn enemies on them.',
       ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
       bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
-    crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win on Hazard 1 or higher', twist: 'Enemies drop 50% more ore.',
+    crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win twice', twist: 'Enemies drop 50% more ore.',
       ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
       bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
   };
@@ -311,11 +311,12 @@
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
-    { name: 'Hazard 1', desc: 'Tougher enemies.', hp: 1.3 },
-    { name: 'Hazard 2', desc: 'Faster enemies, later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
-    { name: 'Hazard 3', desc: 'Elites. Enemies hit harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
-    { name: 'Hazard 4', desc: 'Extra packs, less repair.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
-    { name: 'Hazard 5', desc: 'Huge bosses. Everything hits harder.', boss: 1.35, dmg: 1.25, hp: 1.15 }
+    // levels 1-4 only stack up to Challenge now (Daily uses 1, Weekly 3); players pick Normal or Challenge
+    { name: 'Hard', desc: 'Tougher enemies.', hp: 1.3 },
+    { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
+    { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
+    { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
+    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting enemies, elites, an extra pack each wave, less repair and huge bosses.', boss: 1.35, dmg: 1.25, hp: 1.15 }
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -414,7 +415,7 @@
   // Site medals: a long-term collection per dig site
   const MEDALS = [
     { id: 'b', ico: '🥉', name: 'Bronze', how: 'Win a run here' },
-    { id: 's', ico: '🥈', name: 'Silver', how: 'Win here on Hazard 3 or higher' },
+    { id: 's', ico: '🥈', name: 'Silver', how: 'Win here on Challenge' },
     { id: 'g', ico: '🥇', name: 'Gold', how: 'Score 25,000 in one run here' },
     { id: 'e', ico: '💎', name: 'Diamond', how: 'Reach Endless wave 20 here' }
   ];
@@ -432,7 +433,7 @@
     { id: 'goblin', ico: '💰', name: 'Goblin Hunter', desc: 'Catch 5 Loot Goblins (all runs)', ok: (r, sv) => sv.rec.goblins >= 5 },
     { id: 'deep', ico: '∞', name: 'Deep Diver', desc: 'Reach Endless wave 20', ok: (r) => r.endless && r.wave >= 20 },
     { id: 'dark', ico: '🔦', name: 'Lights Out', desc: 'Win in the Deep Shaft', ok: (r) => r.won && r.site === 'shaft' },
-    { id: 'hz5', ico: '☠', name: 'Hazard Pro', desc: 'Win on Hazard 5', ok: (r) => r.won && r.hz >= 5 },
+    { id: 'hz5', ico: '☠', name: 'Challenger', desc: 'Win on Challenge', ok: (r) => r.won && r.hz >= 5 },
     { id: 'glass', ico: '✧', name: 'Glass Jaw', desc: 'Win with the Glass Cannon perk', ok: (r) => r.won && r.perks.includes('glass') },
     { id: 'streak', ico: '📅', name: 'Daily Devotee', desc: 'A 7-day Daily Dig streak', ok: (r, sv) => sv.daily.streak >= 7 },
     { id: 'score', ico: '💯', name: 'High Roller', desc: 'Score 50,000 in one run', ok: (r) => r.score >= 50000 },
@@ -587,7 +588,11 @@
     s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
     s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
-    s.chill = s.chill === undefined ? true : !!s.chill;
+    // two difficulties now: Normal (hazard 0, for learning) and Challenge (hazard 5, everything stacked).
+    // Easy and Hazards 1-4 are gone: old Hazard 3+ picks become Challenge, everything else Normal.
+    s.chill = false;
+    s.hz = HAZ.length - 1;
+    s.hazard = s.hazard >= 3 ? HAZ.length - 1 : 0;
     s.daily = Object.assign({ last: '', streak: 0, best: {} }, s.daily || {});
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
@@ -3066,7 +3071,7 @@
     });
   }
   // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
-  // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
+  // One at a time, every 5-8s. All of them judge against the beat clock (game seconds).
   const RH = {
     every: () => (G.chill ? rand(9, 13) : rand(5, 8)),
     win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
@@ -4207,7 +4212,7 @@
     $('btn-endless').classList.toggle('hidden', !won);
     try { if (cleared > (+localStorage.getItem('rig_best') || 0)) localStorage.setItem('rig_best', String(cleared)); } catch (e) { /* fine */ }
     $('end-title').textContent = won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
-    if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
+    if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1 || loadSave().rec.wins >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
     svk.kills += G.kills - G.paid.kills;
@@ -4308,11 +4313,6 @@
     }
     const svg = loadSave();
     $('end-goals').innerHTML = (won ? '' : damageReport()) + renderGoals(svg);
-    // struggling new player? offer Chill mode (once they've lost 2+ runs without a win)
-    if (!won && !G.chill && !G.daily && !G.endless && svg.rec.wins === 0 && svg.rec.runs >= 2) {
-      $('end-goals').innerHTML += `<div class="chill-tip"><span>Tough dig? <b>Easy</b> has gentler enemies and no overheating. You still unlock parts and rigs.</span><button class="btn small" id="btn-try-chill">Try Easy</button></div>`;
-      $('btn-try-chill').onclick = () => { const s2 = loadSave(); s2.chill = true; writeSave(s2); SFX('click'); newGame(); startWave(); };
-    }
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
     $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np && np.lvl === xi.after.lvl + 1 ? ` · unlocks ${np.name} paint` : ''; })()}</div>`}`;
@@ -7378,7 +7378,7 @@
     const db = sv.daily.best[d.key];
     const wk = weeklyInfo();
     const wb = sv.daily.best[wk.key];
-    $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hazard 3 · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
+    $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hard · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
     $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
   }
   function renderKits() {
@@ -7413,19 +7413,13 @@
   }
   function renderHazards() {
     const sv = loadSave();
-    // one difficulty row: Easy (no heat, gentler enemies, half score), Normal, then Hazard 1-5.
-    // Easy is stored as sv.chill (internally G.chill); picking any other level turns it off.
-    const easy = `<button class="hz-chip easy${sv.chill ? ' on' : ''}" data-hz="-1" title="Gentler enemies, no heat. Half score.">Easy</button>`;
-    $('hz-list').innerHTML = easy + HAZ.map((h, k) => {
-      const open = k <= sv.hz;
-      return `<button class="hz-chip${open ? '' : ' locked'}${!sv.chill && sv.hazard === k ? ' on' : ''}" data-hz="${k}" ${open ? '' : 'disabled'} title="${open ? h.desc : `Win on ${HAZ[k - 1].name} to unlock`}">${k === 0 ? 'Normal' : `H${k}`}</button>`;
-    }).join('');
-    const cur = HAZ[sv.hazard];
-    $('hz-desc').innerHTML = sv.chill ? '<b>Easy:</b> gentle, no overheating. Half score.'
-      : sv.hazard ? `<b>${cur.name}:</b> ${cur.desc} <span class="hz-bonus">Scrap ×${(1 + sv.hazard * 0.3).toFixed(1)}</span>`
-      : `<b>Normal:</b> guns overheat. ${sv.hz ? '' : 'Win to unlock Hazard.'}`;
-    $('hz-list').querySelectorAll('.hz-chip:not(.locked)').forEach((el) => {
-      el.onclick = () => { const s = loadSave(); const v = +el.dataset.hz; s.chill = v < 0; if (v >= 0) s.hazard = v; writeSave(s); SFX('click'); renderHazards(); };
+    // two difficulties: Normal to learn on, Challenge for the real test (open from the start)
+    const top = HAZ.length - 1;
+    $('hz-list').innerHTML = [[0, 'Normal'], [top, 'Challenge']].map(([k, nm]) => `<button class="hz-chip${k === top ? ' hard' : ''}${sv.hazard === k ? ' on' : ''}" data-hz="${k}">${nm}</button>`).join('');
+    $('hz-desc').innerHTML = sv.hazard ? `<b>Challenge:</b> ${HAZ[top].desc} <span class="hz-bonus">Scrap ×${(1 + top * 0.3).toFixed(1)}</span>`
+      : '<b>Normal:</b> the place to learn. Guns overheat, so vent them.';
+    $('hz-list').querySelectorAll('.hz-chip').forEach((el) => {
+      el.onclick = () => { const s2 = loadSave(); s2.chill = false; s2.hazard = +el.dataset.hz; writeSave(s2); SFX('click'); renderHazards(); };
     });
     $('scrap-n').textContent = sv.scrap;
   }
@@ -7466,7 +7460,7 @@
     $('rig-list').innerHTML = RIG_ORDER.map((id) => {
       const r = RIGS[id];
       const got = sv.rigs.includes(id);
-      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars">${'★'.repeat(sv.hzWin[id] + 1)}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
+      return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img src="${partIcon(r.icon[0], r.icon[1])}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars" title="${sv.hzWin[id] >= 5 ? 'Won on Challenge' : 'Won'}">${sv.hzWin[id] >= 5 ? '★★' : '★'}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
     $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)}`;
@@ -7478,7 +7472,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29t';
+  const NEWS_VER = '2026-11-29u';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7491,6 +7485,7 @@
       <ul><li><b>Rhythm locked to the music.</b> Bigger targets, more of them. Check <b>Beat sync</b> in settings.</li>
       <li><b>Two new rigs: Conductor and Alchemist.</b> Each rig now shows its best parts.</li>
       <li><b>On a computer?</b> Play the rhythm with your keyboard.</li>
+      <li><b>Two difficulties:</b> Normal to learn, Challenge to prove it.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
