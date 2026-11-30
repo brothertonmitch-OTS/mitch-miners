@@ -39,6 +39,7 @@
   // the rhythm-clock time of the first beat at least `lead` seconds away
   const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), halfBeats() ? 0.5 : 1); } catch (e) { return RT() + lead; } };
   const beatIn = (lead) => beatAt(lead) - RT(); // seconds from now until that beat
+  const halfBarAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 2); } catch (e) { return beatAt(lead); } }; // next beat 1 or 3
   const barAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 4); } catch (e) { return beatAt(lead); } }; // next bar start
   // how far (seconds) a rhythm-clock time is from the nearest beat
   const beatOff = (t) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats()) p = (p * 2) % 1; return Math.min(p, 1 - p) * beatLenG(); } catch (e) { return 0; } };
@@ -3288,7 +3289,8 @@
   function holdPress(h) {
     h.down = true;
     h.at0 = tapT();
-    h.fullAt = beatAt(beatLenG() * (hasMod('drillbit') ? 0.9 : 1.6)); // full on a beat about two beats from now
+    // full on a strong beat (1 or 3 of the bar) about two beats from now; Drill Bit keeps the quick next beat
+    h.fullAt = hasMod('drillbit') ? beatAt(beatLenG() * 0.9) : halfBarAt(beatLenG() * 1.6);
     SFX('deploy');
   }
   function holdRelease(fizzle) {
@@ -7649,6 +7651,23 @@
     $('hud-hull-txt').textContent = `${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
     $('hud-hull').className = `hud-hull${hp < 0.3 ? ' low' : hp < 0.6 ? ' mid' : ''}`;
     $('hud-wave-fill').style.width = `${clamp(G.waveT / G.waveLen, 0, 1) * 100}%`;
+    syncWaveTicks();
+  }
+  // Wave bar pack ticks: one notch per incoming pack at its spawn time; it lights up once that pack has arrived (boss = red).
+  function syncWaveTicks() {
+    const box = $('hud-ticks');
+    if (!box || !G.plan) return;
+    const ps = G.plan.pushes;
+    const key = `${G.wave}:${ps.length}:${G.waveLen}`;
+    if (box.dataset.k !== key) {
+      box.dataset.k = key;
+      box.innerHTML = ps.map((p) => `<i class="${p.boss ? 'boss' : ''}" style="left:${clamp(p.t / G.waveLen, 0, 1) * 100}%"></i>`).join('');
+    }
+    const kids = box.children;
+    for (let i = 0; i < kids.length && i < ps.length; i++) {
+      const on = ps[i].spawned > 0 || ps[i].done;
+      if (kids[i].classList.contains('on') !== on) kids[i].classList.toggle('on', on);
+    }
   }
 
 

@@ -53,7 +53,12 @@ html.art-ink .panel { border-color: #1A120E; border-width: 3px; border-radius: 1
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .hud-left { position: absolute; top: 14px; left: 14px; padding: 10px 14px; min-width: 220px; }
 .hud-wave { font-family: var(--fh); font-weight: 600; font-size: 1.15rem; letter-spacing: 0.05em; }
-.hud-bar { height: 9px; margin-top: 6px; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
+.hud-bar { position: relative; height: 10px; margin-top: 6px; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
+#hud-ticks { position: absolute; inset: 0; pointer-events: none; }
+#hud-ticks i { position: absolute; top: 1px; bottom: 1px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--line); opacity: 0.55; transition: background 0.3s, opacity 0.3s; }
+#hud-ticks i.on { background: #fff; opacity: 0.9; }
+#hud-ticks i.boss { width: 6px; margin-left: -3px; top: 0; bottom: 0; background: #e5484d; opacity: 1; }
+#hud-ticks i.boss.on { background: #ff8a8d; box-shadow: 0 0 6px #ff5a5f; }
 #hud-wave-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
 .hud-right { position: absolute; top: 14px; right: 14px; display: flex; gap: 10px; align-items: center; pointer-events: auto; }
 .hud-scrap { padding: 8px 14px; font-family: var(--fh); font-size: 1.15rem; display: flex; gap: 8px; align-items: center; }
