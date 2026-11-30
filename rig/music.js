@@ -246,6 +246,15 @@
     tone(f, 'triangle', t, 0.55, 0.14);
     tone(f * 2, 'sine', t, 0.28, 0.05);
   }
+  // Echo special: a woodblock "call" note at an exact clock time (on the grid, so it lands with the song). hi = the higher block.
+  function block(t, hi) {
+    if (!cur || !cur.prog || !audible()) return;
+    const at = Math.max(t, getBus().ctx.currentTime + 0.002);
+    const f = midiHz(cur.key + (hi ? 31 : 24));
+    tone(f, 'triangle', at, 0.09, 0.2);
+    tone(f * 2.6, 'sine', at, 0.04, 0.07);
+    noise(at, 0.02, 0.06, 3200, 2);
+  }
   // a snare pickup on the next four 16ths: the "here it comes" cue when a rhythm special starts
   function fill() {
     if (!cur || !audible()) return;
@@ -277,7 +286,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, fill,
+    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,

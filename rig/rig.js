@@ -2681,7 +2681,7 @@
   const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav', 'reso', 'metro'];
   function startSkill() {
     G.weak = [];
-    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.rhT = 6; G.boomers = [];
+    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.rhT = 6; G.boomers = [];
     G.fever = 0;
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
@@ -3108,7 +3108,7 @@
     win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
-  function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll); }
+  function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll || G.echo); }
   // DRUM ROLL: a drum on an enemy; tap it as fast as you can before the ring runs out
   const ROLL_GOOD = () => (G.chill ? 8 : 12);
   // big tap targets go on enemies well inside the screen (clear of the HUD, edge arrows and Overdrive button)
@@ -3183,8 +3183,10 @@
       if (G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
       if (slashPick()) kinds.push('slash');
       kinds.push('roll');
+      if (G.wave >= 2) kinds.push('echo');
       const k = pick(kinds);
       if (k === 'seq') startSeq();
+      else if (k === 'echo') startEcho();
       else if (k === 'roll') startRoll();
       else if (k === 'hold') startHold();
       else startSlash();
@@ -3199,6 +3201,7 @@
         G.seq = null;
       }
     }
+    if (G.echo) updateEcho(dt);
     // hold target: lives until pressed (or its enemy dies); once pressed it fills toward a beat
     if (G.hold) {
       const h = G.hold;
@@ -3222,6 +3225,124 @@
       if (sl.b.hp > 0) { sl.bx = sl.b.x; sl.by = sl.b.y; }
       if (sl.t > sl.life) G.slash = null;
     }
+  }
+  // ECHO: call and response. The rig plays a short rhythm on a teal pad (woodblock + flashes), then you tap it back
+  // on the next bar. A mini 4-count timeline under the pad shows the pattern. Normal adds an approach ring; Challenge is by ear.
+  const ECHO_PATS = [[0, 1, 2, 3], [0, 1, 2], [0, 2, 3], [0, 1, 3], [0, 1.5, 2], [0, 0.5, 1, 2], [0, 1, 1.5, 2], [0, 2, 2.5, 3], [0, 1.5, 3]];
+  const ECHO_COL = '#5FE3FF';
+  function startEcho() {
+    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
+    let bl = 0.5; try { bl = window.RigMusic.beatLen(); } catch (e) { /* default */ }
+    const unit = bl < 0.36 ? 2 : 1; // fast songs: count in half time
+    const cnt = bl * unit; // one count of the 4-count phrase
+    const pats = ECHO_PATS.filter((pt) => cnt >= 0.42 || pt.every((v) => v % 1 === 0));
+    const pat = pick(pats);
+    const call0 = barAt(1.0);
+    const resp0 = call0 + 4 * cnt;
+    const R = Math.min(viewR * 0.6, 270);
+    let x = R * 0.8; let y = 0;
+    for (let k = 0; k < 14; k++) {
+      const a = rand(0, TAU); const p = toScreen(Math.cos(a) * R, Math.sin(a) * R);
+      if (p.x > 90 && p.x < innerWidth - 90 && p.y > 200 && p.y < innerHeight - 220) { x = Math.cos(a) * R; y = Math.sin(a) * R; break; }
+    }
+    G.echo = { x, y, pat, cnt, call0, resp0, calls: pat.map((v) => call0 + v * cnt), ci: 0, sched: 0, notes: pat.map((v) => ({ at: resp0 + v * cnt, v, res: null })), clean: true, flash: 0, kick: 0 };
+    teachOnce('rig_echo_taught', '<b>Listen, then tap it back.</b>');
+  }
+  function updateEcho(dt) {
+    const ec = G.echo;
+    ec.flash = Math.max(0, ec.flash - dt * 4);
+    ec.kick = Math.max(0, ec.kick - dt * 8);
+    let mnow = RT(); try { mnow = window.RigMusic.now(); } catch (e) { /* no clock */ }
+    while (ec.sched < ec.calls.length && ec.calls[ec.sched] - mnow < 0.15) { try { window.RigMusic.block(ec.calls[ec.sched], ec.pat[ec.sched] === 0); } catch (e) { /* silent */ } ec.sched++; }
+    while (ec.ci < ec.calls.length && RT() >= ec.calls[ec.ci]) {
+      ec.ci++; ec.flash = 1;
+      G.rings.push({ x: ec.x, y: ec.y, r: 20, maxR: 64, life: 0.35, max: 0.35, col: ECHO_COL });
+    }
+    ec.notes.forEach((n) => {
+      if (!n.res && RT() > n.at + RH.ok()) { n.res = 'miss'; ec.clean = false; feverMiss(); addText(ec.x, ec.y - 40, 'MISS', P.soft, 13); }
+    });
+    if (ec.notes.every((n) => n.res)) {
+      if (ec.clean) {
+        addText(ec.x, ec.y - 48, 'ECHO!', ECHO_COL, 22);
+        chainBlast(ec.x, ec.y, 5 + ec.notes.length, rhythmDmg(1.5));
+        G.rings.push({ x: ec.x, y: ec.y, r: 20, maxR: 150, life: 0.5, max: 0.5, col: ECHO_COL });
+        addScore(120 * ec.notes.length); SFX('crit'); G.shake = Math.max(G.shake, 5);
+      }
+      G.echo = null;
+    }
+  }
+  function echoAtScreen(sx, sy) {
+    const ec = G.echo;
+    if (!ec) return null;
+    const p = toScreen(ec.x, ec.y);
+    return Math.hypot(p.x - sx, p.y - sy) < Math.max(56, 34 * wtx() * VS() + 26) ? ec : null;
+  }
+  function hitEcho(ec) {
+    const t = tapT();
+    ec.kick = 1;
+    if (t < ec.resp0 - RH.ok()) { SFX('click'); return true; } // still the rig's turn: listen
+    let best = null; let bo = 1e9;
+    ec.notes.forEach((n) => { if (!n.res && Math.abs(t - n.at) < bo) { bo = Math.abs(t - n.at); best = n; } });
+    if (!best || bo > RH.ok()) { ec.clean = false; addText(ec.x, ec.y - 40, 'OFF BEAT', P.danger, 13); SFX('click'); return true; }
+    const perfect = bo <= RH.win();
+    rhGrade(perfect);
+    best.res = perfect ? 'perfect' : 'hit';
+    if (!perfect) ec.clean = false;
+    G.rings.push({ x: ec.x, y: ec.y, r: 10, maxR: perfect ? 80 : 50, life: 0.3, max: 0.3, col: perfect ? P.gold : '#FFFFFF' });
+    sparks(ec.x, ec.y, perfect ? 12 : 6, ECHO_COL);
+    zapNearest(ec.x, ec.y, rhythmDmg(perfect ? 1.4 : 0.9), ECHO_COL);
+    addScore(perfect ? 100 : 40);
+    skillOre(perfect ? 2 : 1, ec.x, ec.y, perfect ? 'PERFECT!' : 'HIT', perfect ? P.gold : '#FFFFFF');
+    if (perfect) perfectTap(ec.x, ec.y);
+    SFX(perfect ? 'crit' : 'hit');
+    return true;
+  }
+  function drawEcho(k) {
+    const ec = G.echo;
+    if (!ec) return;
+    const now = RT();
+    const resp = now >= ec.resp0 - ec.cnt * 0.5;
+    const r = 30 * k * (1 + ec.kick * 0.1 + ec.flash * 0.12);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ec.x, ec.y, r * 2, '95,227,255', 0.25 + ec.flash * 0.5);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.beginPath(); ctx.arc(ec.x, ec.y, r, 0, TAU);
+    ctx.fillStyle = ec.flash > 0.05 ? `rgba(95,227,255,${0.25 + ec.flash * 0.6})` : (INK_STYLE ? '#2A2420' : '#0B2547'); ctx.fill();
+    ctx.lineWidth = 4 * k; ctx.strokeStyle = ECHO_COL; ctx.stroke();
+    // inside: sound waves while listening, a solid tap dot when it's your turn
+    ctx.strokeStyle = resp ? P.gold : ECHO_COL; ctx.fillStyle = resp ? P.gold : ECHO_COL; ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
+    if (!resp) {
+      for (let j = 1; j <= 3; j++) { ctx.globalAlpha = 0.4 + 0.2 * j * (0.5 + ec.flash * 0.5); ctx.beginPath(); ctx.arc(ec.x - r * 0.35, ec.y, r * 0.2 * j, -0.7, 0.7); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(ec.x - r * 0.42, ec.y, r * 0.1, 0, TAU); ctx.fill();
+    } else { ctx.beginPath(); ctx.arc(ec.x, ec.y, r * 0.32, 0, TAU); ctx.fill(); }
+    // the 4-count timeline under the pad: ticks on each count, a dot per note, and a playhead
+    const w = 110 * k; const x0 = ec.x - w / 2; const ty = ec.y + r + 16 * k;
+    const ph0 = resp ? ec.resp0 : ec.call0;
+    const head = clamp((now - ph0) / (4 * ec.cnt), 0, 1);
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = 'rgba(234,242,255,0.55)'; ctx.lineWidth = 2 * k;
+    ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(x0 + w, ty); ctx.stroke();
+    for (let c = 0; c <= 4; c++) { ctx.beginPath(); ctx.moveTo(x0 + (w * c) / 4, ty - (c % 4 ? 4 : 7) * k); ctx.lineTo(x0 + (w * c) / 4, ty + (c % 4 ? 4 : 7) * k); ctx.stroke(); }
+    ec.pat.forEach((v, i) => {
+      const nx = x0 + (w * v) / 4;
+      const n = ec.notes[i];
+      const lit = resp ? !!n.res : i < ec.ci;
+      ctx.beginPath(); ctx.arc(nx, ty, (lit ? 6 : 5) * k, 0, TAU);
+      ctx.fillStyle = !lit ? 'rgba(11,37,71,0.9)' : n.res === 'miss' ? P.danger : resp ? P.gold : ECHO_COL;
+      ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = resp ? P.gold : ECHO_COL; ctx.stroke();
+    });
+    if (now >= ph0) { ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(x0 + w * head, ty - 10 * k); ctx.lineTo(x0 + w * head, ty + 10 * k); ctx.stroke(); }
+    // Normal: an approach ring for the next note (Challenge plays it by ear and the timeline)
+    if (resp && !(G.hz && G.hz.level)) {
+      const n = ec.notes.find((q) => !q.res);
+      if (n) {
+        const until = n.at - now; const lead = ec.cnt * 1.2;
+        if (until < lead && until > -0.05) { const u = clamp(1 - until / lead, 0, 1); ctx.globalAlpha = 0.85; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(ec.x, ec.y, r * (1 + 1.6 * (1 - u)), 0, TAU); ctx.stroke(); }
+      }
+    }
+    ctx.restore();
+    if (resp) tapCue(ec.x, ec.y, r, P.gold, ec.notes.some((n) => !n.res && Math.abs(n.at - now) <= RH.win() * 1.5), true);
   }
   // TAP SEQUENCE: 4 notes on an arc, one per beat
   function startSeq() {
@@ -3428,6 +3549,7 @@
         if (active) tapCue(n.x, n.y, r, P.gold, Math.abs(until) <= RH.win() * 1.5, true);
       });
     }
+    drawEcho(k);
     // drum roll: an orange drum with a shrinking time ring and the tap count
     if (G.roll) {
       const rl = G.roll;
@@ -4107,7 +4229,7 @@
   function waveCleared() {
     { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
     G.event = null; G.meteors = [];
-    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
+    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
     SFX('waveClear');
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
@@ -7540,7 +7662,7 @@
     });
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-29u';
+  const NEWS_VER = '2026-11-30a';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('rig_news') || ''; } catch (e) { /* show */ }
@@ -7550,10 +7672,10 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Rhythm locked to the music.</b> Bigger targets, more of them. Check <b>Beat sync</b> in settings.</li>
-      <li><b>Two new rigs: Conductor and Alchemist.</b> Each rig now shows its best parts.</li>
-      <li><b>On a computer?</b> Play the rhythm with your keyboard.</li>
-      <li><b>Two difficulties:</b> Normal to learn, Challenge to prove it.</li>
+      <ul><li><b>New: Echo.</b> Listen to the teal pad, then tap the rhythm back.</li>
+      <li><b>Holds</b> now fill on beat 1 or 3.</li>
+      <li><b>Wave bar</b> shows each incoming pack.</li>
+      <li><b>Rig picker</b> shows every rig's hull.</li>
 </ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('rig_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
@@ -7715,6 +7837,7 @@
     if (G.hold) out.push({ o: G.hold, kind: 'hold', x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r });
     if (G.slash) { const [x1, y1, x2, y2] = slashEnds(); out.push({ o: G.slash, kind: 'slash', x: (x1 + x2) / 2, y: (y1 + y2) / 2, r: 20 }); }
     if (G.roll) out.push({ o: G.roll, kind: 'roll', x: G.roll.x, y: G.roll.y, r: 34 });
+    if (G.echo && RT() >= G.echo.resp0 - G.echo.cnt) out.push({ o: G.echo, kind: 'echo', x: G.echo.x, y: G.echo.y, r: 34 });
     (G.meteors || []).forEach((m) => { if (m.t < MET_FALL - 0.25) out.push({ o: m, kind: 'meteor', x: m.x, y: m.y, r: 30 }); });
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.spawnT < 0.4) return;
@@ -7743,6 +7866,7 @@
       const mx = (A.x + B.x) / 2; const my = (A.y + B.y) / 2; const dx = B.x - A.x; const dy = B.y - A.y; const L = Math.hypot(dx, dy) || 1;
       trySlash([{ x: mx - (dy / L) * 40, y: my + (dx / L) * 40 }, { x: mx + (dy / L) * 40, y: my - (dx / L) * 40 }]);
     } else if (t.kind === 'roll') rollTap(o);
+    else if (t.kind === 'echo') hitEcho(o);
     else if (t.kind === 'meteor') meteorImpact(o, true);
     else if (t.kind === 'shell') crackShell(o, true);
     else if (t.kind === 'tick') popTick(o);
@@ -7837,6 +7961,8 @@
     if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10) { activateOverdrive(); return; }
     const sqn = seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
+    const ech = echoAtScreen(ev.clientX, ev.clientY);
+    if (ech) { hitEcho(ech); return; }
     const hd = holdAtScreen(ev.clientX, ev.clientY);
     if (hd) { holdPress(hd); swipe = null; return; }
     const rl = rollAtScreen(ev.clientX, ev.clientY);
@@ -7908,6 +8034,7 @@
     const bl = beatLenG();
     const sh = Math.ceil(d / bl) * bl;
     if (G.seq) G.seq.notes.forEach((n) => { n.at += sh; });
+    if (G.echo) { const ec = G.echo; ec.call0 += sh; ec.resp0 += sh; ec.calls = ec.calls.map((c) => c + sh); ec.notes.forEach((n) => { n.at += sh; }); }
     if (G.hold && G.hold.down) { G.hold.at0 += sh; G.hold.fullAt += sh; }
   }
   function togglePause() {
@@ -8114,5 +8241,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();
