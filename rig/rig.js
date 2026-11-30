@@ -15,7 +15,7 @@
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const $ = (id) => document.getElementById(id);
-  const SFX = (name, ...args) => { try { window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ } };
+  const SFX = (name, ...args) => { try { if (themeSound(name)) return; window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ } };
   // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
   const music = (mode) => {
     try {
@@ -42,6 +42,12 @@
     hull: '#1A4680', hullD: '#123665', danger: '#FF8A7A', gold: '#FFE28A', good: '#8FE3A8', cool: '#A8ECFF',
     label: '#EAF2FF', outline: '#0B2547', shadow: 'rgba(6,22,46,0.55)', shot: '#FFE28A', lw: 2.2
   };
+
+  // the active theme (rig/theme.js) and what it plugs in; applied by applyTheme() once every table below exists
+  const THEME = window.RIG_THEME || {};
+  const DRAW = { enemy: {}, part: {} }; // custom draw functions from the theme
+  const THEME_IMG = {}; // sprite key -> theme image (or animated strip)
+  const THEME_SFX = {};
 
   // ---- Rig ------------------------------------------------------------------------
   const HULL_R = 64;
@@ -755,6 +761,7 @@
   function dialPos() { const r = W < 640 ? 40 : 52; return { x: W - r - 24, y: H - r - 38, r }; }
 
   function sprite(key, x, y, size, rot = 0, flash = 0, alpha = 1) {
+    if (THEME_IMG[key]) return drawThemeImage(THEME_IMG[key], x, y, size, rot, flash, alpha);
     const e = window.MM.SVGs.getSprite(key);
     if (!e || !e.ready) return false;
     ctx.save();
@@ -4554,6 +4561,231 @@
     metal: '#2A5C9A', metalD: '#1D4C86', metalDD: '#123665', metalL: '#4682C4', deck: '#21538F', hazard: '#FFE28A', ink: '#EAF2FF',
     crystal: '#FFE28A', crystalD: '#C9A84E', core: '#A8ECFF', glow: 'rgba(168,236,255,', light: 'rgba(190,225,255,', vig: 'rgba(6,20,44,', lineW: 1.5
   };
+  // ---- Theme layer ------------------------------------------------------------------------------------------
+  // A theme (rig/theme.js, or rig/themes/<name>.js loaded with ?theme=<name>) can rename and re-describe anything,
+  // swap any picture for an image or an animated strip, replace how an enemy or part is drawn, recolour the world
+  // and the menus, and swap sounds. Nothing here changes how the game plays. How to write one: THEMING.md.
+  const TEXT_KEYS = ['name', 'short', 'desc', 'blurb', 'twist', 'how', 'tip', 'txt', 'label', 'title', 'risk', 'reward', 'per', 'trait', 'about'];
+  let wordRx = null;
+  let wordMap = null;
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const isImageSpec = (s) => isObj(s) || (typeof s === 'string' && /[./]/.test(s));
+  // words: { ore: 'gems' } swaps whole words anywhere players read them (keeps UPPER / Capital case);
+  // say: { 'BOSS DOWN': 'BOSS BUSTED' } swaps one exact line
+  function swapWords(s) {
+    if (typeof s !== 'string' || !s) return s;
+    const say = THEME.say;
+    if (say) { const tr = s.trim(); if (tr && say[tr] !== undefined) return s.replace(tr, say[tr]); }
+    if (!wordRx) return s;
+    return s.replace(wordRx, (m) => {
+      const to = wordMap[m.toLowerCase()];
+      if (m.length > 1 && m === m.toUpperCase() && m !== m.toLowerCase()) return to.toUpperCase();
+      if (m[0] !== m[0].toLowerCase()) return to[0].toUpperCase() + to.slice(1);
+      return to;
+    });
+  }
+  function deepMerge(dst, src) {
+    Object.keys(src).forEach((k) => { if (isObj(src[k]) && isObj(dst[k])) deepMerge(dst[k], src[k]); else dst[k] = src[k]; });
+    return dst;
+  }
+  // merge a theme's entries into a content table: objects by id, arrays by `id` (or `name`, or index)
+  function mergeTable(table, over) {
+    if (!over) return;
+    Object.keys(over).forEach((id) => {
+      const dst = Array.isArray(table) ? (table.find((x) => x && (x.id === id || x.name === id)) || table[+id]) : table[id];
+      if (dst && isObj(over[id])) deepMerge(dst, over[id]);
+      else if (!dst && !Array.isArray(table)) table[id] = over[id];
+    });
+  }
+  function swapTableText(o, seen) {
+    if (!o || typeof o !== 'object' || seen.has(o)) return;
+    seen.add(o);
+    Object.keys(o).forEach((k) => {
+      const v = o[k];
+      if (typeof v === 'string' && TEXT_KEYS.includes(k)) o[k] = swapWords(v);
+      else if (Array.isArray(v) && TEXT_KEYS.includes(k)) o[k] = v.map((x) => (typeof x === 'string' ? swapWords(x) : x));
+      else if (v && typeof v === 'object') swapTableText(v, seen);
+    });
+  }
+  function themeImage(spec) {
+    const s = typeof spec === 'string' ? { src: spec } : spec;
+    const img = new Image();
+    img.src = s.src;
+    return { img, src: s.src, frames: s.frames || 1, fps: s.fps || 8 };
+  }
+  // draw a theme image (or one frame of an animated strip: frames side by side, left to right) like a sprite
+  function drawThemeImage(ti, x, y, size, rot, flash, alpha) {
+    const im = ti.img;
+    if (!im.complete || !im.naturalWidth) return false;
+    const fw = im.naturalWidth / ti.frames;
+    const t = G ? G.t : performance.now() / 1000;
+    const f = ti.frames > 1 ? Math.floor(t * ti.fps) % ti.frames : 0;
+    const h = size * (im.naturalHeight / fw);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -size / 2, -h / 2, size, h);
+    if (flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * flash * 0.7; ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -size / 2, -h / 2, size, h); }
+    ctx.restore();
+    return true;
+  }
+  // a still picture of a sprite key as an <img> src (for menus); null while it isn't ready
+  function spriteURL(key, px = 96) {
+    const ti = THEME_IMG[key];
+    if (ti) {
+      if (!ti.img.complete || !ti.img.naturalWidth) return null;
+      if (ti.frames === 1) return ti.src;
+      const c = document.createElement('canvas'); c.width = c.height = px;
+      const fw = ti.img.naturalWidth / ti.frames; const h = px * (ti.img.naturalHeight / fw);
+      c.getContext('2d').drawImage(ti.img, 0, 0, fw, ti.img.naturalHeight, 0, (px - h) / 2, px, h);
+      return c.toDataURL();
+    }
+    const sp = window.MM.SVGs.getSprite(key);
+    return sp && sp.ready ? sp.canvas.toDataURL() : null;
+  }
+  // a menu portrait for an enemy the theme draws itself
+  function drawnPortrait(type, px = 96) {
+    const c = document.createElement('canvas'); c.width = c.height = px;
+    const keep = ctx; ctx = c.getContext('2d');
+    try { ctx.translate(px / 2, px / 2); DRAW.enemy[type](ctx, { type, d: ENEMIES[type], hp: 1, maxHp: 1, x: 0, y: 0 }, { size: px * 0.8, t: 0, flash: 0, face: 1, colors: P, world: GFX }); } catch (e) { /* theme draw failed */ }
+    ctx = keep;
+    return c.toDataURL();
+  }
+  function themeSound(name) {
+    const src = THEME.sfx && THEME.sfx[name];
+    if (!src) return false;
+    const A = window.MM.Audio;
+    if (A.isSfxEnabled && !A.isSfxEnabled()) return true;
+    const base = THEME_SFX[name] || (THEME_SFX[name] = new Audio(src));
+    const a = base.cloneNode();
+    a.volume = Math.min(1, A.getSfxVolume ? A.getSfxVolume() : 0.8);
+    a.play().catch(() => { /* not allowed yet */ });
+    return true;
+  }
+  function themeEnemies(over) {
+    Object.keys(over || {}).forEach((id) => {
+      const d = ENEMIES[id];
+      if (!d) return;
+      const o = Object.assign({}, over[id]);
+      if (o.name) { GUIDE[id] = [o.name, (GUIDE[id] || [])[1] || '']; if (d.boss) d.name = o.name.toUpperCase(); }
+      if (o.about) GUIDE[id] = [(GUIDE[id] || [id])[0], o.about];
+      if (NICE[id] && (o.name || o.plural || o.hint !== undefined)) {
+        const m = /^(.*?)(\s*\(.*\))?$/.exec(NICE[id]);
+        const hint = o.hint !== undefined ? (o.hint ? ` (${o.hint})` : '') : m[2] || '';
+        NICE[id] = (o.plural || (o.name ? `${o.name}s` : m[1])) + hint;
+      }
+      if (o.tip) d.tip = o.tip;
+      if (o.sprite) { if (isImageSpec(o.sprite)) { THEME_IMG[`enemy:${id}`] = themeImage(o.sprite); delete ENEMY_SPRITE[id]; } else ENEMY_SPRITE[id] = String(o.sprite).replace(/^enemy:/, ''); }
+      if (o.draw) DRAW.enemy[id] = o.draw;
+      ['name', 'plural', 'hint', 'about', 'tip', 'sprite', 'draw'].forEach((k) => delete o[k]);
+      deepMerge(d, o);
+    });
+  }
+  function themeParts(over) {
+    Object.keys(over || {}).forEach((id) => {
+      const p = PARTS[id];
+      if (!p) return;
+      const o = Object.assign({}, over[id]);
+      if (o.card) CARD_TXT[id] = o.card;
+      if (o.evo) {
+        const ev = Object.assign({}, o.evo);
+        if (ev.card) EVO_CARD_TXT[id] = ev.card;
+        if (ev.sprite) THEME_IMG[`part:${id}:evo`] = themeImage(ev.sprite);
+        ['card', 'sprite'].forEach((k) => delete ev[k]);
+        if (EVO[id]) deepMerge(EVO[id], ev);
+      }
+      if (o.sprite) THEME_IMG[`part:${id}`] = themeImage(o.sprite);
+      if (o.draw) DRAW.part[id] = o.draw;
+      ['card', 'evo', 'sprite', 'draw'].forEach((k) => delete o[k]);
+      deepMerge(p, o);
+    });
+  }
+  function applyTheme() {
+    const T = THEME;
+    const style = INK_STYLE ? 'ink' : 'blueprint';
+    const pick = (o) => (o ? Object.assign({}, o.all || {}, o[style] || {}) : {});
+    // words first, so a theme's own new text is never swapped twice
+    if (T.words && Object.keys(T.words).length) {
+      wordMap = {};
+      Object.keys(T.words).forEach((k) => { wordMap[k.toLowerCase()] = T.words[k]; });
+      const keys = Object.keys(wordMap).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      wordRx = new RegExp(`\\b(?:${keys.join('|')})\\b`, 'gi');
+    }
+    if (wordRx || T.say) {
+      const seen = new Set();
+      [PARTS, EVO, RIGS, IDENT, SITES, ENEMIES, MODS, PERKS, WAVE_EVENTS, DROPS, CONTRACTS, FEATS, KITS, PAINTS, MEDALS, WORKSHOP, HAZ, DAILY_MODS, RUN_TWISTS, MIX, OD].forEach((t) => swapTableText(t, seen));
+      [NICE, CARD_TXT, EVO_CARD_TXT, BLUEPRINTS].forEach((t) => Object.keys(t).forEach((k) => { t[k] = swapWords(t[k]); }));
+      Object.keys(GUIDE).forEach((k) => { GUIDE[k] = GUIDE[k].map(swapWords); });
+      MASTERY_PERKS.forEach((s, i) => { MASTERY_PERKS[i] = swapWords(s); });
+    }
+    themeEnemies(T.enemies);
+    themeParts(T.parts);
+    mergeTable(RIGS, T.rigs);
+    const sites = T.sites || {};
+    Object.keys(sites).forEach((id) => { const o = Object.assign({}, sites[id]); if (o.blueprint) { o.bp = o.blueprint; delete o.blueprint; } mergeTable(SITES, { [id]: o }); });
+    mergeTable(MODS, T.mods); mergeTable(PERKS, T.perks); mergeTable(WAVE_EVENTS, T.events); mergeTable(DROPS, T.drops);
+    mergeTable(CONTRACTS, T.contracts); mergeTable(FEATS, T.feats); mergeTable(KITS, T.kits); mergeTable(PAINTS, T.paints);
+    mergeTable(MEDALS, T.medals); mergeTable(WORKSHOP, T.workshop); mergeTable(HAZ, T.hazards);
+    mergeTable(DAILY_MODS, T.twists); mergeTable(RUN_TWISTS, T.twists);
+    // colours: `colors` = UI-on-canvas palette (P), `world` = ground/metal/rock palette (GFX), `css` = menu CSS variables
+    deepMerge(P, pick(T.colors));
+    deepMerge(GFX, pick(T.world));
+    const css = pick(T.css);
+    Object.keys(css).forEach((k) => document.documentElement.style.setProperty(k, css[k]));
+    Object.keys(T.sprites || {}).forEach((k) => { THEME_IMG[k] = themeImage(T.sprites[k]); });
+    // ui: { 'css selector': 'new html' } for the fixed page text (logo, title, buttons)
+    // (an element that holds game controls, anything with an id inside it, is left alone so the menus keep working)
+    Object.keys(T.ui || {}).forEach((sel) => {
+      try { document.querySelectorAll(sel).forEach((el) => { if (el.querySelector('[id]')) console.warn(`theme ui: "${sel}" holds game controls, skipped`); else el.innerHTML = T.ui[sel]; }); } catch (e) { console.warn(`theme ui: bad selector "${sel}"`); }
+    });
+    if (wordRx || T.say) watchWords();
+  }
+  // words/say on everything else: page text as it changes, and text drawn on the canvas
+  function watchWords() {
+    const done = new WeakMap();
+    const fix = (n) => {
+      if (n.nodeType === 1) { if (!/^(SCRIPT|STYLE|CANVAS)$/.test(n.tagName)) n.childNodes.forEach(fix); return; }
+      if (n.nodeType !== 3 || done.get(n) === n.data) return;
+      const out = swapWords(n.data);
+      if (out !== n.data) n.data = out;
+      done.set(n, n.data);
+    };
+    fix(document.body);
+    document.title = swapWords(document.title);
+    new MutationObserver((ms) => ms.forEach((m) => { if (m.type === 'characterData') fix(m.target); else m.addedNodes.forEach(fix); }))
+      .observe(document.body, { subtree: true, childList: true, characterData: true });
+    const cache = new Map();
+    const sw = (s) => { if (typeof s !== 'string') return s; let o = cache.get(s); if (o === undefined) { o = swapWords(s); if (cache.size < 4000) cache.set(s, o); } return o; };
+    const C2 = CanvasRenderingContext2D.prototype;
+    const fill = C2.fillText; const stroke = C2.strokeText; const meas = C2.measureText;
+    C2.fillText = function (s, ...a) { return fill.call(this, sw(s), ...a); };
+    C2.strokeText = function (s, ...a) { return stroke.call(this, sw(s), ...a); };
+    C2.measureText = function (s) { return meas.call(this, sw(s)); };
+  }
+  // a ready-to-edit theme file with every current name and line of text (RIG.themeTemplate() in the console)
+  function themeTemplate() {
+    const pickT = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined && typeof o[k] !== 'function') r[k] = o[k]; }); return r; };
+    const t = { name: 'My theme', words: {}, say: {}, ui: {}, enemies: {}, parts: {}, rigs: {}, sites: {}, events: {}, mods: {}, perks: {}, drops: {}, feats: {}, sfx: {}, sprites: {} };
+    Object.keys(GUIDE).forEach((id) => {
+      if (!ENEMIES[id]) return;
+      const m = NICE[id] ? /^(.*?)(?:\s*\((.*)\))?$/.exec(NICE[id]) : null;
+      t.enemies[id] = Object.assign({ name: GUIDE[id][0], about: GUIDE[id][1] }, m ? { plural: m[1], hint: m[2] || '' } : {}, ENEMIES[id].tip ? { tip: ENEMIES[id].tip } : {});
+    });
+    Object.keys(PARTS).forEach((id) => {
+      t.parts[id] = Object.assign(pickT(PARTS[id], ['name', 'short']), CARD_TXT[id] ? { card: CARD_TXT[id] } : {});
+      if (EVO[id]) t.parts[id].evo = Object.assign(pickT(EVO[id], ['name', 'short']), EVO_CARD_TXT[id] ? { card: EVO_CARD_TXT[id] } : {});
+    });
+    Object.keys(RIGS).forEach((id) => { t.rigs[id] = pickT(RIGS[id], ['name', 'blurb', 'how']); });
+    Object.keys(SITES).forEach((id) => { t.sites[id] = pickT(SITES[id], ['name', 'twist', 'how']); });
+    Object.keys(WAVE_EVENTS).forEach((id) => { t.events[id] = pickT(WAVE_EVENTS[id], ['name', 'ico']); });
+    Object.keys(MODS).forEach((id) => { t.mods[id] = pickT(MODS[id], ['name', 'ico', 'desc']); });
+    Object.keys(PERKS).forEach((id) => { t.perks[id] = pickT(PERKS[id], ['name', 'ico', 'desc']); });
+    Object.keys(DROPS).forEach((id) => { t.drops[id] = pickT(DROPS[id], ['name', 'ico', 'txt', 'label']); });
+    FEATS.forEach((f) => { t.feats[f.id] = pickT(f, ['name', 'ico', 'desc']); });
+    return `// Theme file for Salvage Rig. Edit any value, delete what you don't change. Guide: THEMING.md\nwindow.RIG_THEME = ${JSON.stringify(t, null, 2)};\n`;
+  }
+  applyTheme();
   const GFX_BASE = Object.assign({}, GFX);
   let siteNow = null;
   function applySite(id) {
@@ -5230,6 +5462,9 @@
     const trim = lvl >= 3 ? P.gold : GFX.ink;
     const L = GFX.lineW;
     const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = L; ctx.stroke(); };
+    if (DRAW.part[p.type]) { DRAW.part[p.type](ctx, p, { lvl, t: G ? G.t : 0, recoil: rec, firing: p.fireT > 0, colors: P, world: GFX }); return; }
+    const pimg = lvl >= 3 && THEME_IMG[`part:${p.type}:evo`] ? `part:${p.type}:evo` : `part:${p.type}`;
+    if (THEME_IMG[pimg]) { sprite(pimg, rec * 0.3, 0, 44, Math.PI / 2); return; } // theme pictures face up; parts point along +x
     if (PARTS[p.type] && PARTS[p.type].field) { drawFieldShape(p); return; }
     if (NEW_PARTS.includes(p.type)) { drawNewHead(p, rec, shape, lvl >= 3); return; }
     if (lvl >= 3) { drawEvoHead(p, rec, shape); return; }
@@ -6070,6 +6305,7 @@
   const outlineCache = {};
   function enemyOutline(key) {
     if (outlineCache[key] !== undefined) return outlineCache[key];
+    if (THEME_IMG[key]) return (outlineCache[key] = null); // theme pictures bring their own outline
     const sp = window.MM.SVGs.getSprite(key);
     if (!sp || !sp.ready) return null;
     const src = sp.canvas;
@@ -6194,6 +6430,7 @@
       const rise = Math.min(1, e.spawnT * 3);
       ctx.scale(face / squash, squash);
       if (d.crate) drawCrate(e, size);
+      else if (DRAW.enemy[e.type]) DRAW.enemy[e.type](ctx, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
       else {
         const key = 'enemy:' + (ENEMY_SPRITE[e.type] || e.type);
         const ol = enemyOutline(key);
@@ -7257,7 +7494,7 @@
     el.innerHTML = `<div class="how-k">ENEMIES YOU'VE MET · ${met.length} / ${all.length}</div><div class="guide-wall">${all.map((t) => {
       if (!met.includes(t)) return '<button class="gw" data-guide="?" aria-label="Not met yet">?</button>';
       let src = '';
-      try { const sp = window.MM.SVGs.getSprite('enemy:' + (ENEMY_SPRITE[t] || t)); if (sp && sp.ready) src = sp.canvas.toDataURL(); else if (t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
+      try { src = DRAW.enemy[t] ? drawnPortrait(t) : spriteURL('enemy:' + (ENEMY_SPRITE[t] || t)) || ''; if (!src && t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
       return `<button class="gw met${t === newest ? ' on' : ''}${/^boss_/.test(t) ? ' boss' : ''}" data-guide="${t}" aria-label="${GUIDE[t][0]}">${src ? `<img src="${src}" alt="">` : '<i>📦</i>'}</button>`;
     }).join('')}</div><p class="feat-cap" id="guide-cap"><b>${GUIDE[newest][0]}</b> · ${GUIDE[newest][1]}</p>`;
     // sprites bake lazily: try again shortly so the real pictures appear
@@ -7590,5 +7827,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS };
+  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();
