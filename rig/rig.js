@@ -7593,6 +7593,7 @@
   }
   function renderSites() {
     const sv = loadSave();
+    const keepX = $('site-list').scrollLeft;
     $('site-list').innerHTML = SITE_ORDER.map((id) => {
       const st = SITES[id];
       const got = sv.sites.includes(id);
@@ -7605,6 +7606,7 @@
     $('site-list').querySelectorAll('.site-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.site = el.dataset.site; writeSave(s); SFX('click'); renderSites(); };
     });
+    keepRow($('site-list'), keepX);
     applySite(sv.site);
   }
   function renderMode() {
@@ -7691,6 +7693,12 @@
       + (d.plan ? `<span class="ri-plan">${d.plan}</span>` : '')
       + `<span class="ri-best"><i>BEST PARTS</i>${Object.entries(d.spec).map(([k, v]) => `<span class="ri-part"><img src="${partIcon(k, 1)}" alt=""><b>${PARTS[k].name}</b><em>${v.txt}</em></span>`).join('')}</span></span>`;
   }
+  // phones show chip lists as one swipeable row: keep where it was, and on first show bring the chosen chip into view
+  function keepRow(list, keepX) {
+    const on = list.querySelector('.on');
+    if (keepX) list.scrollLeft = keepX;
+    else if (on && list.scrollWidth > list.clientWidth + 4) list.scrollLeft = Math.max(0, on.getBoundingClientRect().left - list.getBoundingClientRect().left - (list.clientWidth - on.offsetWidth) / 2);
+  }
   function renderRigPicker() {
     const sv = loadSave();
     const keepX = $('rig-list').scrollLeft;
@@ -7707,11 +7715,7 @@
     $('rig-list').querySelectorAll('.rig-chip.locked').forEach((el) => {
       el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb}${identHtml(el.dataset.rig)} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
     });
-    // phones show one swipeable row: keep where it was, and on first show bring the chosen rig into view
-    const list = $('rig-list');
-    const on = list.querySelector('.rig-chip.on');
-    if (keepX) list.scrollLeft = keepX;
-    else if (on && list.scrollWidth > list.clientWidth + 4) list.scrollLeft = Math.max(0, on.getBoundingClientRect().left - list.getBoundingClientRect().left - (list.clientWidth - on.offsetWidth) / 2);
+    keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
   const NEWS_VER = '2026-11-30h';
