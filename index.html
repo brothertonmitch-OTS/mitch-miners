@@ -39,7 +39,6 @@
       <div class="hud-perks" id="hud-perks"></div>
     </div>
     <div class="hud-right">
-      <button id="btn-speed" class="btn small speed" aria-label="Game speed">1×</button>
       <button id="btn-pause" class="btn small" aria-label="Pause">II</button>
     </div>
     <div id="hud-banner" class="banner hidden"></div>
@@ -169,6 +168,7 @@
         <button id="btn-art" class="btn small"></button>
         <button id="btn-sound" class="btn small">Sound: On</button>
         <button id="btn-fx" class="btn small">Effects: Full</button>
+        <button id="btn-sync" class="btn small">Beat sync: auto</button>
         <button class="btn small btn-view">View: Wide</button>
         <button id="btn-install" class="btn small hidden">⬇ Install app</button>
         <a class="foot-link" href="classic.html">Play Mitch's Miners Classic</a>
@@ -176,6 +176,17 @@
     </div>
   </div>
 
+  <!-- Beat sync check -->
+  <div id="sync" class="overlay hidden">
+    <div class="card panel sync-card">
+      <div class="kicker">BEAT SYNC</div>
+      <h1>Tap with the click</h1>
+      <button id="sync-pad" class="sync-pad" aria-label="Tap on every click"></button>
+      <div id="sync-dots" class="sync-dots"></div>
+      <p id="sync-out" class="lead"></p>
+      <div class="title-actions"><button id="btn-sync-done" class="btn primary">Done</button><button id="btn-sync-reset" class="btn small ghost">Reset</button></div>
+    </div>
+  </div>
   <!-- End / pause -->
   <div id="endscreen" class="overlay hidden">
     <div id="confetti" class="confetti" aria-hidden="true"></div>

@@ -80,6 +80,13 @@
   let perf0 = performance.now() / 1000;
   let lastId = null;
 
+  // a little louder than the shared mixer's default, so the music carries over the pickup jingles
+  const BOOST = 1.6;
+  let boostNode = null;
+  function outNode() {
+    if (!boostNode || boostNode.context !== bus.ctx) { boostNode = bus.ctx.createGain(); boostNode.gain.value = BOOST; boostNode.connect(bus.out); }
+    return boostNode;
+  }
   function getBus() {
     if (bus) return bus;
     try { bus = window.MM && MM.Audio && MM.Audio.getMusicBus && MM.Audio.getMusicBus(); } catch (e) { bus = null; }
@@ -103,7 +110,7 @@
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(fl); fl.connect(g); g.connect(bus.out);
+    o.connect(fl); fl.connect(g); g.connect(outNode());
     o.start(t); o.stop(t + dur + 0.03);
   }
   function noise(t, dur, vol, freq, q) {
@@ -114,18 +121,22 @@
     const g = c.createGain();
     s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(bus.out);
+    s.connect(f); f.connect(g); g.connect(outNode());
     s.start(t); s.stop(t + dur + 0.02);
   }
   function kick(t, v) {
     const c = bus.ctx; const o = c.createOscillator(); const g = c.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-    o.connect(g); g.connect(bus.out); o.start(t); o.stop(t + 0.16);
+    o.connect(g); g.connect(outNode()); o.start(t); o.stop(t + 0.16);
   }
 
   function playStep(s, t) {
     const tr = cur;
+    if (tr.calib) { // sync check: a plain click track, accent on the first beat of each bar
+      if (s % 4 === 0) { kick(t, s % 16 === 0 ? 1 : 0.75); tone(s % 16 === 0 ? 1760 : 1320, 'square', t, 0.035, 0.1); }
+      return;
+    }
     const i16 = s % 16;
     const bar = Math.floor(s / 16) % 4;
     const loop = Math.floor(s / 64);
@@ -172,11 +183,12 @@
       nextT += stepLen();
     }
   }
+  const CALIB = { id: 'calib', name: 'Sync check', bpm: 100, calib: true };
   function start(kind) {
     const pool = kind === 'boss' ? BOSS : TRACKS;
     const opts = pool.filter((t) => t.id !== lastId);
-    const tr = opts[Math.floor(Math.random() * opts.length)];
-    lastId = tr.id;
+    const tr = kind === 'calib' ? CALIB : opts[Math.floor(Math.random() * opts.length)];
+    if (!tr.calib) lastId = tr.id;
     getBus();
     try { MM.Audio.setMusicMode('external'); } catch (e) { /* fine */ }
     cur = tr;
@@ -200,9 +212,19 @@
     const k = Math.ceil((n - t0) / bl);
     return t0 + k * bl - now();
   }
-  function phase() { const bl = 60 / (cur ? cur.bpm : 120); const p = ((now() - t0) / bl) % 1; return p < 0 ? p + 1 : p; }
+  function phase() { return phaseAt(now()); }
+  // beat phase (0 = on the beat) at any clock time
+  function phaseAt(t) { const bl = 60 / (cur ? cur.bpm : 120); const p = ((t - t0) / bl) % 1; return p < 0 ? p + 1 : p; }
+  // how long after its clock time a sound actually reaches the ears (what the device reports; 0 when silent)
+  function latency() {
+    const b = getBus();
+    if (!audible() || !b) return 0;
+    const c = b.ctx;
+    return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
+  }
   window.RigMusic = {
-    start, stop, toBeat, phase,
+    start, stop, toBeat, phase, phaseAt, latency,
+    now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,
     track: () => (cur ? cur.name : ''),

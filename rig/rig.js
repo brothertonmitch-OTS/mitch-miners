@@ -24,12 +24,25 @@
       else window.MM.Audio.setMusicMode(mode);
     } catch (e) { /* optional */ }
   };
-  // BEAT CLOCK: game seconds until the first beat at least `lead` game seconds away (works with music muted too)
-  const beatIn = (lead) => { // slow tracks snap to half-beats so targets don't drag
-    try { const bl = window.RigMusic.beatLen(); return window.RigMusic.toBeat(lead / gameSpeed, bl > 0.56 ? 0.5 : 1) * gameSpeed; } catch (e) { return lead; }
-  };
-  const beatLenG = () => { try { const bl = window.RigMusic.beatLen(); return (bl > 0.56 ? bl / 2 : bl) * gameSpeed; } catch (e) { return 0.5; } };
-  const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - window.RigMusic.phase(), 3) : 0; } catch (e) { return 0; } };
+  // RHYTHM CLOCK: the music's own audio clock, minus the sound delay, so "now" is the moment the player HEARS.
+  // Every rhythm target is timed, drawn and judged on it, so hit-stop, slow-mo and lag frames can't move a beat.
+  // (Works with the music muted too: the beat grid keeps running.)
+  let syncOffset = 0; // the player's own correction from the sync check, in seconds (+ = they hear/tap later)
+  try { syncOffset = (+localStorage.getItem('rig_sync') || 0) / 1000; } catch (e) { /* none */ }
+  const LAT = () => { try { return window.RigMusic.latency() + syncOffset; } catch (e) { return syncOffset; } };
+  const RT = () => { try { return window.RigMusic.now() - LAT(); } catch (e) { return performance.now() / 1000; } };
+  let tapRT = null; // when the finger actually landed (from the event's timestamp), while a tap is handled
+  const tapT = () => (tapRT != null ? tapRT : RT());
+  const stampTap = (ev) => { tapRT = RT() - (ev && ev.timeStamp ? Math.max(0, Math.min(0.2, (performance.now() - ev.timeStamp) / 1000)) : 0); };
+  const halfBeats = () => { try { return window.RigMusic.beatLen() > 0.56; } catch (e) { return false; } }; // slow tracks use half-beats
+  const beatLenG = () => { try { const bl = window.RigMusic.beatLen(); return halfBeats() ? bl / 2 : bl; } catch (e) { return 0.5; } };
+  // the rhythm-clock time of the first beat at least `lead` seconds away
+  const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), halfBeats() ? 0.5 : 1); } catch (e) { return RT() + lead; } };
+  const beatIn = (lead) => beatAt(lead) - RT(); // seconds from now until that beat
+  // how far (seconds) a rhythm-clock time is from the nearest beat
+  const beatOff = (t) => { try { let p = window.RigMusic.phaseAt(t); if (halfBeats()) p = (p * 2) % 1; return Math.min(p, 1 - p) * beatLenG(); } catch (e) { return 0; } };
+  const heardPhase = () => window.RigMusic.phaseAt(window.RigMusic.now() - LAT());
+  const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - heardPhase(), 3) : 0; } catch (e) { return 0; } };
 
   // ---- Theme ------------------------------------------------------------------
   const INK_STYLE = window.MM_ART_STYLE === 'ink';
@@ -2389,7 +2402,7 @@
       }
     });
     G.eshots = G.eshots.filter((s) => !s.dead && Math.hypot(s.x, s.y) < spawnR + 200);
-    G.marks.forEach((m) => { m.life -= dt; if (m.life <= 0 && m.onDone) { const f = m.onDone; m.onDone = null; f(); } });
+    G.marks.forEach((m) => { m.life -= m.rt ? (G.rdt || dt) : dt; if (m.life <= 0 && m.onDone) { const f = m.onDone; m.onDone = null; f(); } });
     G.marks = G.marks.filter((m) => m.life > 0);
     ['beams', 'zaps', 'rings'].forEach((k) => { G[k].forEach((b) => { b.life -= dt; }); G[k] = G[k].filter((b) => b.life > 0); });
     G.fx.forEach((f) => { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.9; f.vy *= 0.9; f.life -= dt; if (f.kind === 'smoke') f.vy -= 20 * dt; });
@@ -2647,10 +2660,10 @@
   function updateSkill(dt) {
     if (G.tut || !G.weak) return;
     // weak spots
-    G.weak.forEach((w) => { w.t += dt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
+    G.weak.forEach((w) => { w.t += G.rdt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
     G.marks.forEach((m) => {
       if (!m.hit || !m.onDone || m.synced) return;
-      m.synced = true;
+      m.synced = true; m.rt = true;
       const ub = (SK.parryPerfect() + 1) / 2;
       const tPerf = m.life - (1 - ub) * m.max;
       const tb = beatIn(Math.max(0.3, tPerf - beatLenG() / 2));
@@ -2979,7 +2992,7 @@
   function watchBeat() {
     if (!G.slots.some((s) => s.part && (s.part.type === 'metro' || s.part.type === 'reso'))) { G.lastPh = undefined; return; }
     let ph = 0;
-    try { ph = window.RigMusic.phase(); } catch (e) { return; }
+    try { ph = heardPhase(); } catch (e) { return; }
     if (G.lastPh !== undefined && ph < G.lastPh - 0.5) onBeat();
     G.lastPh = ph;
   }
@@ -3016,7 +3029,7 @@
     } else if (t === 'metro') {
       shape(() => { ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.lineTo(3, -11); ctx.lineTo(-3, -11); ctx.closePath(); }, GFX.metal);
       let ph = 0;
-      try { ph = window.RigMusic.phase(); } catch (e) { /* still */ }
+      try { ph = heardPhase(); } catch (e) { /* still */ }
       const sw = Math.sin((Math.floor((G.beatN || 0)) % 2 ? 1 : -1) * 0 + ph * Math.PI) * 0.6 * ((G.beatN || 0) % 2 ? 1 : -1);
       ctx.save(); ctx.translate(0, 8); ctx.rotate(sw);
       ctx.strokeStyle = trim === GFX.ink ? '#EAF2FF' : P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -17); ctx.stroke();
@@ -3044,8 +3057,8 @@
   // One at a time, every 9-14s (Easy 14-20s). All of them judge against the beat clock (game seconds).
   const RH = {
     every: () => (G.chill ? rand(14, 20) : rand(9, 14)),
-    win: () => (G.chill ? 0.2 : 0.14) * gameSpeed * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
-    ok: () => 0.3 * gameSpeed // still a hit
+    win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
+    ok: () => 0.3 // still a hit
   };
   function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll); }
   // DRUM ROLL: a drum on an enemy; tap it as fast as you can before the ring runs out
@@ -3131,7 +3144,7 @@
     if (G.seq) {
       const sq = G.seq;
       const n = sq.notes[sq.i];
-      if (n && G.t > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; addText(n.x, n.y - 16, 'MISS', P.soft, 13); }
+      if (n && RT() > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; addText(n.x, n.y - 16, 'MISS', P.soft, 13); }
       if (sq.i >= sq.notes.length) {
         if (sq.clean) { addText(0, -HULL_R - 70, 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, hasMod('encore') ? 10 : 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
         G.seq = null;
@@ -3142,7 +3155,7 @@
       const h = G.hold;
       h.t += dt;
       if (h.e.hp <= 0 || h.e.under || (!h.down && h.t > h.life)) { G.hold = null; }
-      else if (h.down && G.t > h.fullAt + RH.ok() * 2) holdRelease(false); // held too long: it fizzles
+      else if (h.down && RT() > h.fullAt + RH.ok() * 2) holdRelease(false); // held too long: it fizzles
     }
     // drum roll: follows its enemy (stays put if it dies) and ends when the ring runs out
     if (G.roll) {
@@ -3166,7 +3179,7 @@
     const n = hasMod('encore') ? 5 : 4;
     const bl = beatLenG();
     const step = bl < 0.36 ? bl * 2 : bl; // fast tracks: every other beat
-    const first = G.t + beatIn(1.2 * gameSpeed);
+    const first = beatAt(1.2);
     const a0 = rand(0, TAU);
     const dir = Math.random() < 0.5 ? 1 : -1;
     const R = Math.min(viewR * 0.55, 250);
@@ -3182,17 +3195,17 @@
   function seqAtScreen(sx, sy) {
     if (!G.seq) return null;
     const n = G.seq.notes[G.seq.i];
-    if (!n || G.t < n.at - n.lead) return null;
+    if (!n || RT() < n.at - n.lead) return null;
     const p = toScreen(n.x, n.y);
     return Math.hypot(p.x - sx, p.y - sy) < Math.max(44, 26 * wtx() * VS() + 20) ? n : null;
   }
   function hitSeq(n) {
     const sq = G.seq;
-    const off = Math.abs(G.t - n.at);
+    const off = Math.abs(tapT() - n.at);
     sq.i++;
     if (off > RH.ok()) { // way off the beat: counts as a miss
       n.res = 'miss'; sq.clean = false; feverMiss();
-      addText(n.x, n.y - 16, G.t < n.at ? 'TOO EARLY' : 'LATE', P.danger, 13); SFX('click');
+      addText(n.x, n.y - 16, tapT() < n.at ? 'TOO EARLY' : 'LATE', P.danger, 13); SFX('click');
       return true;
     }
     const perfect = off <= RH.win();
@@ -3223,8 +3236,8 @@
   }
   function holdPress(h) {
     h.down = true;
-    h.at0 = G.t;
-    h.fullAt = G.t + beatIn(beatLenG() * (hasMod('drillbit') ? 0.9 : 1.6)); // full on a beat about two beats from now
+    h.at0 = tapT();
+    h.fullAt = beatAt(beatLenG() * (hasMod('drillbit') ? 0.9 : 1.6)); // full on a beat about two beats from now
     SFX('deploy');
   }
   function holdRelease(fizzle) {
@@ -3233,8 +3246,8 @@
     G.hold = null;
     const e = h.e;
     if (fizzle || e.hp <= 0) { addText(e.x, e.y - 20, 'FIZZLE', P.soft, 13); feverMiss(); SFX('click'); return; }
-    const off = G.t - h.fullAt;
-    const fill = (G.t - h.at0) / Math.max(0.01, h.fullAt - h.at0);
+    const off = tapT() - h.fullAt;
+    const fill = (tapT() - h.at0) / Math.max(0.01, h.fullAt - h.at0);
     if (fill < 0.6) { addText(e.x, e.y - 20, 'TOO SOON', P.soft, 13); feverMiss(); SFX('click'); return; }
     const perfect = Math.abs(off) <= RH.win() * 1.2;
     const good = perfect || Math.abs(off) <= RH.ok() || fill >= 0.85;
@@ -3297,7 +3310,7 @@
     for (let k = 1; k < path.length && !crossed; k++) crossed = segX(A, B, path[k - 1], path[k]);
     if (!crossed) return false;
     G.slash = null;
-    const off = Math.abs(beatIn(0) < beatLenG() / 2 ? beatIn(0) : beatLenG() - beatIn(0));
+    const off = beatOff(tapT());
     const perfect = off <= RH.win() * 1.3;
     let n = 0;
     G.enemies.forEach((e) => {
@@ -3326,7 +3339,7 @@
       const sq = G.seq;
       sq.notes.forEach((n, i) => {
         if (n.res === 'miss' || n.res === 'perfect' || n.res === 'hit') return;
-        const until = n.at - G.t;
+        const until = n.at - RT();
         if (until > n.lead + 0.6) return;
         const active = i === sq.i;
         const r = 24 * k;
@@ -3386,13 +3399,13 @@
       ctx.strokeStyle = GFX.ink; ctx.lineWidth = 9 * k; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
       ctx.strokeStyle = 'rgba(143,227,255,0.45)'; ctx.lineWidth = 5 * k; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
       if (h.down) {
-        const fill = clamp((G.t - h.at0) / Math.max(0.01, h.fullAt - h.at0), 0, 1.2);
+        const fill = clamp((RT() - h.at0) / Math.max(0.01, h.fullAt - h.at0), 0, 1.2);
         const full = fill >= 1;
         ctx.strokeStyle = full ? P.gold : '#8FE3FF'; ctx.lineWidth = 6 * k;
         ctx.beginPath(); ctx.arc(e.x, e.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, fill)); ctx.stroke();
         if (full) { ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y, r * 2, '255,214,107', 0.5); }
         ctx.restore();
-        tapCue(e.x, e.y, r, P.gold, Math.abs(G.t - h.fullAt) <= RH.win() * 1.5, false);
+        tapCue(e.x, e.y, r, P.gold, Math.abs(RT() - h.fullAt) <= RH.win() * 1.5, false);
       } else {
         ctx.fillStyle = '#8FE3FF';
         ctx.font = `700 ${Math.round(13 * k)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -3889,7 +3902,9 @@
     if (!G || (G.state === 'playing' && !G.plan)) return; // a run that hasn't started its first wave yet
     if (G.bossIntro) { G.bossIntro.t -= dt; if (G.bossIntro.t <= 0) G.bossIntro = null; }
     // hit-stop: the whole fight freezes for a beat on big moments
+    tapRT = null;
     if (G.hitStop > 0) { G.hitStop -= dt; if (!calmFx) return; }
+    { const rn = RT(); G.rdt = G.lastRT == null ? dt : clamp(rn - G.lastRT, 0, 0.25); G.lastRT = rn; } // real time for rhythm countdowns
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
     G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 4);
     const rig = G.rig;
@@ -7568,6 +7583,7 @@
     return best;
   }
   cv.addEventListener('pointerdown', (ev) => {
+    stampTap(ev);
     unlockAudio();
     if (!G) return;
     if (G.state === 'placing' && PARTS[G.placing].field) {
@@ -7631,7 +7647,7 @@
     swipe.pts.push({ x: ev.clientX, y: ev.clientY });
     if (trySlash(swipe.pts)) swipe = null;
   });
-  const pointerEnd = () => { if (G && G.hold && G.hold.down && G.state === 'playing') holdRelease(false); swipe = null; };
+  const pointerEnd = (ev) => { stampTap(ev); if (G && G.hold && G.hold.down && G.state === 'playing') holdRelease(false); swipe = null; };
   window.addEventListener('pointerup', pointerEnd);
   window.addEventListener('pointercancel', pointerEnd);
   window.addEventListener('keydown', (ev) => {
@@ -7661,16 +7677,20 @@
     if (guide && !$('pause-how').children.length) $('pause-how').appendChild(guide.cloneNode(true));
     $('pause-info').innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   }
+  // after a pause, push live rhythm targets later by whole beats, so they still land on the beat
+  function shiftRhythm(d) {
+    G.lastRT = null;
+    if (!(d > 0)) return;
+    const bl = beatLenG();
+    const sh = Math.ceil(d / bl) * bl;
+    if (G.seq) G.seq.notes.forEach((n) => { n.at += sh; });
+    if (G.hold && G.hold.down) { G.hold.at0 += sh; G.hold.fullAt += sh; }
+  }
   function togglePause() {
-    if (G.state === 'playing') { G.state = 'paused'; hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; showUI(); }
+    if (G.state === 'playing') { G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = 'playing'; shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
-  let gameSpeed = 1;
-  try { gameSpeed = localStorage.getItem('rig_speed') === '2' ? 2 : 1; } catch (e) { /* 1x */ }
-  function syncSpeedBtn() { $('btn-speed').textContent = gameSpeed === 2 ? '2× speed' : '1× speed'; $('btn-speed').classList.toggle('on', gameSpeed === 2); }
-  syncSpeedBtn();
-  $('btn-speed').onclick = () => { gameSpeed = gameSpeed === 2 ? 1 : 2; try { localStorage.setItem('rig_speed', String(gameSpeed)); } catch (e) { /* fine */ } SFX('click'); syncSpeedBtn(); };
   // Share: a short spoiler-free summary (great for comparing Daily Digs)
   function shareText() {
     const won = G.state === 'won';
@@ -7757,6 +7777,56 @@
     try { localStorage.setItem('rig_view', viewMode); } catch (e) { /* fine */ }
     SFX('click'); resize(); syncViewBtn();
   }; });
+  // ---- Beat sync check: tap along to a click track; the median lateness becomes the player's own offset
+  let syncTaps = null;
+  const SYNC_N = 12;
+  function syncLabel() { const ms = Math.round(syncOffset * 1000); $('btn-sync').textContent = `Beat sync: ${ms ? `${ms > 0 ? '+' : ''}${ms} ms` : 'auto'}`; }
+  function syncDots() { $('sync-dots').innerHTML = Array.from({ length: SYNC_N }, (_, i) => `<i class="${syncTaps && i < syncTaps.length ? 'on' : ''}"></i>`).join(''); }
+  function openSync() {
+    unlockAudio();
+    syncTaps = [];
+    $('sync').classList.remove('hidden');
+    $('sync-out').textContent = MM.Audio.isMusicEnabled() ? 'Tap the circle on every click.' : 'Turn the music on to hear the clicks.';
+    syncDots();
+    try { window.RigMusic.start('calib'); } catch (e) { /* no audio */ }
+    const pad = $('sync-pad');
+    const loop = () => { if ($('sync').classList.contains('hidden')) return; pad.style.setProperty('--b', beatPulse().toFixed(3)); requestAnimationFrame(loop); };
+    loop();
+  }
+  function closeSync() {
+    $('sync').classList.add('hidden');
+    syncTaps = null;
+    try { window.RigMusic.stop('menu'); } catch (e) { /* fine */ }
+    SFX('click');
+  }
+  $('sync-pad').addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    if (!syncTaps) return;
+    const RM = window.RigMusic;
+    const bl = RM.beatLen();
+    // when the player heard it, ignoring any old offset: audio clock minus the device delay, minus input lag
+    const t = RM.now() - RM.latency() - Math.max(0, Math.min(0.2, (performance.now() - ev.timeStamp) / 1000));
+    let d = RM.phaseAt(t) * bl;
+    if (d > bl / 2) d -= bl; // + = tapped after the click
+    syncTaps.push(d);
+    const pad = $('sync-pad'); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit');
+    syncDots();
+    if (syncTaps.length < SYNC_N) return;
+    const use = syncTaps.slice(2).sort((a, b) => a - b); // the first two taps are warm-up
+    const med = use[Math.floor(use.length / 2)];
+    if (use[use.length - 2] - use[1] > 0.17) { $('sync-out').textContent = 'A bit uneven. Try again!'; syncTaps = []; syncDots(); return; }
+    syncOffset = clamp(med, -0.25, 0.4);
+    const ms = Math.round(syncOffset * 1000);
+    try { localStorage.setItem('rig_sync', String(ms)); } catch (e) { /* fine */ }
+    $('sync-out').innerHTML = `<b>Synced${ms ? ` (${ms > 0 ? '+' : ''}${ms} ms)` : ''}.</b> Tap again to redo.`;
+    syncTaps = [];
+    syncLabel();
+    SFX('buy');
+  });
+  $('btn-sync').onclick = () => { SFX('click'); openSync(); };
+  $('btn-sync-done').onclick = closeSync;
+  $('btn-sync-reset').onclick = () => { syncOffset = 0; try { localStorage.removeItem('rig_sync'); } catch (e) { /* fine */ } syncLabel(); $('sync-out').textContent = 'Back to auto.'; SFX('click'); };
+  syncLabel();
   const syncFxBtn = () => { $('btn-fx').textContent = `Effects: ${calmFx ? 'Calm' : 'Full'}`; };
   syncFxBtn();
   $('btn-fx').onclick = () => { calmFx = !calmFx; try { localStorage.setItem('rig_fx', calmFx ? 'calm' : 'full'); } catch (e) { /* fine */ } SFX('click'); syncFxBtn(); };
@@ -7816,8 +7886,6 @@
     last = now;
     if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {
       update(dt);
-      // 2× speed runs the simulation twice per frame (same physics, just faster)
-      if (gameSpeed === 2 && G && G.state === 'playing') update(dt);
     }
     render();
     requestAnimationFrame(frame);
