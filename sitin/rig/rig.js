@@ -846,17 +846,19 @@
     applySite(siteId);
     const hz = chill ? Object.assign({}, CHILL) : hazardMods(daily ? daily.hz : sv.hazard);
     const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
-    const mlv = daily ? 1 : masteryLevel(sv.mastery[rigId] || 0);
-    if (mlv >= 5) mods.dmg *= 1.05;
-    const kit = daily ? 'none' : sv.kit;
+    // Tree's Company: no permanent power from repeat runs. Every run starts equal: no Workshop levels,
+    // no starting kits and no mastery perks (mastery still counts up as a badge).
+    const mlv = 1;
+    const kit = 'none';
+    const wsNone = {}; WORKSHOP.forEach((w) => { wsNone[w.id] = 0; });
     if (kit === 'scout') hz.warn -= 0.4;
-    const hull = Math.round((def.hp + sv.ws.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
+    const hull = Math.round((def.hp + wsNone.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
     G = {
       seenBefore: new Set(sv.seen || []),
       ghost: (sv.pace || {})[daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`] || null,
       state: 'playing', wave: 0, t: 0,
       rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
-      hz, ws: sv.ws, rerolls: sv.ws.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
+      hz, ws: wsNone, rerolls: wsNone.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
       paint: PAINTS.find((q) => q.id === sv.paint),
       contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
       paceKey: daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
@@ -865,7 +867,7 @@
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      od: { charge: sv.ws.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      od: { charge: wsNone.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       dirSeed: daily ? (daily.seed ^ 0x2c1b3c6d) >>> 0 : Math.floor(Math.random() * 1e9),
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
@@ -4507,7 +4509,7 @@
       svk.mastery[G.rigId] = (svk.mastery[G.rigId] || 0) + Math.round((G.score - (G.paid.score || 0)) / 60);
       const ma = masteryLevel(svk.mastery[G.rigId]);
       G.xpInfo.mastery = { from: mb, to: ma, xp: svk.mastery[G.rigId] };
-      if (ma > mb) G.newUnlocks.push(`${G.rigDef.name} mastery Lv ${ma}: ${MASTERY_PERKS[ma]}`);
+      if (ma > mb) G.newUnlocks.push(`${G.rigDef.name} mastery Lv ${ma}`);
     }
     let hzNote = '';
     if (won && !G.chill && !G.daily) {
@@ -7762,7 +7764,7 @@
     const sm = sv.medals[site] || {};
     if (!sm.g) { const top = Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k])); add(`🥇 ${SITES[site].name} · score ${GOLD_SCORE.toLocaleString()}`, top, GOLD_SCORE); }
     const ws = WORKSHOP.filter((w) => sv.ws[w.id] < w.costs.length).map((w) => ({ w, cost: w.costs[sv.ws[w.id]] })).sort((a, b) => a.cost - b.cost)[0];
-    if (ws) add(`Workshop · ${ws.w.name}`, sv.scrap, ws.cost);
+    // (Tree's Company has no Workshop)
     const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 2);
     if (!top.length) return '';
     return `<div class="kicker">SO CLOSE</div>${top.map((q) => `<div class="goal"><span>${q.label}</span><i><b style="width:${Math.round((q.cur / q.max) * 100)}%"></b></i><em>${q.cur} / ${q.max}</em></div>`).join('')}`;
@@ -7947,7 +7949,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = '2026-11-30h';
+  const NEWS_VER = 'tc-2026-12-01';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -7957,10 +7959,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Auto sync:</b> the beat learns your timing.</li>
-      <li><b>On the beat:</b> gold rings meet on the beat.</li>
-      <li><b>Computer?</b> <b>Space</b> on the beat, <b>1 2 3 4</b> for numbers, click the rest.</li>
-</ul>`;
+      <ul><li><b>Every run starts equal.</b> No Workshop, no starting kits, no mastery bonuses. Just you, the tree and the beat.</li><li><b>Rhythm from wave 1</b> if you've played before.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
