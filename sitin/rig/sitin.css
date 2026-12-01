@@ -2,10 +2,6 @@
 :root { --fh: 'Shantell Sans', 'Comic Sans MS', sans-serif; --fb: 'Shantell Sans', system-ui, sans-serif; }
 h1.logo { font-weight: 700; letter-spacing: 0; transform: rotate(-2deg); }
 h1.logo span { color: #3F7A3A; }
-/* No permanent upgrades in Tree's Company: no Workshop, no starting kits, no paint (the tree isn't painted), no scrap */
-#btn-workshop, #workshop, #sec-look, #end-scrap { display: none !important; }
-/* No Daily or Weekly challenges for now */
-.challenge-row { display: none !important; }
 /* See-through corners: fade anything an enemy walks behind, and let taps through to the game */
 .hud-ghost { opacity: 0.22 !important; pointer-events: none !important; transition: opacity 0.15s; }
 .hud-ghost * { pointer-events: none !important; }
@@ -26,7 +22,6 @@ h1.logo span { color: #3F7A3A; }
 .confetti i { border-radius: 0 80% 0 80%; border: 1px solid rgba(35,38,77,0.45); }
 
 /* the art-style switch is a Salvage Rig leftover: Tree's Company is always paper and ink */
-#btn-art { display: none !important; }
 
 /* Tree's Company: the stall (acorns buy things between waves) */
 .reward-card { position: relative; }

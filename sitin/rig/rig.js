@@ -1,10 +1,9 @@
 // ============================================================================
-// SALVAGE RIG — Mitch's Miners prototype (v2, simplified)
-// The rig in the centre shoots by itself. Each part covers a cone around it.
-// The rig turns and aims by itself; the player taps (weak spots, parries, vents, pickups, shots, clingers).
-// After each wave: pick 1 of 2 parts, tap a slot to place it. A part placed
-// on a matching part upgrades it. That's the whole game.
-// Reuses the main game's art kit (Blueprint / Ink styles) and arcade sounds.
+// TREE'S COMPANY — the game engine (it started as Salvage Rig's; code names still say rig, ore, hull, parts).
+// The tree ("rig") in the centre throws by itself; each thing ("part") on a branch covers a cone around it.
+// The tree turns and aims by itself; the player taps gold targets, the tree-beat ring, 1-2-3-4 numbers,
+// hard hats, clingers and pickups. Between waves: a fork, then the acorn stall (the tutorial still uses the old pick-and-place cards).
+// Drawings come from rig/stick.js, names and words from rig/themes/sitin.js; sounds are the shared arcade set (js/audio.js).
 // ============================================================================
 (function () {
   'use strict';
@@ -12,8 +11,7 @@
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rand = (a, b) => a + Math.random() * (b - a);
-  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const RW = window.STICK ? '#23264D' : '#FFFFFF'; // Sit-In: rhythm rings and labels in ink, so they show on paper
+  const RW = '#23264D'; // Sit-In: rhythm rings and labels in ink, so they show on paper
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const $ = (id) => document.getElementById(id);
   // effects sit under the music (the music carries the rhythm), and the same sound can't stack up faster than ~12/s
@@ -24,7 +22,7 @@
     const t = performance.now() / 1000;
     if (sfxLast[name] && t - sfxLast[name] < SFX_GAP) return;
     sfxLast[name] = t;
-    try { if (themeSound(name)) return; window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ }
+    try { window.MM.Audio.SFX[name](...args); } catch (e) { /* audio optional */ }
   };
   // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
   const music = (mode) => {
@@ -53,32 +51,19 @@
   // always a real beat of the song (slow songs used to land targets on the off-beat "and", which felt off)
   const beatAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 1); } catch (e) { return RT() + lead; } };
   const beatIn = (lead) => beatAt(lead) - RT(); // seconds from now until that beat
-  const halfBarAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 2); } catch (e) { return beatAt(lead); } }; // next beat 1 or 3
   const barAt = (lead) => { try { return window.RigMusic.now() + window.RigMusic.toBeat(lead - LAT(), 4); } catch (e) { return beatAt(lead); } }; // next bar start
-  // how far (seconds) a rhythm-clock time is from the nearest beat
-  // signed: + = after the nearest beat (late), − = before it (early)
-  const beatSigned = (t) => { try { const p = window.RigMusic.phaseAt(t); return (p < 0.5 ? p : p - 1) * beatLenS(); } catch (e) { return 0; } };
   const heardPhase = () => window.RigMusic.phaseAt(window.RigMusic.now() - LAT());
-  const gridPulse = () => { try { if (!window.RigMusic.playing()) return 0; return Math.pow(1 - heardPhase(), 4); } catch (e) { return 0; } };
   const beatPulse = () => { try { return window.RigMusic.playing() ? Math.pow(1 - heardPhase(), 3) : 0; } catch (e) { return 0; } };
 
-  // ---- Theme ------------------------------------------------------------------
-  const INK_STYLE = window.MM_ART_STYLE === 'ink';
-  const P = INK_STYLE ? {
+  const P = {
     bg: '#B89A6E', line: '#1E1A17', soft: 'rgba(30,26,23,0.35)', faint: 'rgba(30,26,23,0.12)', cone: 'rgba(30,26,23,',
     hull: '#9A9D96', hullD: '#6C6F6A', danger: '#C9433A', gold: '#E0AE35', good: '#6FA84F', cool: '#3E8A80',
     label: '#FFF2DC', outline: '#1E1A17', shadow: 'rgba(30,26,23,0.35)', shot: '#FFE07A', lw: 3.2
-  } : {
-    bg: '#1F4E8C', line: '#EAF2FF', soft: 'rgba(234,242,255,0.35)', faint: 'rgba(234,242,255,0.10)', cone: 'rgba(234,242,255,',
-    hull: '#1A4680', hullD: '#123665', danger: '#FF8A7A', gold: '#FFE28A', good: '#8FE3A8', cool: '#A8ECFF',
-    label: '#EAF2FF', outline: '#0B2547', shadow: 'rgba(6,22,46,0.55)', shot: '#FFE28A', lw: 2.2
   };
 
   // the active theme (rig/theme.js) and what it plugs in; applied by applyTheme() once every table below exists
   const THEME = window.RIG_THEME || {};
   const DRAW = { enemy: {}, part: {} }; // custom draw functions from the theme
-  const THEME_IMG = {}; // sprite key -> theme image (or animated strip)
-  const THEME_SFX = {};
 
   // ---- Rig ------------------------------------------------------------------------
   const HULL_R = 64;
@@ -104,60 +89,60 @@
   // ---- Parts ------------------------------------------------------------------------
   // `unlock`: first wave it can be offered. `short`: one plain sentence for the cards.
   const PARTS = {
-    cannon: { name: 'Cannon', sprite: 'tool:gear_turret', unlock: 0, arc: 1.05, range: 380, cd: 0.5, dmg: 13,
+    cannon: { name: 'Cannon', unlock: 0, arc: 1.05, range: 380, cd: 0.5, dmg: 13,
       short: 'Shoots the closest enemy in its cone. Good all-rounder.' },
-    shield: { name: 'Shield', sprite: 'icon:shield', unlock: 0, arc: Math.PI / 4, range: 150, cd: 2.6, dmg: 10,
+    shield: { name: 'Shield', unlock: 0, arc: Math.PI / 4, range: 150, cd: 2.6, dmg: 10,
       short: 'Blocks enemy shots from its direction and pushes off anything clinging there.' },
-    repair: { name: 'Repair Bay', sprite: 'tool:repair_sentinel', unlock: 1, arc: 0, range: 0, cd: 2.5, dmg: 0,
+    repair: { name: 'Repair Bay', unlock: 1, arc: 0, range: 0, cd: 2.5, dmg: 0,
       short: 'Slowly repairs your rig, even during waves.' },
-    mortar: { name: 'Mortar', sprite: 'tool:meteor_mortar', unlock: 1, arc: 1.25, range: 560, min: 150, cd: 2.3, dmg: 26, aoe: 72,
+    mortar: { name: 'Mortar', unlock: 1, arc: 1.25, range: 560, min: 150, cd: 2.3, dmg: 26, aoe: 72,
       short: 'Lobs explosive shells at far-away groups. Big splash, slow.' },
-    zapper: { name: 'Zapper', sprite: 'tool:tesla_pylon', unlock: 2, arc: 1.5, range: 230, cd: 0.95, dmg: 11, chain: 3,
+    zapper: { name: 'Zapper', unlock: 2, arc: 1.5, range: 230, cd: 0.95, dmg: 11, chain: 3,
       short: 'Zaps up to 3 nearby enemies at once. Short range, very wide.' },
-    laser: { name: 'Laser', sprite: 'tool:laser_post', unlock: 3, arc: 0.6, range: 600, cd: 2.8, dmg: 48,
+    laser: { name: 'Laser', unlock: 3, arc: 0.6, range: 600, cd: 2.8, dmg: 48,
       short: 'Fires a beam through a whole line of enemies. Slow but huge.' },
     // blueprint parts: unlocked by playing (see BLUEPRINTS)
-    flak: { name: 'Flak Cannon', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0.9, range: 280, cd: 1.1, dmg: 7, pellets: 6,
+    flak: { name: 'Flak Cannon', unlock: 1, bp: true, arc: 0.9, range: 280, cd: 1.1, dmg: 7, pellets: 6,
       short: 'Blasts a spray of pellets. Brutal up close.' },
-    magnet: { name: 'Ore Magnet', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
+    magnet: { name: 'Ore Magnet', unlock: 1, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
       short: 'Doesn’t shoot. Kills drop extra ore, so Overdrive fills faster.' },
-    frost: { name: 'Frost Vent', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.8, range: 210, cd: 0.3, dmg: 3,
+    frost: { name: 'Frost Vent', unlock: 2, bp: true, arc: 0.8, range: 210, cd: 0.3, dmg: 3,
       short: 'Sprays frost that slows everything in its cone.' },
-    drone: { name: 'Drone Bay', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 0.5, dmg: 12,
+    drone: { name: 'Drone Bay', unlock: 2, bp: true, arc: 0, range: 0, cd: 0.5, dmg: 12,
       short: 'Launches a drone that circles the rig and shoots in any direction.' },
-    saw: { name: 'Saw Arm', sprite: 'tool:gear_turret', unlock: 1, bp: true, arc: Math.PI / 4 + 0.15, range: 130, cd: 0.25, dmg: 7,
+    saw: { name: 'Saw Arm', unlock: 1, bp: true, arc: Math.PI / 4 + 0.15, range: 130, cd: 0.25, dmg: 7,
       short: 'A spinning blade that shreds anything close. Great against clingers.' },
-    quake: { name: 'Shockwave Emitter', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 2.6, dmg: 22,
+    quake: { name: 'Shockwave Emitter', unlock: 2, bp: true, arc: 0, range: 0, cd: 2.6, dmg: 22,
       short: 'Slams the ground: hurts and shoves back everything near the rig, in every direction.' },
-    booster: { name: 'Booster Coil', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
+    booster: { name: 'Booster Coil', unlock: 2, bp: true, arc: 0, range: 0, cd: 1, dmg: 0,
       short: 'Doesn’t shoot. The two parts next to it fire 30% faster.' },
     // field defenses: placed anywhere in the dig site instead of on the rig
-    sentry: { name: 'Sentry Post', sprite: 'tool:gear_turret', unlock: 0, field: true, arc: TAU, range: 240, cd: 0.55, dmg: 12,
+    sentry: { name: 'Sentry Post', unlock: 0, field: true, arc: TAU, range: 240, cd: 0.55, dmg: 12,
       short: 'Place it anywhere in the field. Shoots enemies near it in every direction.' },
-    mine: { name: 'Proximity Mine', sprite: 'tool:gear_turret', unlock: 1, field: true, arc: 0, range: 0, cd: 3.5, dmg: 60, aoe: 75,
+    mine: { name: 'Proximity Mine', unlock: 1, field: true, arc: 0, range: 0, cd: 3.5, dmg: 60, aoe: 75,
       short: 'Place it in an enemy lane. Explodes when enemies get close, then re-arms.' },
-    barricade: { name: 'Barricade', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: 0, range: 0, cd: 1, dmg: 0, hp: 400,
+    barricade: { name: 'Barricade', unlock: 1, bp: true, field: true, arc: 0, range: 0, cd: 1, dmg: 0, hp: 400,
       short: 'A wall in the field. Enemies in that lane must chew through it. Rebuilt every wave.' },
-    rocket: { name: 'Rocket Pod', sprite: 'tool:gear_turret', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
+    rocket: { name: 'Rocket Pod', unlock: 3, bp: true, arc: 1.2, range: 520, cd: 1.6, dmg: 20, aoe: 45,
       short: 'Fires homing rockets that chase enemies and explode.' },
-    grav: { name: 'Gravity Well', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.7, range: 330, cd: 1.0, dmg: 8,
+    grav: { name: 'Gravity Well', unlock: 2, bp: true, arc: 0.7, range: 330, cd: 1.0, dmg: 8,
       short: 'Pulls enemies in its cone into a tight cluster and crushes them. Great with splash weapons.' },
-    flame: { name: 'Flamethrower', sprite: 'tool:gear_turret', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
+    flame: { name: 'Flamethrower', unlock: 2, bp: true, arc: 0.5, range: 290, cd: 0.15, dmg: 6,
       short: 'Sprays fire that sets enemies burning for a few seconds. Melts crowds up close.' },
     // 2026-11-29 batch: six more parts for run variety (no blueprint needed)
-    boomer: { name: 'Boomerang', sprite: 'tool:gear_turret', unlock: 1, arc: 1.0, range: 300, cd: 1.4, dmg: 15,
+    boomer: { name: 'Boomerang', unlock: 1, arc: 1.0, range: 300, cd: 1.4, dmg: 15,
       short: 'Throws a blade that flies out and comes back, cutting everything on the way both times.' },
-    reso: { name: 'Resonator', sprite: 'tool:gear_turret', unlock: 1, arc: 0, range: 0, cd: 1, dmg: 30,
+    reso: { name: 'Resonator', unlock: 1, arc: 0, range: 0, cd: 1, dmg: 30,
       short: 'Doesn’t aim. Every PERFECT tap sends a shockwave out from it.' },
-    ricochet: { name: 'Ricochet Gun', sprite: 'tool:gear_turret', unlock: 2, arc: 1.0, range: 330, cd: 0.85, dmg: 11, bounces: 3,
+    ricochet: { name: 'Ricochet Gun', unlock: 2, arc: 1.0, range: 330, cd: 0.85, dmg: 11, bounces: 3,
       short: 'Its shot bounces between 3 more enemies, hitting harder with every bounce.' },
-    acid: { name: 'Acid Sprayer', sprite: 'tool:gear_turret', unlock: 2, arc: 0.6, range: 240, cd: 0.6, dmg: 4,
+    acid: { name: 'Acid Sprayer', unlock: 2, arc: 0.6, range: 240, cd: 0.6, dmg: 4,
       short: 'Sprays acid. Soaked enemies take 25% more damage from everything for 4 seconds.' },
-    metro: { name: 'Metronome', sprite: 'tool:gear_turret', unlock: 3, arc: 0, range: 0, cd: 1, dmg: 0,
+    metro: { name: 'Metronome', unlock: 3, arc: 0, range: 0, cd: 1, dmg: 0,
       short: 'Doesn’t shoot. On every beat of the music, the parts next to it reload faster.' },
-    rail: { name: 'Railgun', sprite: 'tool:gear_turret', unlock: 4, arc: 0.9, range: 700, cd: 3.2, dmg: 70,
+    rail: { name: 'Railgun', unlock: 4, arc: 0.9, range: 700, cd: 3.2, dmg: 70,
       short: 'Shoots the toughest enemy in its cone, piercing everything in the line. Double damage to bosses and elites.' },
-    pylon: { name: 'Tesla Pylon', sprite: 'tool:gear_turret', unlock: 1, bp: true, field: true, arc: TAU, range: 200, cd: 0.9, dmg: 14, chain: 3,
+    pylon: { name: 'Tesla Pylon', unlock: 1, bp: true, field: true, arc: TAU, range: 200, cd: 0.9, dmg: 14, chain: 3,
       short: 'Place it in the field. Zaps nearby enemies, and lightning arcs link it to your other Pylons.' }
   };
   // blueprint parts every player starts with, so even the first run has a real choice
@@ -250,12 +235,12 @@
   }
   const EVO_ORDER = ['cannon', 'shield', 'repair', 'mortar', 'zapper', 'laser', 'flak', 'magnet', 'frost', 'drone', 'saw', 'quake', 'booster', 'rocket', 'grav', 'flame', 'boomer', 'reso', 'ricochet', 'acid', 'metro', 'rail', 'sentry', 'mine', 'barricade', 'pylon'];
   // ---- Between-run progress: everything is earned by playing, nothing happens while you're away
-  const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Use Overdrive once', frost: 'Beat the first boss', drone: 'Evolve any part',
+  const BLUEPRINTS = { flak: 'Clear wave 2', magnet: 'Clear wave 3', frost: 'Beat the first boss', drone: 'Evolve any part',
     saw: 'Destroy 250 enemies (all runs)', quake: 'Clear a wave without hull damage', booster: 'Fill 8 slots in one run', rocket: 'Clear wave 10', barricade: 'Place 3 field defenses in one run', grav: 'Catch a Loot Goblin', flame: 'Reach a ×25 combo', pylon: 'Place 5 field defenses in one run' };
   const RIGS = {
     prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'The all-rounder. Mix lots of different parts.' },
     bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 6', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
-    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Fire a Meltdown', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
+    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Clear wave 8', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
     conductor: { name: 'Conductor', icon: ['metro', 2], hp: 480, start: ['cannon', null, 'metro'], how: 'Start Fever 3 times in one run', blurb: 'The band leader. Lives for PERFECTs and Fever.' },
     alchemist: { name: 'Alchemist', icon: ['acid', 2], hp: 470, start: ['cannon', null, 'acid'], how: 'Evolve Acid, Flame or Frost', blurb: 'The chemist. Soak, burn and freeze them, then watch them melt.' },
@@ -279,7 +264,7 @@
       spec: { cannon: { txt: 'shots pierce one extra enemy', pierce: 1 }, magnet: { txt: 'its ore bonus is doubled', magnet2: 1 } } },
     bastion: { plan: 'Build a wall of Shields and Repair Bays and outlast everything.', trait: ['Mirror Plating', 'Shields bounce shots back. +40 hull each.'],
       spec: { shield: { txt: 'bounces shots back from level 1, +40 hull', reflect: 1 }, repair: { txt: 'repairs 40% faster', rate: 0.4 } } },
-    overclocker: { plan: 'Hoard ore and fire Overdrive often.', trait: ['Redline', 'Overdrive needs 30% less ore. Charged = fire faster.'],
+    overclocker: { plan: 'Stack fast throwers and keep the bark up.', trait: ['Growth Spurt', 'Everything on it throws 15% faster.'],
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
     tinker: { plan: 'Let Drones and Gravity Wells do the work.', trait: ['Tinkerer', '4 cards to pick from. Every 4th part arrives a level up.'],
       spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
@@ -315,37 +300,29 @@
   const isRig = (id) => !!(G && G.rigId === id);
   // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
   const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
-  if (window.STICK) { RIGS.overclocker.how = 'Clear wave 8'; IDENT.overclocker.plan = 'Stack fast throwers and keep the bark up.'; IDENT.overclocker.trait = ['Growth Spurt', 'Everything on it throws 15% faster.']; }
   const RIG_ORDER = ['prospector', 'sequoia', 'apple', 'cactus', 'xmas', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'storm', 'golden'];
-  const DAILY_RIGS = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
     quarry: { name: 'Copper Quarry', seed: 0, bosses: ['boss_excavator', 'boss_pyroclast'], twist: 'The classic dig. No surprises.',
-      ink: {}, bp: {} },
+      ink: {} },
     frost: { name: 'Frost Shelf', seed: 1000, native: 'cryo_beetle', spd: 0.9, bosses: ['boss_dreadnought', 'boss_pyroclast'], extraPack: 1, how: 'Clear wave 6', twist: 'Slower enemies, but an extra pack each wave.',
-      ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' },
-      bp: { ground: '#1D6478', ground2: '#165266', groundL: '#2A7A90', rock: '#1F6A80', rockD: '#134C5E', rockL: '#3A8EA6', crystal: '#C8F4FF' }, snow: true },
+      ink: { ground: '#C8D3D6', ground2: '#AEBFC6', groundL: '#E6EEF0', rock: '#8FA6B2', rockD: '#647D8A', rockL: '#D2E3EA', crystal: '#8FD8F0', crystalD: '#4F9DBA' }, snow: true },
     magma: { name: 'Magma Vents', seed: 2000, native: 'magma_slime', vents: true, bosses: ['boss_excavator', 'boss_quantum'], how: 'Win a run', twist: 'Lava vents burn enemies on them.',
-      ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' },
-      bp: { ground: '#3B2A5C', ground2: '#2E2148', groundL: '#4A3870', rock: '#40306A', rockD: '#281C46', rockL: '#5A4890', crystal: '#FFB070' }, lava: true },
+      ink: { ground: '#5A443C', ground2: '#45332D', groundL: '#6E5850', rock: '#3E3432', rockD: '#26201F', rockL: '#66575A', crystal: '#FF8A3A', crystalD: '#C24E1E' }, lava: true },
     crystal: { name: 'Crystal Caverns', seed: 3000, native: 'void_weaver', oreMul: 1.5, bosses: ['boss_dreadnought', 'boss_quantum'], how: 'Win twice', twist: 'Enemies drop 50% more ore.',
-      ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' },
-      bp: { ground: '#33307A', ground2: '#28255F', groundL: '#433F94', rock: '#363385', rockD: '#24215C', rockL: '#504CAA', crystal: '#F7A8FF' }, gems: true }
+      ink: { ground: '#6E5E86', ground2: '#594A70', groundL: '#8676A0', rock: '#5A4C6E', rockD: '#3E3250', rockL: '#8A7AA6', crystal: '#E58BE5', crystalD: '#9A3FA0' }, gems: true }
   };
   SITES.shaft = { name: 'Deep Shaft', seed: 4000, dark: true, native: 'vortex_wisp', bosses: ['boss_excavator', 'boss_quantum'], how: 'Win on Crystal Caverns',
     twist: 'Pitch dark. Only your lights show the way.',
-    ink: { ground: '#4A4038', ground2: '#3A322C', groundL: '#5A4E44', rock: '#3A3430', rockD: '#211D1A', rockL: '#5E5550', crystal: '#7FE0C8', crystalD: '#3A9C84' },
-    bp: { ground: '#14284A', ground2: '#0F1F3A', groundL: '#1C3459', rock: '#18305A', rockD: '#0C1830', rockL: '#2A4878', crystal: '#9FF5E0' } };
+    ink: { ground: '#4A4038', ground2: '#3A322C', groundL: '#5A4E44', rock: '#3A3430', rockD: '#211D1A', rockL: '#5E5550', crystal: '#7FE0C8', crystalD: '#3A9C84' } };
   SITES.gold = { name: 'Gold Rush', seed: 5000, native: 'shellback', oreMul: 2, hp: 1.25, goldDust: true, bosses: ['boss_brood', 'boss_storm'], how: 'Reach wave 10',
     twist: 'Double ore, but tougher enemies.',
-    ink: { ground: '#D9B872', ground2: '#C4A15C', groundL: '#E8CD8E', rock: '#A88A55', rockD: '#7A6238', rockL: '#CDB080', crystal: '#F2C230', crystalD: '#B98614' },
-    bp: { ground: '#6A4513', ground2: '#56380F', groundL: '#80561C', rock: '#74501E', rockD: '#47300E', rockL: '#9C7434', crystal: '#FFD66B' } };
+    ink: { ground: '#D9B872', ground2: '#C4A15C', groundL: '#E8CD8E', rock: '#A88A55', rockD: '#7A6238', rockL: '#CDB080', crystal: '#F2C230', crystalD: '#B98614' } };
   const SITE_ORDER = ['quarry', 'frost', 'magma', 'crystal', 'shaft', 'gold'];
-  const DAILY_SITES = ['quarry', 'frost', 'magma', 'crystal', 'shaft']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Hazard levels: each one stacks on top of the ones before it. Win a level to unlock the next.
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
-    // levels 1-4 only stack up to Challenge now (Daily uses 1, Weekly 3); players pick Normal or Challenge
+    // levels 1-4 only stack up to Challenge now; players pick Normal or Challenge
     // Tree's Company: retuned 2026-11-30 for no permanent upgrades (bot wins Challenge ~1 in 3, was 0 in 12)
     { name: 'Hard', desc: 'Tougher enemies.', hp: 1.15 },
     { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.04, warn: 0.2 },
@@ -369,12 +346,11 @@
     }
     return m;
   }
-  // Chill mode: gentler enemies, longer warnings, more repair, and the rig turns itself. Half score, less scrap.
-  const CHILL = { hp: 0.85 * 0.65, spd: 0.85, warn: -0.6, elite: 0, heal: 0.25, boss: 0.7, level: 0, chill: true };
-  // run-wide modifiers (Daily Dig twists now, boss perks later all multiply these)
+  // run-wide modifiers (the run twist now, boss perks later all multiply these)
   const baseMods = () => ({ dmg: 1, rate: 1, ore: 1, hull: 1, range: 1, spd: 1, hp: 1, elite: 0, cards: 0, freeReroll: 0, packs: 0 });
-  // Daily Dig: one seeded run per day (same rig, site, twist and cards for everyone)
-  const DAILY_MODS = [
+  // Run draw: every normal run rolls a twist, a hot part and an out-of-stock part, so no two runs play the same
+  // (wave directions stay fixed on purpose: learning them is part of the game)
+  const RUN_TWISTS = [
     { name: 'Ore Rush', desc: 'Enemies drop 60% more ore.', fx: { ore: 1.6 } },
     { name: 'Glass Rig', desc: '40% less hull, but your parts hit 35% harder.', fx: { hull: 0.6, dmg: 1.35 } },
     { name: 'Elite Hunt', desc: 'Lots of elites (double ore, triple score), more as the waves go on.', fx: { elite: 0.18 } },
@@ -386,11 +362,6 @@
     { name: 'Sharpshooter', desc: 'Parts reach 30% further and hit 10% harder, but fire 10% slower.', fx: { range: 1.3, dmg: 1.1, rate: 0.9 } },
     { name: 'Fragile Foes', desc: 'Enemies have 30% less health but move 20% faster.', fx: { hp: 0.7, spd: 1.2 } },
     { name: 'Swarm Season', desc: 'An extra pack every wave, but enemies have 15% less health.', fx: { packs: 1, hp: 0.85 } },
-    { name: 'Hair Trigger Day', desc: 'Parts fire 35% faster, but the hull is 25% thinner.', fx: { rate: 1.35, hull: 0.75 } }
-  ];
-  // Run draw: every normal run rolls a twist, a hot part and an out-of-stock part, so no two runs play the same
-  // (wave directions stay fixed on purpose: learning them is part of the game)
-  const RUN_TWISTS = DAILY_MODS.filter((m) => !/Day$/.test(m.name)).concat([
     { name: 'Big Spender', desc: 'An extra card every pick, but 20% less ore.', fx: { cards: 1, ore: 0.8 } },
     { name: 'Bounty Season', desc: 'More elites, and all ore drops are 25% bigger.', fx: { elite: 0.12, ore: 1.25 } },
     { name: 'Brawler', desc: 'Parts hit 25% harder but reach 15% less far.', fx: { dmg: 1.25, range: 0.85 } },
@@ -398,11 +369,10 @@
     { name: 'Thin Ranks', desc: 'One extra pack every wave, but each enemy is 25% weaker.', fx: { packs: 1, hp: 0.75 } },
     { name: 'Reinforced', desc: '+30% hull, but 15% less ore.', fx: { hull: 1.3, ore: 0.85 } },
     // event seasons: one wave event turns up far more often
-    ...(window.STICK ? [] : [{ name: 'Meteor Season', desc: '☄ Meteor Showers come often.', fx: { ev: 'meteor' } }]), // no falling-branch taps in Tree's Company
     { name: 'Gold Fever', desc: '✦ Gold Veins come often.', fx: { ev: 'gold' } },
     { name: 'Land of Giants', desc: '⬣ Giant waves come often.', fx: { ev: 'giants' } },
     { name: 'Drum Season', desc: '♫ Rhythm Rushes come often.', fx: { ev: 'rush' } }
-  ]);
+  ];
   const HOT_DMG = 1.25;
   function rollRunDraw(sv) {
     const R = Math.random;
@@ -421,27 +391,8 @@
   const runDrawHtml = () => `<div class="draw"><p><b>${G.twist.name}.</b> ${G.twist.desc}</p>`
     + `<div class="draw-chips"><span class="hot"><img src="${partIcon(G.hot, 1)}" alt="">${PARTS[G.hot].name} <b>+25%</b></span>`
     + `<span class="miss"><img src="${partIcon(G.banned, 1)}" alt=""><s>${PARTS[G.banned].name}</s></span></div></div>`;
-  // Pilot level: every run earns XP (score / 40). Levels unlock rig paint jobs; the others pay scrap.
-  const PAINTS = [
-    { id: 'factory', name: 'Factory', lvl: 1 },
-    { id: 'ember', name: 'Ember', lvl: 2, a: '#B94A34', b: '#E07A5F', stripe: '#FFD66B' },
-    { id: 'glacier', name: 'Glacier', lvl: 3, a: '#4C93BF', b: '#8FD3F0', stripe: '#FFFFFF' },
-    { id: 'jungle', name: 'Jungle', lvl: 5, a: '#46703A', b: '#7FAE5A', stripe: '#F2C14E' },
-    { id: 'royal', name: 'Royal', lvl: 7, a: '#553A86', b: '#8A6BC4', stripe: '#FFD66B' },
-    { id: 'hazard', name: 'Hazard', lvl: 9, a: '#D69A1E', b: '#F2C94C', stripe: '#1E1A17' },
-    { id: 'midnight', name: 'Midnight', lvl: 12, a: '#23263A', b: '#3E4363', stripe: '#FF4F6A' },
-    { id: 'chrome', name: 'Chrome', lvl: 15, a: '#A9B4BF', b: '#E6EDF2', stripe: '#3E8AFF' },
-    { id: 'gold', name: 'Solid Gold', lvl: 20, a: '#C08A22', b: '#F4D27A', stripe: '#FFFFFF' }
-  ];
+  // Pilot level ("protester level"): every run earns XP (score / 40). Each level pays 30 scrap.
   const xpToNext = (lvl) => 150 + 100 * lvl;
-  // Starting kits: picked once on the title (like paint), unlocked by pilot level. Not used in Daily/Weekly.
-  const KITS = [
-    { id: 'none', name: 'No kit', lvl: 1, desc: 'Start with nothing extra.' },
-    { id: 'ore', name: 'Ore Cache', lvl: 3, desc: 'Start each run with 25 ore.' },
-    { id: 'spare', name: 'Spare Parts', lvl: 6, desc: 'One extra part pick after wave 1.' },
-    { id: 'scout', name: 'Scout Drone', lvl: 8, desc: 'Pack warnings come 0.4s earlier.' },
-    { id: 'plate', name: 'Plating', lvl: 11, desc: '+60 max hull.' }
-  ];
   // Rig mastery: each rig levels up from its own runs (score / 60). Small permanent perks for that rig.
   const MASTERY = [0, 250, 700, 1500, 2800];
   const MASTERY_PERKS = ['', '', '+5% hull', '+1 reroll each run', 'start with 15 ore', '+5% damage'];
@@ -464,7 +415,6 @@
     { id: 'evo', ico: '⭐', name: 'Evolutionist', desc: '3 evolutions in one run', ok: (r) => r.evolved >= 3 },
     { id: 'links', ico: '⛓', name: 'Chain Gang', desc: '4 neighbour links active at once', ok: (r) => r.links >= 4 },
     { id: 'contracts', ico: '📜', name: 'Contract Killer', desc: '3 contracts in one run', ok: (r) => r.contracts >= 3 },
-    { id: 'melt', ico: '☢', name: 'Triple Meltdown', desc: '3 Meltdowns in one run', ok: (r) => r.meltdowns >= 3 },
     { id: 'goblin', ico: '💰', name: 'Goblin Hunter', desc: 'Catch 5 Loot Goblins (all runs)', ok: (r, sv) => sv.rec.goblins >= 5 },
     { id: 'deep', ico: '∞', name: 'Deep Diver', desc: 'Reach Endless wave 20', ok: (r) => r.endless && r.wave >= 20 },
     { id: 'dark', ico: '🔦', name: 'Lights Out', desc: 'Win in the Deep Shaft', ok: (r) => r.won && r.site === 'shaft' },
@@ -473,7 +423,6 @@
     { id: 'score', ico: '💯', name: 'High Roller', desc: 'Score 50,000 in one run', ok: (r) => r.score >= 50000 },
     { id: 'pilot', ico: '🎖', name: 'Veteran', desc: 'Reach pilot level 10', ok: (r, sv) => pilotLevel(sv.xp).lvl >= 10 }
   ];
-  if (window.STICK) { const mi = FEATS.findIndex((f) => f.id === 'melt'); if (mi >= 0) FEATS.splice(mi, 1); } // Tree's Company: no Photosynthesis, so no full blooms to count
   // Contracts: an optional risk for the next wave, paid out if you clear it
   const CONTRACTS = {
     swarm: { name: 'Swarm Contract', risk: '2 extra packs', reward: '+1 part pick' },
@@ -506,8 +455,6 @@
     jack: { rig: 'prospector', name: 'Jack of All Trades', ico: '✪', desc: '+6% damage per different part type.' },
     fortress: { rig: 'bastion', name: 'Fortress', ico: '♜', desc: '+10% damage per Shield and Repair Bay.' },
     mirror: { rig: 'bastion', name: 'Mirror Finish', ico: '◈', desc: 'Tougher Shields. Bounced shots hit 3× and pierce.' },
-    feedback: { rig: 'overclocker', name: 'Feedback Loop', ico: '∞', desc: 'Kills during Overdrive extend it.' },
-    surge: { rig: 'overclocker', name: 'Surge', ico: '☄', desc: 'Overdrive blasts back nearby enemies.' },
     proto: { rig: 'tinker', name: 'Prototype Lab', ico: '⚗', desc: 'Evolved parts hit 30% harder.' },
     workbench: { rig: 'tinker', name: 'Workbench', ico: '⚙', desc: 'One extra part pick after every wave.' },
     lockon: { rig: 'navigator', name: 'Lock-On', ico: '⌖', desc: 'Every PERFECT: +30% damage for 4s.' },
@@ -525,20 +472,14 @@
   };
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
   // MODS: one-off upgrades that turn up in part hands (about half of them). Each can be taken once per run.
-  // Tree's Company: mods for things that are gone (overheating, swatting, slash lines, hold targets) are never offered
-  const CUT_MODS = ['cool', 'swatter', 'edge', 'drillbit'];
   const MODS = {
-    cool: { name: 'Coolant Lines', ico: '❄', desc: 'Guns heat up 35% slower.' },
     hollow: { name: 'Hollow Points', ico: '◎', desc: 'Gold targets hit 50% harder.' },
     fevchip: { name: 'Fever Chip', ico: '♫', desc: 'Fever needs 2 fewer PERFECTs in a row.' },
     longfever: { name: 'Long Fever', ico: '♪', desc: 'Fever lasts 3 seconds longer.' },
     plating: { name: 'Scrap Plating', ico: '▣', desc: '+100 max hull, and repairs 100 now.', apply: (G) => { G.rig.maxHp += 100; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 100); } },
     gloves: { name: 'Magnet Gloves', ico: '✋', desc: 'Pickups last longer. Vaults need 1 tap less.' },
-    swatter: { name: 'Return Swat', ico: '↩', desc: 'Swatted shots fly back at enemies.' },
     spring: { name: 'Flick Spring', ico: '➶', desc: 'Flicked clingers take triple damage.' },
     encore: { name: 'Encore', ico: '❺', desc: '5-note sequences. Bigger FULL COMBO.' },
-    edge: { name: 'Sharp Edge', ico: '⚔', desc: 'Slash lines hit twice as hard.' },
-    drillbit: { name: 'Diamond Bit', ico: '◆', desc: 'Hold targets fill faster and hit 30% harder.' },
     goldrush: { name: 'Gold Rush', ico: '✦', desc: 'Gold targets turn up 30% more often.' },
     fork: { name: 'Tuning Fork', ico: 'Ψ', desc: 'Every PERFECT window is 20% wider.' },
     funnel: { name: 'Ore Funnel', ico: '⛛', desc: '+1 ore from every tap that pays ore.' },
@@ -560,43 +501,6 @@
   // endless: enemies keep getting faster and tougher past wave 6
   const spdMul = (w) => (w <= WAVES ? SPD_MUL[w] : Math.min(1.9, SPD_MUL[WAVES] + (w - WAVES) * 0.06));
   const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_bulldozer', 'boss_mascot', 'boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_shareholders', 'boss_mayor', 'boss_colossus'];
-  function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-  function dailyInfo(key = todayKey()) {
-    let h = 7;
-    for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const r = seeded(h);
-    return { key, seed: h, rig: DAILY_RIGS[Math.floor(r() * DAILY_RIGS.length)], site: DAILY_SITES[Math.floor(r() * DAILY_SITES.length)], hz: 1, mod: DAILY_MODS[Math.floor(r() * DAILY_MODS.length)], label: 'Daily Dig', weekly: false };
-  }
-  // Weekly Gauntlet: one seeded run per week (Monday to Sunday) on Hazard 3 with TWO twists stacked
-  function weekKey(d = new Date()) { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return `W${todayKey(m)}`; }
-  function weeklyInfo(key = weekKey()) {
-    let h = 11;
-    for (const c of key) h = (h * 37 + c.charCodeAt(0)) >>> 0;
-    const r = seeded(h);
-    const rig = DAILY_RIGS[Math.floor(r() * DAILY_RIGS.length)];
-    const site = DAILY_SITES[Math.floor(r() * DAILY_SITES.length)];
-    const i1 = Math.floor(r() * DAILY_MODS.length);
-    let i2 = Math.floor(r() * (DAILY_MODS.length - 1));
-    if (i2 >= i1) i2++;
-    const m1 = DAILY_MODS[i1];
-    const m2 = DAILY_MODS[i2];
-    const fx = {};
-    [m1, m2].forEach((m) => Object.entries(m.fx).forEach(([k, v]) => { if (['elite', 'cards', 'freeReroll', 'packs'].includes(k)) fx[k] = (fx[k] || 0) + v; else fx[k] = (fx[k] || 1) * v; }));
-    return { key, seed: h, rig, site, hz: 3, weekly: true, label: 'Weekly Gauntlet', mod: { name: `${m1.name} + ${m2.name}`, desc: `${m1.desc} ${m2.desc}`, fx } };
-  }
-  // ---- Workshop: permanent upgrades bought with scrap earned by playing (never while away)
-  const WORKSHOP = [
-    { id: 'hull', name: 'Reinforced Hull', per: '+25 max hull', costs: [40, 80, 140] },
-    { id: 'ore', name: 'Ore Pouch', per: '+10 starting ore', costs: [40, 80, 140] },
-    { id: 'reroll', name: 'Reroll Tokens', per: '+1 reroll per run', costs: [60, 120, 200] },
-    { id: 'patch', name: 'Quick Patch', per: '+4% repair between waves', costs: [40, 80, 140] },
-    { id: 'cap', name: 'Overdrive Capacitor', per: 'Overdrive lasts 8% longer', costs: [50, 100, 160] },
-    { id: 'sense', name: 'Scrap Sense', per: '+15% scrap from runs', costs: [30, 70, 120] },
-    { id: 'field', name: 'Field Kit', per: '+1 field defense spot', costs: [120, 240] },
-    { id: 'pulse', name: 'Pulse Capacitor', per: 'Repulse recharges 10% faster', costs: [80, 160, 260] },
-    { id: 'insight', name: 'Perk Insight', per: '4 perk choices instead of 3', costs: [300] },
-    { id: 'lawyer', name: 'Contract Lawyer', per: '+25% contract payouts', costs: [100, 200] }
-  ];
   function loadSave() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem('sitin_save') || 'null'); } catch (e) { /* fresh */ }
@@ -611,7 +515,6 @@
     s.sites = s.sites || ['quarry'];
     s.site = SITES[s.site] && s.sites.includes(s.site) ? s.site : 'quarry';
     s.fieldPlaced = s.fieldPlaced || 0;
-    s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0, field: 0, pulse: 0, insight: 0, lawyer: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
     ['sequoia', 'apple', 'cactus', 'xmas'].forEach((id) => { if (!s.rigs.includes(id)) s.rigs.push(id); });
     s.best = s.best || {};
@@ -623,26 +526,15 @@
     s.mastery = s.mastery || {};
     s.pace = s.pace || {};
     s.seen = s.seen || [];
-    s.kit = KITS.some((k) => k.id === s.kit) ? s.kit : 'none';
-    s.paint = PAINTS.some((q) => q.id === s.paint) ? s.paint : 'factory';
     s.bestReads = s.bestReads || 0;
     // two difficulties now: Normal (hazard 0, for learning) and Challenge (hazard 5, everything stacked).
     // Easy and Hazards 1-4 are gone: old Hazard 3+ picks become Challenge, everything else Normal.
-    s.chill = false;
     s.hz = HAZ.length - 1;
     s.hazard = s.hazard >= 3 ? HAZ.length - 1 : 0;
-    s.daily = Object.assign({ last: '', streak: 0, best: {} }, s.daily || {});
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
   }
   function writeSave(s) { try { localStorage.setItem('sitin_save', JSON.stringify(s)); } catch (e) { /* fine */ } }
-  // Overdrive: ore fills a 3-step gauge. Spending it uses ALL of it, so waiting buys a bigger blast.
-  const OD_TIERS = [0, 40, 120, 300];
-  const OD = [null,
-    { name: 'OVERDRIVE', short: 'OVERDRIVE', dur: 4, rate: 2, dmg: 1 },
-    { name: 'SUPERCHARGE', short: 'SUPER', dur: 7, rate: 2.6, dmg: 1.6, heal: 0.2 },
-    { name: 'MELTDOWN', short: 'MELTDOWN', dur: 10, rate: 3, dmg: 2.2, heal: 0.3, nuke: 400 }];
-  const OD_COL = [null, '#FFD66B', '#FF9A3C', '#FF4F6A'];
 
   // ---- Enemies -----------------------------------------------------------------------
   const ENEMIES = {
@@ -685,8 +577,6 @@
     boss_mayor: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 330, boss: true, tier: 2, name: 'THE MAYOR', tip: 'Turns up anywhere for a ribbon-cutting. Tap the warnings!' },
     boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'Every trick at once. Save Overdrive!' }
   };
-  // which sprite each enemy uses (most share their own name)
-  const ENEMY_SPRITE = { boss_dreadnought: 'elite_dreadnought' };
   // per run: enemies join in a shuffled order inside their tier (easy ones early, nasty ones late),
   // and one late enemy sits the run out, so the waves don't unfold the same way twice
   function rollRoster(R) {
@@ -740,7 +630,7 @@
     cryo_beetle: ['Cryo Beetle', 'Frost Shelf. Freezes the hull while clinging.'],
     magma_slime: ['Magma Slime', 'Magma Vents. Splits into two fast Mini Cinders.'],
     mini_cinder: ['Mini Cinder', 'Tiny and fast.'],
-    void_weaver: ['Void Weaver', 'Crystal Caverns. Its purple shots drain Overdrive ore.'],
+    void_weaver: ['Void Weaver', 'Visitor Centre. Its purple shots take your acorns.'],
     loot_goblin: ['Loot Goblin', 'Circles the rig, then runs off. Catch it for a pile of ore.'],
     supply_crate: ['Supply Drop', 'Shoot it open before it vanishes for a random reward.'],
     boss_excavator: ['MK-IX Core Excavator', 'Boss. Grinds into the hull and calls Scrap Mites.'],
@@ -762,7 +652,7 @@
   const stageOf = (w) => 1 + (Math.min(w, WAVES) - 1) * STAGE_K + Math.max(0, w - WAVES);
   const ST = () => stageOf((G && G.wave) || 1);
   const PICK2_UNTIL = 3; // waves 2..3 give two picks, later waves one
-  // Challenge (not Chill) is tougher across the board: the rig aims itself, so your taps have to carry it
+  // Challenge is tougher across the board: the rig aims itself, so your taps have to carry it
   // HP ramps from ×hp at wave 1 to ×(hp + ramp) at wave 15 (late waves are where an auto-aiming rig is strongest)
   let CHALLENGE = { hp: 1.25, ramp: 1.0, dmg: 1.6 };
   // enemies get clearly faster every wave
@@ -854,22 +744,7 @@
     const keep = ctx; ctx = g;
     try { drawRig(); } finally { ctx = keep; }
   }
-  // the rotate dial (screen space, bottom-right)
-  function dialPos() { const r = W < 640 ? 40 : 52; return { x: W - r - 24, y: H - r - 38, r }; }
 
-  function sprite(key, x, y, size, rot = 0, flash = 0, alpha = 1) {
-    if (THEME_IMG[key]) return drawThemeImage(THEME_IMG[key], x, y, size, rot, flash, alpha);
-    const e = window.MM.SVGs.getSprite(key);
-    if (!e || !e.ready) return false;
-    ctx.save();
-    ctx.translate(x, y);
-    if (rot) ctx.rotate(rot);
-    ctx.globalAlpha *= alpha;
-    ctx.drawImage(e.canvas, -size / 2, -size / 2, size, size);
-    if (flash > 0) { ctx.globalAlpha = alpha * flash; ctx.drawImage(e.flashCanvas, -size / 2, -size / 2, size, size); }
-    ctx.restore();
-    return true;
-  }
 
   // ---- State --------------------------------------------------------------------------------
   function newPart(type, lvl = 1) {
@@ -886,13 +761,11 @@
     p.dispA = Math.atan2(-y, -x);
     return p;
   }
-  function newGame(opts = {}) {
+  function newGame() {
     const slots = SLOT_ANGS.map((ang, i) => ({ ang, r: SLOT_RS[i], part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
     const sv = loadSave();
-    const daily = opts.daily ? dailyInfo() : opts.weekly ? weeklyInfo() : null;
-    const rigId = daily ? daily.rig : sv.choice;
-    const siteId = daily ? daily.site : sv.site;
-    const chill = !daily && sv.chill;
+    const rigId = sv.choice;
+    const siteId = sv.site;
     const def = RIGS[rigId];
     START_OPEN.forEach((i, k) => { const s = def.start[k]; if (!s) return; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
     if (def.randomStart) { // the Christmas Tree comes pre-decorated
@@ -900,36 +773,31 @@
       START_OPEN.slice(0, def.randomStart).forEach((i) => { slots[i].part = newPart(pool.splice(Math.floor(Math.random() * pool.length), 1)[0], 1); });
     }
     applySite(siteId);
-    const hz = chill ? Object.assign({}, CHILL) : hazardMods(daily ? daily.hz : sv.hazard);
-    const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
+    const hz = hazardMods(sv.hazard);
+    const mods = baseMods();
     // Tree's Company: no permanent power from repeat runs. Every run starts equal: no Workshop levels,
     // no starting kits and no mastery perks (mastery still counts up as a badge).
-    const mlv = 1;
-    const kit = 'none';
-    const wsNone = {}; WORKSHOP.forEach((w) => { wsNone[w.id] = 0; });
-    if (kit === 'scout') hz.warn -= 0.4;
-    const hull = Math.round((def.hp + wsNone.hull * 25 + (kit === 'plate' ? 60 : 0)) * mods.hull * (mlv >= 2 ? 1.05 : 1));
+    const hull = Math.round(def.hp * mods.hull);
     G = {
       seenBefore: new Set(sv.seen || []),
-      ghost: (sv.pace || {})[daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`] || null,
+      ghost: (sv.pace || {})[`v15:${siteId}:${hz.level}`] || null,
       state: 'playing', wave: 0, t: 0,
-      rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, drill: 0, hurtT: 0 },
-      hz, ws: wsNone, rerolls: wsNone.reroll + (mlv >= 3 ? 1 : 0), mods, mlv, daily, chill, rng: daily ? seeded(daily.seed ^ 0x5bd1e995) : Math.random,
-      paint: PAINTS.find((q) => q.id === sv.paint),
-      contract: null, contractOffer: null, bonusPick: kit === 'spare' ? 1 : 0, pulseCd: 0,
-      paceKey: daily ? daily.key : `v15:${siteId}:${chill ? 'chill' : hz.level}`, pace: [],
+      rig: { angle: 0, vel: 0, hp: hull, maxHp: hull, hurtT: 0 },
+      hz, rerolls: 0, mods, rng: Math.random,
+      contract: null, contractOffer: null, bonusPick: 0, pulseCd: 0,
+      paceKey: `v15:${siteId}:${hz.level}`, pace: [],
       perks: [], modsHave: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
-      score: 0, scoreMul: (1 + hz.level * 0.25) * (chill ? 0.5 : 1), bossKills: 0, manualT: -9,
+      score: 0, scoreMul: 1 + hz.level * 0.25, bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      acorns: window.STICK ? 35 : 0, od: { charge: wsNone.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
-      dirSeed: daily ? (daily.seed ^ 0x2c1b3c6d) >>> 0 : Math.floor(Math.random() * 1e9),
+      acorns: 35, slowT: 0, evolved: 0,
+      dirSeed: Math.floor(Math.random() * 1e9),
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
-    // the first (guided) run and the seeded Daily / Weekly stay as they are
+    // the first (guided) run stays as it is
     G.slots.forEach((q) => { if (q.part && q.part.type === 'shield') shieldHull(); });
-    if (!daily && !G.tut) rollRunDraw(sv);
+    if (!G.tut) rollRunDraw(sv);
     if (!G.tut) G.roster = rollRoster(G.rng);
     G.bosses = rollBosses(G.site, G.rng || Math.random);
   }
@@ -955,7 +823,6 @@
     const d = PARTS[p.type];
     let s = { dmg: d.dmg * LVL_DMG[p.lvl], cd: d.cd * LVL_CD[p.lvl], range: d.range * (1 + (p.lvl - 1) * 0.08), arc: d.arc };
     if (p.lvl >= 3) s = { ...s, ...EVO[p.type].st };
-    if (G && G.od && G.od.active > 0) s.dmg *= G.od.dmg;
     if (p._bd) s.dmg *= p._bd;
     if (G && G.mods) { s.dmg *= G.mods.dmg; s.range *= G.mods.range; }
     if (G && G.mix) s.dmg *= G.mix.dmg;
@@ -978,7 +845,7 @@
     if (hasPerk('gilded')) m *= 1 + 0.12 * parts.filter((q) => q.lvl >= 3).length;
     G.idDmg = m;
     let r = 1;
-    if (isRig('overclocker') && (window.STICK || odTier() >= 1 || G.od.active > 0)) r *= 1.15;
+    if (isRig('overclocker')) r *= 1.15;
     if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
     if (G.surgeT > 0) r *= 1.4;
     G.idRate = r;
@@ -1015,7 +882,7 @@
     const n = 5 + Math.round(st * 1.2) + ((G && G.site && G.site.extraPack) || 0) + ((G && G.mods && G.mods.packs) || 0) + ((G && G.hz && G.hz.packs) || 0);
     const gap = Math.max(2.8, 5 - st * 0.35);
     const pool = w <= 2 ? DIRS.filter((d, i) => i % 2 === 0) : DIRS;
-    // directions are shuffled per run (Daily/Weekly: per challenge, so everyone faces the same ones).
+    // directions are shuffled per run.
     // The pick screen previews the next wave's order, so you can still plan, just not memorize.
     const script = seeded(((G && G.dirSeed) || 4242) + ((G && G.site && G.site.seed) || 0) + w * 7919);
     const spick = (arr) => arr[Math.floor(script() * arr.length)];
@@ -1043,8 +910,7 @@
   }
   // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
   const warnLead = () => Math.max(1.1, 2.4 - ST() * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
-  const SHORT_DIR = { NORTH: 'N', 'NORTH-EAST': 'NE', EAST: 'E', 'SOUTH-EAST': 'SE', SOUTH: 'S', 'SOUTH-WEST': 'SW', WEST: 'W', 'NORTH-WEST': 'NW' };
-  // PERFECTS: every PERFECT tap (weak spot, parry, vent) counts. Navigator and some perks build on them.
+  // PERFECTS: every PERFECT tap (gold target, tree beat, 1-2-3-4) counts. Navigator and some perks build on them.
   function perfectTap(x, y) {
     if (G) G.lastPerfect = G.t;
     if (G && G.rigDef && G.rigDef === RIGS.apple && G.state === 'playing') { // Windfall: an apple drops on the nearest person
@@ -1118,7 +984,7 @@
     try { window.RigMusic.setFever(true); } catch (e) { /* fine */ }
     teachOnce('sitin_fever_taught', '<b>FEVER!</b> Faster guns, double ore.');
   }
-  // streak pips above the Overdrive button; in Fever they drain and the screen edges glow gold
+  // streak pips bottom-left (above the acorn purse); in Fever they drain and the screen edges glow gold
   function drawFever() {
     if (G.state !== 'playing' || G.tut || !G.weak) return;
     const o = odPos();
@@ -1156,8 +1022,7 @@
     gold: { name: 'GOLD VEIN', ico: '✦' },     // every kill drops double ore
     swarm: { name: 'SWARM', ico: '⁂' },        // extra Scrap Mites in every pack
     giants: { name: 'GIANTS', ico: '⬣' },      // half as many enemies, twice the size and health, double ore
-    rush: { name: 'RHYTHM RUSH', ico: '♫' },   // rhythm specials come twice as often
-    meteor: { name: 'METEOR SHOWER', ico: '☄' } // meteors smash enemies; tap a landing ring for a bigger blast + ore
+    rush: { name: 'RHYTHM RUSH', ico: '♫' }    // rhythm specials come twice as often
   };
   function rollEvent() {
     G.event = null;
@@ -1165,13 +1030,12 @@
     const R = G.rng || Math.random;
     const season = G.twist && G.twist.fx.ev;
     if (R() >= (hasMod('map') ? 0.66 : 0.33) + (season ? 0.27 : 0) && !G.forceEv) return;
-    const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent && !(window.STICK && k === 'meteor')); // Tree's Company: no falling branches to tap (user, build #3)
+    const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent);
     const pick = season && R() < 0.75 ? season : keys[Math.floor(R() * keys.length)];
     G.event = G.lastEvent = G.forceEv || pick;
     if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
     if (G.event === 'giants') G.plan.pushes.forEach((p) => { if (p.types.length > 1) p.types = p.types.filter((t, i) => i % 2 === 0); });
     if (G.event === 'rush') G.rhT = 3;
-    G.meteors = []; G.metT = 2;
   }
   function startWave() {
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
@@ -1215,7 +1079,7 @@
     if (!G || G.state !== 'playing') return false;
     if (G.pulseCd > 0) { SFX('click'); return false; }
     const mk2 = hasPerk('pulse2');
-    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1) * (1 - 0.1 * (G.ws.pulse || 0));
+    G.pulseCd = PULSE_CD * (mk2 ? 0.6 : 1) * (G.rigDef.pulseCd || 1);
     G.pulseMax = G.pulseCd;
     if (hasPerk('echo')) G.echoT = 0.6;
     pulseBlast();
@@ -1271,7 +1135,7 @@
     G.scoreMul = G.contractSave.scoreMul;
     G.contract = null;
     if (!success) return;
-    const m = (G.rigDef.contracts || 1) * (1 + 0.25 * (G.ws.lawyer || 0));
+    const m = G.rigDef.contracts || 1;
     G.contractsDone = (G.contractsDone || 0) + 1;
     if (loadSave().contractsDone + G.contractsDone >= 5) unlock('rig', 'contractor');
     if (c === 'swarm') G.bonusPick = Math.round(m);
@@ -1287,7 +1151,7 @@
     const d = ENEMIES[type];
     const elite = !d.boss && !d.crate && !d.loot && !d.egg && Math.random() < G.hz.elite + G.mods.elite * Math.min(1, (G.wave - 1) / 3) + Math.max(0, G.wave - WAVES) * 0.03;
     const deep = Math.max(0, G.wave - WAVES);
-    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * (G.site.hp || 1) * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp * (G.chill || d.crate || d.egg ? 1 : CHALLENGE.hp + CHALLENGE.ramp * Math.min(1, (G.wave - 1) / (WAVES - 1)));
+    const hpMul = (d.boss ? G.hz.boss * (BOSS_MUL[G.wave] || 1) * (1 + deep * 0.18) : (1 + (Math.min(ST(), STAGE_MAX) - 1) * 0.13) * Math.pow(1.065, Math.min(G.wave, WAVES) - 1) * G.hz.hp * (G.site.hp || 1) * Math.pow(1.16, deep)) * (elite ? 2 : 1) * G.mods.hp * (d.crate || d.egg ? 1 : CHALLENGE.hp + CHALLENGE.ramp * Math.min(1, (G.wave - 1) / (WAVES - 1)));
     const a = ang + rand(-0.32, 0.32);
     const r = spawnR + rand(0, 90);
     const e = { id: G.uid++, type, d, x: Math.cos(a) * r, y: Math.sin(a) * r, hp: d.hp * hpMul, maxHp: d.hp * hpMul, spd: d.spd * (d.boss ? 1 : spdMul(G.wave)) * G.hz.spd * (G.site.spd || 1) * G.mods.spd, elite,
@@ -1386,25 +1250,6 @@
     SFX('barrel');
     if (k > 0) G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && !o.under && Math.hypot(o.x - e.x, o.y - e.y) < R + o.d.r) hitEnemy(o, rhythmDmg(k) * (o.d.boss ? 0.5 : 1)); });
   }
-  function popTick(e) {
-    e.popped = true;
-    tickBlast(e, 150, 1.6);
-    addText(e.x, e.y - e.d.r - 18, 'BOOM!', '#FF9A4A', 20);
-    addScore(60);
-    G.shake = Math.max(G.shake, 7);
-    G.hitStop = Math.max(G.hitStop || 0, 0.05);
-    hitEnemy(e, e.hp + 999);
-  }
-  function tickAtScreen(sx, sy) {
-    if (window.STICK) return null; // Tree's Company: no popping ticks (user, build #3)
-    let best = null; let bd = Infinity;
-    G.enemies.forEach((e) => {
-      if (!e.d.bomb || e.hp <= 0 || e.spawnT < 0.4) return;
-      const p = toScreen(e.x, e.y); const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(46, e.d.r * VS() + 24) && d < bd) { bd = d; best = e; }
-    });
-    return best;
-  }
   function shellAtScreen(sx, sy) {
     let best = null; let bd = Infinity;
     G.enemies.forEach((e) => {
@@ -1435,7 +1280,7 @@
   // boss phase 2: at half health it gets faster, attacks more often and calls escorts
   function enrage(e) {
     e.enraged = true;
-    e.spd *= G.chill ? 1.1 : 1.3;
+    e.spd *= 1.3;
     G.shake = Math.max(G.shake, 10);
     G.zoomPunch = Math.max(G.zoomPunch || 0, 0.04);
     G.rings.push({ x: e.x, y: e.y, r: e.d.r, maxR: e.d.r * 4, life: 0.5, max: 0.5, col: P.danger });
@@ -1443,7 +1288,7 @@
     SFX('bossWarn');
     const ang = Math.atan2(e.y, e.x);
     const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
-    if (!G.chill) for (let k = 0; k < 3 + Math.floor(ST() / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
+    for (let k = 0; k < 3 + Math.floor(ST() / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
   // Tree's Company: now and then a person says one quiet word as they fall over (one bubble at a time)
   function koQuip(e) {
@@ -1456,7 +1301,7 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function killEnemy(e) {
-    if (window.STICK && !e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, say: koQuip(e) });
+    if (!e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, say: koQuip(e) });
     if (e.elite && hasMod('bounty') && G.drops && G.state === 'playing') { try { spawnDrop(pickDrop()); } catch (err) { /* fine */ } }
     G.kills++;
     bumpCombo();
@@ -1468,7 +1313,6 @@
     }
     addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50) * (hasPerk('midas') ? 1.5 : 1));
     if (hasPerk('midas') && e.elite) gainOre(10);
-    if (hasPerk('feedback') && G.od.active > 0) G.od.active = Math.min(G.od.max, G.od.active + 0.25);
     if (hasPerk('motherlode') && G.kills % 8 === 0) {
       gainOre(8);
       addScore(150);
@@ -1531,7 +1375,7 @@
     G.dmgBy[dmgSrc] = (G.dmgBy[dmgSrc] || 0) + dmg;
     dmg *= 1 + Math.max(0, G.wave - WAVES) * 0.14; // endless: enemies hit harder every wave
     dmg *= G.hz.dmg || 1;
-    if (!G.chill) dmg *= CHALLENGE.dmg;
+    dmg *= CHALLENGE.dmg;
     if (G.contract === 'clean' && G.state === 'playing') { endContract(false); banner('CONTRACT FAILED', 'danger'); }
     if (dmg >= 14) G.hitStop = Math.max(G.hitStop, 0.05);
     G.rig.hp -= dmg;
@@ -1627,11 +1471,11 @@
       const pos = slotWorld(i);
       const d = PARTS[p.type];
       aimTurret(p, pos, i, dt);
-      p.cd -= dt * heatRate(p) * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
+      p.cd -= dt * heatRate(p) * (p._br || 1) * G.mods.rate * (G.mix ? G.mix.rate : 1) * (G.idRate || 1) * (1 + specVal(p.type, 'rate'));
       if (p.type === 'magnet' || p.type === 'booster' || p.type === 'reso' || p.type === 'metro') return;
       if (p.type === 'acid') { fireAcid(p, pos, st, slot); return; }
       if (p.type === 'saw' && (p.lvl >= 3 || (p.lvl >= 2 && specVal('saw', 'disc')))) {
-        p.discT = (p.discT || 0) - dt * (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
+        p.discT = (p.discT || 0) - dt * (p._br || 1);
         if (p.discT <= 0) {
           let tg = null;
           let bd = 480;
@@ -1639,7 +1483,7 @@
           p.discT = tg ? 0.65 : 0.2;
           if (tg) {
             const a = Math.atan2(tg.y - pos.y, tg.x - pos.x);
-            G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: (p.lvl >= 3 ? 45 : 30) * (p._bd || 1) * (G.od.active > 0 ? G.od.dmg : 1) * (G.idDmg || 1), life: 1.0, r: 9, disc: true, pierce: 3, hit: new Set() });
+            G.shots.push({ x: pos.x, y: pos.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: (p.lvl >= 3 ? 45 : 30) * (p._bd || 1) * (G.idDmg || 1), life: 1.0, r: 9, disc: true, pierce: 3, hit: new Set() });
             SFX('dash');
           }
         }
@@ -1680,7 +1524,7 @@
         const fx = pos.x + Math.cos(pos.a) * focusD;
         const fy = pos.y + Math.sin(pos.a) * focusD;
         p.focus = { x: fx, y: fy };
-        const pull = (evo ? 115 : 55 + (p.lvl - 1) * 25) * (G.od.active > 0 ? 1.4 : 1) * (specVal('grav', 'pull') || 1);
+        const pull = (evo ? 115 : 55 + (p.lvl - 1) * 25) * (specVal('grav', 'pull') || 1);
         G.enemies.forEach((e) => {
           if (e.hp <= 0 || e.latched || e.d.boss || e.spawnT < 0.3) return;
           const dx = e.x - pos.x;
@@ -1889,7 +1733,7 @@
   }
   // ---- Field defenses ------------------------------------------------------------------------------------
   function updateField(dt) {
-    const rate = (G.od.active > 0 ? G.od.rate : 1) * (G.idRate || 1);
+    const rate = G.idRate || 1;
     G.field.forEach((f) => {
       f.anim = Math.min(1, f.anim + dt * 2.2);
       f.fireT = Math.max(0, f.fireT - dt);
@@ -1975,7 +1819,7 @@
   // how far a Pylon's arcs reach to link up with another Pylon
   const pylonReach = (f) => (f.lvl >= 3 ? 380 : 280) * (1 + specVal('pylon', 'range'));
   // what tapping a spot in the field would do while placing a field defense
-  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0) + (G.ws.field || 0); }
+  function fieldCap() { return 4 + (G.rigDef.fieldCap || 0) + (hasPerk('engineer') ? 2 : 0); }
   function fieldTarget(wx, wy) {
     let near = null;
     let nd = 40;
@@ -2059,7 +1903,7 @@
   function updateDrones(p, i, st, dt) {
     const n = (p.lvl >= 3 ? 3 : 1) + specVal('drone', 'drones');
     if (!p.drones || p.drones.length !== n) p.drones = Array.from({ length: n }, (_, k) => ({ k, cd: rand(0, 0.5), fireT: 0, aim: 0 }));
-    const rate = (G.od.active > 0 ? G.od.rate : 1) * (p._br || 1);
+    const rate = p._br || 1;
     p.drones.forEach((dr) => {
       const q = dronePos(i, dr.k, n);
       dr.fireT = Math.max(0, dr.fireT - dt);
@@ -2195,7 +2039,7 @@
       // Brood egg: sits where it landed and hatches into mites unless it is popped first
       if (d.kind === 'egg') {
         e.life = (e.life || 0) + dt * slowMul;
-        if (e.life > (G.chill ? 4.2 : 3.2)) {
+        if (e.life > 3.2) {
           e.hp = 0;
           burst(e.x, e.y, 10, '#F5D676', 140);
           for (let k = 0; k < 3; k++) { const m = spawnEnemy('scrap_mite', ang); m.x = e.x + rand(-14, 14); m.y = e.y + rand(-14, 14); m.spawnT = 0.3; }
@@ -2216,7 +2060,7 @@
           if (Math.random() < 0.6) smoke(e.x + rand(-10, 10), e.y + rand(-10, 10), 1);
           if (e.stateT <= 0) {
             e.under = false;
-            e.state = 'windup'; e.stateT = G.chill ? 1.2 : 0.9;
+            e.state = 'windup'; e.stateT = 0.9;
             const u2 = Math.hypot(e.x, e.y) || 1;
             burst(e.x, e.y, 18, GFX.metalL, 200); smoke(e.x, e.y, 6);
             G.rings.push({ x: e.x, y: e.y, r: 10, maxR: 90, life: 0.4, max: 0.4, col: P.danger });
@@ -2247,7 +2091,7 @@
         // shoved in too close by the crowd: back off to firing range (never sit inside the rig's guns)
         if (dist < stopFor(e) - 50) { const back = Math.max(e.spd, (SLOT_R + 60 - dist) * 4) * dt; e.x -= ux * back; e.y -= uy * back; }
         e.atkT -= dt * slowMul;
-        if (e.atkT <= 0) { rangedAttack(e, ang); if (e.enraged && !G.chill) e.atkT *= 0.7; }
+        if (e.atkT <= 0) { rangedAttack(e, ang); if (e.enraged) e.atkT *= 0.7; }
       } else {
         const spd = e.spd * slowMul * (e.spawnT < 0.4 ? 0.4 : 1) * (dist > 480 ? (d.boss ? 1.6 : 2) : 1);
         e.x += ux * spd * dt; e.y += uy * spd * dt;
@@ -2336,7 +2180,7 @@
   }
   function rangedAttack(e, ang) {
     const d = e.d;
-    if (d.boss && G.weak) addWeak(e, G.chill ? 2.2 : 1.6);
+    if (d.boss && G.weak) addWeak(e, 1.6);
     if (d.kind === 'spit') {
       e.atkT = 2.6;
       const a = ang + Math.PI;
@@ -2427,7 +2271,7 @@
       else {
         // calls escorts and shifts to another side
         const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
-        if (!G.chill) for (let k = 0; k < 3; k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
+        for (let k = 0; k < 3; k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
         const na = ang + (Math.random() < 0.5 ? -1 : 1) * rand(1.4, 2.2);
         const dd = Math.hypot(e.x, e.y);
         const tx = Math.cos(na) * dd;
@@ -2475,7 +2319,7 @@
       const a = G.rig.angle + base + dir * (k - (n - 1) / 2) * 0.48;
       const mx = Math.cos(a) * SLOT_R;
       const my = Math.sin(a) * SLOT_R;
-      const life = (G.chill ? 1.2 : 0.95) + k * 0.22;
+      const life = 0.95 + k * 0.22;
       G.marks.push({ hit: e, x: mx, y: my, r: 34, life, max: life, col: P.cool,
         onDone: () => {
           if (!G || e.hp <= 0) return;
@@ -2491,7 +2335,7 @@
   function wyrmDive(e) {
     e.latched = false; e.latchT = 0;
     e.state = 'under'; e.under = true;
-    e.stateT = G.chill ? 2.2 : e.enraged ? 1.4 : 1.8;
+    e.stateT = e.enraged ? 1.4 : 1.8;
     e.tdir = Math.random() < 0.5 ? -1 : 1;
     smoke(e.x, e.y, 8); burst(e.x, e.y, 12, GFX.metalL, 160);
     G.shake = Math.max(G.shake, 5); SFX('seismic');
@@ -2565,8 +2409,7 @@
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (Math.hypot(s.x, s.y) <= SLOT_R + 6) {
         s.dead = true; dmgSrc = 'shot'; impactAt(angDiff(Math.atan2(s.y, s.x), G.rig.angle), s.dmg, true);
-        if (s.drain && window.STICK && G.acorns > 0) { G.acorns = Math.max(0, G.acorns - s.drain); addText(s.x, s.y - 14, `-${s.drain} acorns`, '#C77DFF', 13); }
-        else if (s.drain && !window.STICK && G.od.charge > 0) { G.od.charge = Math.max(0, G.od.charge - s.drain); addText(s.x, s.y - 14, `-${s.drain} ore`, '#C77DFF', 13); }
+        if (s.drain && G.acorns > 0) { G.acorns = Math.max(0, G.acorns - s.drain); addText(s.x, s.y - 14, `-${s.drain} acorns`, '#C77DFF', 13); }
       }
     });
     G.eshots = G.eshots.filter((s) => !s.dead && Math.hypot(s.x, s.y) < spawnR + 200);
@@ -2581,14 +2424,11 @@
     G.texts.forEach((t) => { t.y -= (t.hand ? 9 : 26) * dt; t.life -= dt; });
     G.texts = G.texts.filter((t) => t.life > 0);
   }
-  // ---- Ore & Overdrive ------------------------------------------------------------------------------------
-  function odT(k) { return Math.round(OD_TIERS[k] * ((G && G.rigDef && G.rigDef.odMul) || 1)); }
+  // ---- Acorns ------------------------------------------------------------------------------------
   // Tree's Company: no Photosynthesis. Acorns go in a wallet (G.acorns) and are spent at the stall between waves.
   function gainOre(n) {
-    if (window.STICK) { G.acorns = (G.acorns || 0) + Math.max(0, Math.round(n)); G.acornPop = 1; return; }
-    G.od.charge = Math.min(odT(3), G.od.charge + n);
+    G.acorns = (G.acorns || 0) + Math.max(0, Math.round(n)); G.acornPop = 1;
   }
-  function odTier() { let t = 0; for (let k = 1; k <= 3; k++) if (G.od.charge >= odT(k)) t = k; return t; }
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   // ---- Salvage drops: glowing pickups pop up during waves, tap them before they fade for a bonus.
   // Grabbing several in a row builds a grab streak. The rare Scrap Shower rains coins to tap as fast as you can.
@@ -2602,7 +2442,7 @@
     jackpot: { name: 'JACKPOT', txt: '+1500 and +10 combo', col: '#FFD66B', rgb: '255,214,107', w: 0.6 },
     barrier: { name: 'BARRIER', txt: 'blocks the next 4 hits', col: '#8FE3FF', rgb: '143,227,255', w: 2 },
     chain: { name: 'CHAIN BOLT', txt: '', col: '#D8F6FF', rgb: '216,246,255', w: 2 },
-    coolant: { name: 'COOLANT', txt: 'parts vented and boosted', col: '#7FD8FF', rgb: '127,216,255', w: 1.5, noChill: true },
+    coolant: { name: 'COOLANT', txt: 'parts vented and boosted', col: '#7FD8FF', rgb: '127,216,255', w: 1.5 },
     vault: { name: 'VAULT', txt: '+15 ore and a bonus', col: '#FFC24B', rgb: '255,194,75', w: 1, taps: 3 },
     cache: { name: 'CACHE', txt: '+20 ore', col: '#FF9AE0', rgb: '255,154,224', w: 1, seq: 3 }
   };
@@ -2611,14 +2451,14 @@
   function pickDrop() {
     const tot = Object.values(DROPS).reduce((a, d) => a + d.w, 0);
     let r = Math.random() * tot;
-    for (const k of Object.keys(DROPS)) { r -= DROPS[k].w; if (r <= 0) return DROPS[k].noChill && G.chill ? 'ore' : k; }
+    for (const k of Object.keys(DROPS)) { r -= DROPS[k].w; if (r <= 0) return k; }
     return 'ore';
   }
   function spawnDrop(type, coin) {
     const a = rand(0, TAU);
     const r = coin ? rand(140, 320) : rand(170, 310);
     const D = DROPS[type] || {};
-    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * 1.2 * (G.chill ? 1.4 : 1) * (hasMod('gloves') ? 1.5 : 1);
+    const life = (coin ? 2.2 : type === 'jackpot' ? 2.4 : D.seq ? 4 : D.taps ? 3.8 : 3.4) * 1.2 * (hasMod('gloves') ? 1.5 : 1);
     if (D.seq) { // CACHE: three orbs, tap them in order 1, 2, 3
       const grp = G.uid++;
       for (let k = 0; k < D.seq; k++) {
@@ -2654,7 +2494,7 @@
     });
     G.dropT -= dt;
     if (G.dropT <= 0) {
-      G.dropT = G.chill ? rand(6, 9) : rand(5.5, 8.5);
+      G.dropT = rand(5.5, 8.5);
       if (G.drops.filter((d) => !d.coin && !d.seq).length < 2 && !G.drops.some((d) => d.seq)) {
         spawnDrop(pickDrop());
         SFX('ultReady');
@@ -2674,7 +2514,7 @@
       if (sh.left === 0 && !G.drops.some((d) => d.coin)) {
         sh.done = true;
         if (sh.caught >= SHOWER_N) {
-          gainOre(odT(1));
+          gainOre(Math.round(40 * (G.rigDef.odMul || 1)));
           addScore(1500);
           banner('PERFECT SHOWER!', 'good');
           G.zoomPunch = 0.05;
@@ -2730,7 +2570,7 @@
     else if (type === 'ore') gainOre(12);
     else if (type === 'slowmo') G.slowT = Math.max(G.slowT, 2.2);
     else if (type === 'barrier') G.barrier = 4;
-    else if (type === 'coolant') G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 4; } });
+    else if (type === 'coolant') G.slots.forEach((s) => { if (s.part) s.part.ventT = 4; });
     else if (type === 'cache') { gainOre(20); addScore(1000); }
     else if (type === 'chain') {
       let last = { x: d.x, y: d.y };
@@ -2786,35 +2626,27 @@
     return true;
   }
   // ---- Skill actions (tap during the run) ----------------------------------------------------------
-  // The rig turns itself; your hands are free for three things:
-  //  1. WEAK SPOTS: a gold reticle locks onto an enemy and shrinks. Tap it for a crit; tap when the rings meet for PERFECT.
-  //  2. PARRY: tap a red/blue warning circle (or the hull end of a beam line) just before it lands to block it.
-  //     Tapping in the last moment is PERFECT and reflects it at the shooter. Tap too early and that one can't be parried.
-  //  3. VENT: weapons heat up as they fire and slow down when overheated. Tap a hot part to vent it;
-  //     venting in the gold zone is PERFECT (a burst of fire rate). Chill mode has no heat.
-  // Skill (not kills) is now the main way to charge Overdrive.
+  // The rig turns itself; your hands are free for:
+  //  - GOLD TARGETS (weak spots): a gold reticle locks onto an enemy and shrinks. Tap it for a crit; tap when the rings meet for PERFECT.
+  //  - the TREE BEAT ring, 1-2-3-4 sequences, hard hats, clingers and pickups.
   const SK = {
-    weakEvery: () => (G.chill ? rand(2.8, 4.0) : rand(1.5, 2.5)) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
-    feverNeed: () => (G.chill ? 6 : 8) - (hasMod('fevchip') ? 2 : 0) - (isRig('conductor') ? 3 : 0),
+    weakEvery: () => rand(1.5, 2.5) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
+    feverNeed: () => 8 - (hasMod('fevchip') ? 2 : 0) - (isRig('conductor') ? 3 : 0),
     feverLen: 7,
-    weakLife: () => (G.chill ? 2.3 : Math.max(1.2, 1.7 - ST() * 0.03)),
-    parryOpen: () => (G.chill ? 0.25 : 0.4), // fraction of the warning after which a tap parries
-    parryPerfect: () => (G.chill ? 0.62 : 0.75) - (hasPerk('longsight') ? 0.1 : 0) - (hasMod('fork') ? 0.05 : 0),
+    weakLife: () => Math.max(1.2, 1.7 - ST() * 0.03),
+    parryPerfect: () => 0.75 - (hasPerk('longsight') ? 0.1 : 0) - (hasMod('fork') ? 0.05 : 0),
     weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62) - (hasMod('fork') ? 0.06 : 0),
-    heatOn: () => false, // Tree's Company: nothing overheats any more (user, build #3). Tap the tree on the beat instead.
-    treeEvery: () => (G.chill ? rand(10, 14) : rand(7, 10)), // gap between tree-beat rings
-    treeLead: () => (G.chill ? 1.9 : 1.5), // about how long the ring takes to close
-    boostLen: (perfect) => (perfect ? 5 : 3), // seconds everything throws faster
-    ventSweet: 0.55
+    treeEvery: () => rand(7, 10), // gap between tree-beat rings
+    treeLead: () => 1.5, // about how long the ring takes to close
+    boostLen: (perfect) => (perfect ? 5 : 3) // seconds everything throws faster
   };
-  const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav', 'reso', 'metro'];
   function startSkill() {
     G.weak = [];
-    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.rhT = 6; G.boomers = [];
+    G.seq = null; G.rhT = 6; G.boomers = [];
     G.fever = 0;
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
-    G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 0; } });
+    G.slots.forEach((s) => { if (s.part) s.part.ventT = 0; });
     G.tb = null; G.tbT = 5; G.boostT = 0;
   }
   // TREE BEAT: now and then the tree glows with a closing gold ring. Tap the tree when the rings meet (on the beat)
@@ -2877,9 +2709,7 @@
     if (hasMod('funnel') && n > 0) n += 1;
     if (G.oddNow && n > 1) n += 1;
     if (G.fever > 0) n *= 2;
-    const before = odTier();
     gainOre(n);
-    if (odTier() > before) SFX('ultReady');
     if (label) addText(x, y - 24, label, col || P.gold, 16);
   }
   function addWeak(e, life) {
@@ -2906,7 +2736,7 @@
       m.life += tb - tPerf;
       if (m.life > m.max) m.max = m.life;
     });
-    G.marks.forEach((m) => { if (m.hit && m.onDone && !m.fumbled && !m.buzzed && 1 - m.life / m.max >= SK.parryPerfect()) { m.buzzed = true; buzz(12); } });
+    G.marks.forEach((m) => { if (m.hit && m.onDone && !m.buzzed && 1 - m.life / m.max >= SK.parryPerfect()) { m.buzzed = true; buzz(12); } });
     G.weak = G.weak.filter((w) => {
       if (w.e.hp > 0 && !w.e.under && w.t < w.life) return true;
       if (w.e.hp > 0 && w.t >= w.life) { G.weakStreak = 0; feverMiss(); }
@@ -2932,34 +2762,11 @@
         }
       }
     }
-    if (false && !G.parryTold && G.marks.some((m) => m.hit && m.onDone)) { // parry is off (user, build #3)
-      G.parryTold = true;
-      teachOnce('sitin_parry_taught', '<b>Tap the circle</b> just before it lands.');
-    }
     updateTreeBeat(dt);
-    // heat (off in Tree's Company: SK.heatOn is false)
-    const heatOn = SK.heatOn();
-    G.slots.forEach((s) => {
-      const p = s.part;
-      if (!p) return;
-      p.ventT = Math.max(0, (p.ventT || 0) - dt);
-      if (!heatOn || HEATLESS.includes(p.type)) { p.heat = 0; p.hot = false; return; }
-      if (p.fireT > (p._ft || 0) + 0.05) p.heat = Math.min(1, (p.heat || 0) + Math.max(0.035, stats(p).cd * 0.13) * (p.ventT > 0 ? 0.4 : 1) * (hasMod('cool') ? 0.65 : 1));
-      p._ft = p.fireT;
-      p.heat = Math.max(0, (p.heat || 0) - dt * (p.hot ? 0.11 : 0.025));
-      if (!p.hot && p.heat >= 1) {
-        p.hot = true;
-        const w = slotWorld(G.slots.indexOf(s));
-        addText(w.x, w.y - 30, 'OVERHEAT', P.danger, 15);
-        smoke(w.x, w.y, 4);
-        SFX('hit');
-      }
-      if (p.hot && p.heat <= 0.3) p.hot = false;
-      if (p.hot || p.heat >= SK.ventSweet) teachOnce('sitin_vent_taught2', '<b>Arrow over something? Tap it</b> to cool it off.');
-    });
+    G.slots.forEach((s) => { if (s.part) s.part.ventT = Math.max(0, (s.part.ventT || 0) - dt); }); // COOLANT boost
   }
-  // fire-rate factor from heat (used where parts count down their cooldown)
-  const heatRate = (p) => (p.hot ? 0.4 : 1) * (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
+  // fire-rate factor (COOLANT pickup, tree-beat boost, groove), used where parts count down their cooldown
+  const heatRate = (p) => (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
   function weakAtScreen(sx, sy) {
     let best = null;
     let bd = Infinity;
@@ -2983,31 +2790,6 @@
     if (!best) return;
     addWeak(best, SK.weakLife() * 0.9);
     G.beams.push({ x1: from.x, y1: from.y, x2: best.x, y2: best.y, life: 0.18, max: 0.18, w: 3 });
-  }
-  // SWAT: tap an enemy shot in flight to pop it
-  function shotAtScreen(sx, sy) {
-    if (window.STICK) return null; // Tree's Company: no swatting (user, build #3)
-    let best = null;
-    let bd = Infinity;
-    G.eshots.forEach((s) => {
-      if (s.dead) return;
-      const p = toScreen(s.x, s.y);
-      const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(32, s.r * VS() + 22) && d < bd) { bd = d; best = s; }
-    });
-    return best;
-  }
-  function swatShot(s) {
-    s.dead = true;
-    G.swats = (G.swats || 0) + 1;
-    G.rings.push({ x: s.x, y: s.y, r: 4, maxR: 34, life: 0.25, max: 0.25, col: '#FFFFFF' });
-    sparks(s.x, s.y, 8, '#FFB49C');
-    addScore(30);
-    if (hasMod('swatter')) zapNearest(s.x, s.y, 30 + ST() * 6, '#FFB49C');
-    if (G.swats % 3 === 0) skillOre(1, s.x, s.y, 'SWAT! +1', '#FFFFFF');
-    else addText(s.x, s.y - 18, 'SWAT!', '#FFFFFF', 14);
-    SFX('hit');
-    teachOnce('sitin_swat_taught', '<b>Tap enemy shots</b> to swat them.');
   }
   // FLICK: tap a clinging enemy to knock it off the hull
   function clingerAtScreen(sx, sy) {
@@ -3035,11 +2817,6 @@
     if (G.flicks % 2 === 0) skillOre(1, e.x, e.y, 'FLICK! +1', P.cool);
     else addText(e.x, e.y - 20, 'FLICK!', P.cool, 15);
     SFX('deploy');
-  }
-  // a part is worth venting now (overheated, or in the gold zone)
-  function ventReady(i) {
-    const p = G.slots[i] && G.slots[i].part;
-    return !!(p && SK.heatOn() && !HEATLESS.includes(p.type) && (p.hot || (p.heat || 0) >= SK.ventSweet));
   }
   // TAP CUE: a bobbing arrow above a target, plus ripples when its PERFECT window is open
   // arrows that would sit on top of each other are drawn once per frame (the ripples still show)
@@ -3077,8 +2854,6 @@
   function buzz(ms) { if (calmFx || !navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return; try { navigator.vibrate(ms); } catch (e) { /* fine */ } }
 
 
-  // ---- New parts (2026-11-29): Boomerang, Resonator, Ricochet Gun, Acid Sprayer, Metronome, Railgun -------------
-  const NEW_PARTS = ['boomer', 'reso', 'ricochet', 'acid', 'metro', 'rail'];
   function throwBoomer(p, pos, ta, st) {
     const evo = p.lvl >= 3;
     const angs = evo ? [ta - 0.22, ta + 0.22] : [ta];
@@ -3234,55 +3009,6 @@
     if (G.lastPh !== undefined && ph < G.lastPh - 0.5) onBeat();
     G.lastPh = ph;
   }
-  // heads for the new parts (evolved: bigger, with gold trim)
-  function drawNewHead(p, rec, shape, evo) {
-    const t = p.type;
-    const trim = evo ? P.gold : GFX.ink;
-    const bp = beatPulse();
-    if (evo) ctx.scale(1.15, 1.15);
-    if (t === 'boomer') {
-      shape(() => ctx.arc(-3, 0, 10, 0, TAU), GFX.metal);
-      const n = evo ? 2 : 1;
-      for (let k = 0; k < n; k++) {
-        const off = n === 2 ? (k ? 5 : -5) : 0;
-        ctx.save(); ctx.translate(8 + rec * 0.3, off); ctx.rotate(p.fireT > 0 ? 0 : Math.sin(G.t * 3) * 0.2);
-        shape(() => { ctx.moveTo(-6, -9); ctx.quadraticCurveTo(10, -6, 12, 0); ctx.quadraticCurveTo(10, 6, -6, 9); ctx.quadraticCurveTo(4, 0, -6, -9); }, '#E8EEF6');
-        ctx.restore();
-      }
-    } else if (t === 'reso') {
-      shape(() => ctx.arc(0, 0, 12, 0, TAU), GFX.metal);
-      ctx.strokeStyle = '#C9A8FF'; ctx.lineWidth = 2;
-      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(0, 0, 3 + k * 3 + bp * 1.5, 0, TAU); ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-    } else if (t === 'ricochet') {
-      shape(() => ctx.rect(2 + rec, -3.5, 18, 7), GFX.metalL);
-      shape(() => ctx.arc(-2, 0, 10, 0, TAU), GFX.metal);
-      ctx.strokeStyle = '#FFE08A'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-2, 0, 5, 0.3, TAU - 0.3); ctx.stroke();
-      ctx.beginPath(); ctx.arc(20 + rec, 0, 3, 0, TAU); ctx.fillStyle = '#FFE08A'; ctx.fill();
-    } else if (t === 'acid') {
-      shape(() => ctx.rect(4 + rec, -3, 16, 6), GFX.metalL);
-      shape(() => ctx.arc(-4, 0, 11, 0, TAU), '#4E8A2E');
-      ctx.beginPath(); ctx.arc(-6, -3, 3.5, 0, TAU); ctx.fillStyle = '#9BE15D'; ctx.fill();
-      ctx.beginPath(); ctx.arc(-1, 3, 2.2, 0, TAU); ctx.fill();
-    } else if (t === 'metro') {
-      shape(() => { ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.lineTo(3, -11); ctx.lineTo(-3, -11); ctx.closePath(); }, GFX.metal);
-      let ph = 0;
-      try { ph = heardPhase(); } catch (e) { /* still */ }
-      const sw = Math.sin((Math.floor((G.beatN || 0)) % 2 ? 1 : -1) * 0 + ph * Math.PI) * 0.6 * ((G.beatN || 0) % 2 ? 1 : -1);
-      ctx.save(); ctx.translate(0, 8); ctx.rotate(sw);
-      ctx.strokeStyle = trim === GFX.ink ? '#EAF2FF' : P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -17); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, -12, 3, 0, TAU); ctx.fillStyle = P.gold; ctx.fill();
-      ctx.restore();
-    } else if (t === 'rail') {
-      shape(() => ctx.rect(-10, -8, 16, 16), GFX.metal);
-      shape(() => ctx.rect(4 + rec, -6, 30, 3.5), GFX.metalL);
-      shape(() => ctx.rect(4 + rec, 2.5, 30, 3.5), GFX.metalL);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(143,227,255,${0.5 + Math.sin(G.t * 9) * 0.3})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6 + rec, 0); ctx.lineTo(32 + rec, 0); ctx.stroke();
-      ctx.restore();
-    }
-    if (evo) { ctx.strokeStyle = P.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, -0.6, 0.6); ctx.stroke(); }
-  }
   // acid-soaked enemies get a green ring
   function drawAcid() {
     G.enemies.forEach((e) => {
@@ -3291,52 +3017,14 @@
       ctx.beginPath(); ctx.arc(e.x, e.y, e.d.r + 5, G.t * 2, G.t * 2 + TAU); ctx.stroke(); ctx.restore();
     });
   }
-  // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
+  // ---- Rhythm specials: tap sequences ------------------------------------------
   // One at a time, every 5-8s. All of them judge against the beat clock (game seconds).
   const RH = {
-    every: () => (G.chill ? rand(8, 11) : G.hz && G.hz.level ? rand(4.5, 7) : rand(6, 9)), // Normal leaves room to breathe between specials
-    win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
+    every: () => (G.hz && G.hz.level ? rand(4.5, 7) : rand(6, 9)), // Normal leaves room to breathe between specials
+    win: () => 0.14 * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
-  function specialBusy() { return !!(G.seq || G.hold || G.slash || G.roll || G.echo); }
-  // DRUM ROLL: a drum on an enemy; tap it as fast as you can before the ring runs out
-  const ROLL_GOOD = () => (G.chill ? 8 : 12);
-  // big tap targets go on enemies well inside the screen (clear of the HUD, edge arrows and Overdrive button)
-  function inSafeView(e) { const p = toScreen(e.x, e.y); return p.x > 70 && p.x < innerWidth - 70 && p.y > 170 && p.y < innerHeight - 180; }
-  function startRoll() {
-    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
-    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && !e.d.egg && e.spawnT > 0.5 && inSafeView(e));
-    if (!pool.length) return;
-    pool.sort((a, b) => b.maxHp - a.maxHp);
-    const life = Math.max(2.4, beatLenG() * 6);
-    G.roll = { e: pool[0], x: pool[0].x, y: pool[0].y, t: 0, life, taps: 0, kick: 0 };
-    teachOnce('sitin_roll_taught', '<b>Tap the drum fast!</b>');
-  }
-  function rollAtScreen(sx, sy) {
-    const rl = G.roll;
-    if (!rl) return null;
-    const p = toScreen(rl.x, rl.y);
-    return Math.hypot(p.x - sx, p.y - sy) < Math.max(56, rl.e.d.r * VS() + 30) ? rl : null;
-  }
-  function rollTap(rl) {
-    rl.taps++;
-    rl.kick = 1;
-    if (rl.e.hp > 0) hitEnemy(rl.e, rhythmDmg(0.14));
-    sparks(rl.x + rand(-10, 10), rl.y + rand(-10, 10), 3, rl.taps >= ROLL_GOOD() ? P.gold : '#FFB070');
-    SFX('click');
-  }
-  function endRoll() {
-    const rl = G.roll;
-    G.roll = null;
-    if (!rl) return;
-    if (rl.taps >= ROLL_GOOD()) {
-      addText(rl.x, rl.y - 34, `DRUM ROLL ×${rl.taps}`, P.gold, 18);
-      perfectTap(rl.x, rl.y);
-      G.enemies.forEach((o) => { if (o.hp > 0 && !o.under && Math.hypot(o.x - rl.x, o.y - rl.y) < 120) hitEnemy(o, rhythmDmg(0.9), true); });
-      addScore(40 * rl.taps); SFX('crit'); G.shake = Math.max(G.shake, 4);
-    } else if (rl.taps) { addText(rl.x, rl.y - 30, `×${rl.taps}`, P.soft, 14); addScore(20 * rl.taps); }
-    else { addText(rl.x, rl.y - 30, 'MISS', P.soft, 13); feverMiss(); }
-  }
+  function specialBusy() { return !!G.seq; }
   function rhythmDmg(k) { return (25 + ST() * 10) * k; }
   function zapNearest(x, y, dmg, col) {
     let best = null;
@@ -3369,19 +3057,7 @@
     G.rhT = (G.rhT === undefined ? 6 : G.rhT) - dt;
     if (G.rhT <= 0 && !specialBusy()) {
       G.rhT = RH.every() * (G.event === 'rush' ? 0.5 : 1);
-      const kinds = ['seq']; // Tree's Company: 1-2-3-4 only (user, build #3: the other specials made the screen hard to read)
-      if (false && G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
-      if (false && slashPick()) kinds.push('slash');
-      // the player's favourites (holds, drum rolls, slashes) come up twice as often as tap sequences.
-      // Echo is off: too much going on to hear a call and answer it (user, PC build #8). startEcho still works.
-      if (kinds.includes('hold')) kinds.push('hold');
-      if (kinds.includes('slash')) kinds.push('slash');
-      const k = pick(kinds);
-      if (k === 'seq') startSeq();
-      else if (k === 'echo') startEcho();
-      else if (k === 'roll') startRoll();
-      else if (k === 'hold') startHold();
-      else startSlash();
+      startSeq(); // Tree's Company: 1-2-3-4 only (user, build #3: the other specials made the screen hard to read)
     }
     // tap sequence: notes that pass their beat untapped are misses
     if (G.seq) {
@@ -3393,151 +3069,6 @@
         G.seq = null;
       }
     }
-    if (G.echo) updateEcho(dt);
-    // hold target: lives until pressed (or its enemy dies); once pressed it fills toward a beat
-    if (G.hold) {
-      const h = G.hold;
-      h.t += dt;
-      if (h.e.hp <= 0 || h.e.under || (!h.down && h.t > h.life)) { G.hold = null; }
-      else if (h.down && RT() > h.fullAt + RH.ok() * 2) holdRelease(false); // held too long: it fizzles
-    }
-    // drum roll: follows its enemy (stays put if it dies) and ends when the ring runs out
-    if (G.roll) {
-      const rl = G.roll;
-      rl.t += dt;
-      rl.kick = Math.max(0, rl.kick - dt * 8);
-      if (rl.e.hp > 0) { rl.x = rl.e.x; rl.y = rl.e.y; }
-      if (rl.t >= rl.life || (rl.e.hp <= 0 && rl.t > 0.4 && !rl.taps)) endRoll();
-    }
-    // slash line: follows its two anchor enemies
-    if (G.slash) {
-      const sl = G.slash;
-      sl.t += dt;
-      if (sl.a.hp > 0) { sl.ax = sl.a.x; sl.ay = sl.a.y; }
-      if (sl.b.hp > 0) { sl.bx = sl.b.x; sl.by = sl.b.y; }
-      if (sl.t > sl.life) G.slash = null;
-    }
-  }
-  // ECHO: call and response. The rig plays a short rhythm on a teal pad (woodblock + flashes), then you tap it back
-  // on the next bar. A mini 4-count timeline under the pad shows the pattern. Normal adds an approach ring; Challenge is by ear.
-  const ECHO_PATS = [[0, 1, 2, 3], [0, 1, 2], [0, 2, 3], [0, 1, 3], [0, 1.5, 2], [0, 0.5, 1, 2], [0, 1, 1.5, 2], [0, 2, 2.5, 3], [0, 1.5, 3]];
-  const ECHO_COL = '#5FE3FF';
-  function startEcho() {
-    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
-    let bl = 0.5; try { bl = window.RigMusic.beatLen(); } catch (e) { /* default */ }
-    const unit = bl < 0.36 ? 2 : 1; // fast songs: count in half time
-    const cnt = bl * unit; // one count of the 4-count phrase
-    const hard = !!(G.hz && G.hz.level);
-    // Normal: whole counts only and simpler shapes; Challenge: everything (off-beats when the tempo allows)
-    const pats = ECHO_PATS.filter((pt) => (hard ? cnt >= 0.42 : pt.length <= 3) || pt.every((v) => v % 1 === 0)).filter((pt) => hard || pt.every((v) => v % 1 === 0));
-    const pat = pick(pats);
-    const call0 = barAt(1.0);
-    const resp0 = call0 + 4 * cnt;
-    const R = Math.min(viewR * 0.6, 270);
-    let x = R * 0.8; let y = 0;
-    for (let k = 0; k < 14; k++) {
-      const a = rand(0, TAU); const p = toScreen(Math.cos(a) * R, Math.sin(a) * R);
-      if (p.x > 90 && p.x < innerWidth - 90 && p.y > 200 && p.y < innerHeight - 220) { x = Math.cos(a) * R; y = Math.sin(a) * R; break; }
-    }
-    G.echo = { x, y, pat, cnt, call0, resp0, calls: pat.map((v) => call0 + v * cnt), ci: 0, sched: 0, notes: pat.map((v) => ({ at: resp0 + v * cnt, v, res: null })), clean: true, flash: 0, kick: 0 };
-    teachOnce('sitin_echo_taught', '<b>Listen, then tap it back.</b>');
-  }
-  function updateEcho(dt) {
-    const ec = G.echo;
-    ec.flash = Math.max(0, ec.flash - dt * 4);
-    ec.kick = Math.max(0, ec.kick - dt * 8);
-    let mnow = RT(); try { mnow = window.RigMusic.now(); } catch (e) { /* no clock */ }
-    while (ec.sched < ec.calls.length && ec.calls[ec.sched] - mnow < 0.15) { try { window.RigMusic.block(ec.calls[ec.sched], ec.pat[ec.sched] === 0); } catch (e) { /* silent */ } ec.sched++; }
-    while (ec.ci < ec.calls.length && RT() >= ec.calls[ec.ci]) {
-      ec.ci++; ec.flash = 1;
-      G.rings.push({ x: ec.x, y: ec.y, r: 20, maxR: 64, life: 0.35, max: 0.35, col: ECHO_COL });
-    }
-    ec.notes.forEach((n) => {
-      if (!n.res && RT() > n.at + RH.ok() * 1.3) { n.res = 'miss'; ec.clean = false; feverMiss(); addText(ec.x, ec.y - 40, 'MISS', P.soft, 13); }
-    });
-    if (ec.notes.every((n) => n.res)) {
-      if (ec.clean) {
-        addText(ec.x, ec.y - 48, 'ECHO!', ECHO_COL, 22);
-        chainBlast(ec.x, ec.y, 5 + ec.notes.length, rhythmDmg(1.5));
-        G.rings.push({ x: ec.x, y: ec.y, r: 20, maxR: 150, life: 0.5, max: 0.5, col: ECHO_COL });
-        addScore(120 * ec.notes.length); SFX('crit'); G.shake = Math.max(G.shake, 5);
-      }
-      G.echo = null;
-    }
-  }
-  function echoAtScreen(sx, sy) {
-    const ec = G.echo;
-    if (!ec) return null;
-    const p = toScreen(ec.x, ec.y);
-    return Math.hypot(p.x - sx, p.y - sy) < Math.max(56, 34 * wtx() * VS() + 26) ? ec : null;
-  }
-  function hitEcho(ec) {
-    const t = tapT();
-    ec.kick = 1;
-    if (t < ec.resp0 - RH.ok()) { SFX('click'); return true; } // still the rig's turn: listen
-    let best = null; let bo = 1e9;
-    ec.notes.forEach((n) => { if (!n.res && Math.abs(t - n.at) < bo) { bo = Math.abs(t - n.at); best = n; } });
-    const easy = !(G.hz && G.hz.level);
-    if (!best || bo > RH.ok() * (easy ? 1.3 : 1)) { SFX('click'); return true; } // stray taps don't count against you
-    const perfect = bo <= RH.win() * (easy ? 1.5 : 1.2);
-    rhGrade(perfect);
-    best.res = perfect ? 'perfect' : 'hit';
-    if (!perfect) ec.clean = false;
-    G.rings.push({ x: ec.x, y: ec.y, r: 10, maxR: perfect ? 80 : 50, life: 0.3, max: 0.3, col: perfect ? P.gold : RW });
-    sparks(ec.x, ec.y, perfect ? 12 : 6, ECHO_COL);
-    zapNearest(ec.x, ec.y, rhythmDmg(perfect ? 1.4 : 0.9), ECHO_COL);
-    addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, ec.x, ec.y, perfect ? 'PERFECT!' : 'HIT', perfect ? P.gold : RW);
-    if (perfect) perfectTap(ec.x, ec.y);
-    SFX(perfect ? 'crit' : 'hit');
-    return true;
-  }
-  function drawEcho(k) {
-    const ec = G.echo;
-    if (!ec) return;
-    const now = RT();
-    const resp = now >= ec.resp0 - ec.cnt * 0.5;
-    const r = 30 * k * (1 + ec.kick * 0.1 + ec.flash * 0.12);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    glow(ec.x, ec.y, r * 2, '95,227,255', 0.25 + ec.flash * 0.5);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.beginPath(); ctx.arc(ec.x, ec.y, r, 0, TAU);
-    ctx.fillStyle = ec.flash > 0.05 ? `rgba(95,227,255,${0.25 + ec.flash * 0.6})` : (INK_STYLE ? '#2A2420' : '#0B2547'); ctx.fill();
-    ctx.lineWidth = 4 * k; ctx.strokeStyle = ECHO_COL; ctx.stroke();
-    // inside: sound waves while listening, a solid tap dot when it's your turn
-    ctx.strokeStyle = resp ? P.gold : ECHO_COL; ctx.fillStyle = resp ? P.gold : ECHO_COL; ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
-    if (!resp) {
-      for (let j = 1; j <= 3; j++) { ctx.globalAlpha = 0.4 + 0.2 * j * (0.5 + ec.flash * 0.5); ctx.beginPath(); ctx.arc(ec.x - r * 0.35, ec.y, r * 0.2 * j, -0.7, 0.7); ctx.stroke(); }
-      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(ec.x - r * 0.42, ec.y, r * 0.1, 0, TAU); ctx.fill();
-    } else { ctx.beginPath(); ctx.arc(ec.x, ec.y, r * 0.32, 0, TAU); ctx.fill(); }
-    // the 4-count timeline under the pad: ticks on each count, a dot per note, and a playhead
-    const w = 110 * k; const x0 = ec.x - w / 2; const ty = ec.y + r + 16 * k;
-    const ph0 = resp ? ec.resp0 : ec.call0;
-    const head = clamp((now - ph0) / (4 * ec.cnt), 0, 1);
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = 'rgba(234,242,255,0.55)'; ctx.lineWidth = 2 * k;
-    ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(x0 + w, ty); ctx.stroke();
-    for (let c = 0; c <= 4; c++) { ctx.beginPath(); ctx.moveTo(x0 + (w * c) / 4, ty - (c % 4 ? 4 : 7) * k); ctx.lineTo(x0 + (w * c) / 4, ty + (c % 4 ? 4 : 7) * k); ctx.stroke(); }
-    ec.pat.forEach((v, i) => {
-      const nx = x0 + (w * v) / 4;
-      const n = ec.notes[i];
-      const lit = resp ? !!n.res : i < ec.ci;
-      ctx.beginPath(); ctx.arc(nx, ty, (lit ? 6 : 5) * k, 0, TAU);
-      ctx.fillStyle = !lit ? 'rgba(11,37,71,0.9)' : n.res === 'miss' ? P.danger : resp ? P.gold : ECHO_COL;
-      ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = resp ? P.gold : ECHO_COL; ctx.stroke();
-    });
-    if (now >= ph0) { ctx.strokeStyle = RW; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(x0 + w * head, ty - 10 * k); ctx.lineTo(x0 + w * head, ty + 10 * k); ctx.stroke(); }
-    // Normal: an approach ring for the next note (Challenge plays it by ear and the timeline)
-    if (resp && !(G.hz && G.hz.level)) {
-      const n = ec.notes.find((q) => !q.res);
-      if (n) {
-        const until = n.at - now; const lead = ec.cnt * 1.2;
-        if (until < lead && until > -0.05) { const u = clamp(1 - until / lead, 0, 1); ctx.globalAlpha = 0.85; ctx.strokeStyle = RW; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(ec.x, ec.y, r * (1 + 1.6 * (1 - u)), 0, TAU); ctx.stroke(); }
-      }
-    }
-    ctx.restore();
-    if (resp) tapCue(ec.x, ec.y, r, P.gold, ec.notes.some((n) => !n.res && Math.abs(n.at - now) <= RH.win() * 1.5), true);
   }
   // TAP SEQUENCE: 4 notes on an arc, one per beat
   function startSeq() {
@@ -3588,124 +3119,6 @@
     SFX(perfect ? 'crit' : 'hit');
     return true;
   }
-  // HOLD TARGET: press, keep holding while the ring fills, let go on the beat when it's full
-  function startHold() {
-    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
-    const pool = G.enemies.filter((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8 && inSafeView(e));
-    if (!pool.length) return;
-    pool.sort((a, b) => b.maxHp - a.maxHp);
-    G.hold = { e: pool[0], t: 0, life: G.chill ? 5.5 : 4.5, down: false, at0: 0, fullAt: 0 };
-    teachOnce('sitin_hold_taught', '<b>Hold the blue ring.</b> Let go when full.');
-  }
-  function holdAtScreen(sx, sy) {
-    const h = G.hold;
-    if (!h || h.down) return null;
-    const p = toScreen(h.e.x, h.e.y);
-    return Math.hypot(p.x - sx, p.y - sy) < Math.max(48, h.e.d.r * VS() + 24) ? h : null;
-  }
-  function holdPress(h) {
-    h.down = true;
-    h.at0 = tapT();
-    // full on a strong beat (1 or 3 of the bar) about two beats from now; Drill Bit keeps the quick next beat
-    h.fullAt = hasMod('drillbit') ? beatAt(beatLenG() * 0.9) : halfBarAt(beatLenG() * 1.6);
-    SFX('deploy');
-  }
-  function holdRelease(fizzle) {
-    const h = G.hold;
-    if (!h || !h.down) return;
-    G.hold = null;
-    const e = h.e;
-    if (fizzle || e.hp <= 0) { addText(e.x, e.y - 20, 'FIZZLE', P.soft, 13); feverMiss(); SFX('click'); return; }
-    const off = tapT() - h.fullAt;
-    const fill = (tapT() - h.at0) / Math.max(0.01, h.fullAt - h.at0);
-    if (fill < 0.6) { addText(e.x, e.y - 20, 'TOO SOON', P.soft, 13); feverMiss(); SFX('click'); return; }
-    learnTiming(off);
-    const perfect = Math.abs(off) <= RH.win() * 1.2;
-    rhGrade(perfect);
-    const good = perfect || Math.abs(off) <= RH.ok() || fill >= 0.85;
-    const k = (perfect ? 1 : good ? 0.6 : 0.3) * (hasMod('drillbit') ? 1.3 : 1);
-    const dmg = e.d.boss ? e.maxHp * (perfect ? 0.1 : 0.05) * k : Math.max(rhythmDmg(3) * k, e.maxHp * 1.2 * k);
-    G.beams.push({ x1: 0, y1: 0, x2: e.x, y2: e.y, life: 0.3, max: 0.3, w: perfect ? 14 : 9, col: '#8FE3FF' });
-    G.rings.push({ x: e.x, y: e.y, r: 10, maxR: perfect ? 110 : 70, life: 0.4, max: 0.4, col: perfect ? P.gold : '#8FE3FF' });
-    sparks(e.x, e.y, perfect ? 22 : 12, '#8FE3FF');
-    if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = 1; }
-    hitEnemy(e, dmg, true);
-    G.shake = Math.max(G.shake, perfect ? 8 : 4);
-    G.hitStop = Math.max(G.hitStop, perfect ? 0.07 : 0.03);
-    addScore(perfect ? 250 : 100);
-    skillOre(perfect ? 4 : 2, e.x, e.y, perfect ? 'PERFECT DRILL!' : off < 0 ? 'DRILL! · EARLY' : 'DRILL! · LATE', perfect ? P.gold : '#8FE3FF');
-    if (perfect) perfectTap(e.x, e.y);
-    SFX(perfect ? 'crit' : 'explode');
-  }
-  // SLASH LINE: a dotted line through a group of enemies; swipe across it
-  function slashPick() {
-    const need = G.chill ? 2 : 3;
-    const live = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.latched && !e.d.crate && !e.d.boss && e.spawnT > 0.5 && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 60);
-    let best = null;
-    live.forEach((e0) => {
-      const grp = live.filter((o) => Math.hypot(o.x - e0.x, o.y - e0.y) < 170);
-      if (grp.length < need) return;
-      let pair = null;
-      let pd = 0;
-      grp.forEach((a) => grp.forEach((b) => { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > pd) { pd = d; pair = [a, b]; } }));
-      if (pair && pd > 50 && (!best || grp.length > best.n)) best = { n: grp.length, a: pair[0], b: pair[1] };
-    });
-    return best;
-  }
-  function startSlash() {
-    G.rhFlash = 1; try { window.RigMusic.fill(); } catch (e) { /* no music */ }
-    const b = slashPick();
-    if (!b) return;
-    G.slash = { a: b.a, b: b.b, ax: b.a.x, ay: b.a.y, bx: b.b.x, by: b.b.y, t: 0, life: G.chill ? 5.5 : 4.5 };
-    teachOnce('sitin_slash_taught', '<b>Swipe across the line.</b>');
-  }
-  function slashEnds() {
-    const sl = G.slash;
-    const dx = sl.bx - sl.ax;
-    const dy = sl.by - sl.ay;
-    const L = Math.hypot(dx, dy) || 1;
-    const ext = Math.max(80, (200 / VS() - L) / 2); // at least ~200px long on screen, easy to swipe across
-    const ex = (dx / L) * ext;
-    const ey = (dy / L) * ext;
-    return [sl.ax - ex, sl.ay - ey, sl.bx + ex, sl.by + ey];
-  }
-  const segX = (a, b, c, d) => { // do segments ab and cd cross?
-    const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
-  };
-  function trySlash(path) {
-    const sl = G.slash;
-    if (!sl || path.length < 2) return false;
-    const [x1, y1, x2, y2] = slashEnds();
-    const A = toScreen(x1, y1);
-    const B = toScreen(x2, y2);
-    let crossed = false;
-    for (let k = 1; k < path.length && !crossed; k++) crossed = segX(A, B, path[k - 1], path[k]);
-    if (!crossed) return false;
-    G.slash = null;
-    // judged on the song's real beats (half-beats on slow songs left no room to miss: the window was wider than the gap)
-    const sOff = beatSigned(tapT());
-    const off = Math.abs(sOff);
-    const perfect = off <= RH.win() * 1.1;
-    rhGrade(perfect);
-    if (off < beatLenS() * 0.3) learnTiming(sOff); // far from any beat could be either side, so it doesn't teach
-    let n = 0;
-    G.enemies.forEach((e) => {
-      if (e.hp <= 0 || e.under) return;
-      if (segDist(e.x, e.y, x1, y1, x2, y2) > e.d.r + 24) return;
-      n++;
-      const dmg = (e.d.boss ? e.maxHp * 0.03 : Math.max(rhythmDmg(1.2), e.maxHp * (perfect ? 1 : 0.6))) * (hasMod('edge') ? 2 : 1);
-      hitEnemy(e, dmg, true);
-      sparks(e.x, e.y, 8, '#FFFFFF');
-    });
-    G.beams.push({ x1, y1, x2, y2, life: 0.25, max: 0.25, w: perfect ? 10 : 6, col: RW });
-    G.shake = Math.max(G.shake, 5);
-    addScore((perfect ? 80 : 40) * n);
-    skillOre(perfect ? 3 : 1, (x1 + x2) / 2, (y1 + y2) / 2, perfect ? `PERFECT SLASH ×${n}` : `SLASH ×${n} · ${sOff < 0 ? 'EARLY' : 'LATE'}`, perfect ? P.gold : RW);
-    if (perfect) perfectTap((x1 + x2) / 2, (y1 + y2) / 2);
-    SFX(perfect ? 'crit' : 'explode');
-    return true;
-  }
   // a gold glow sweeps in from the screen edges when a rhythm special starts, so it's never missed
   function drawRhFlash() {
     if (!(G.rhFlash > 0)) return;
@@ -3732,7 +3145,7 @@
         const u = clamp(1 - until / n.lead, 0, 1);
         ctx.save();
         ctx.globalAlpha = active ? 1 : 0.45;
-        ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, TAU); ctx.fillStyle = INK_STYLE ? '#2A2420' : '#0B2547'; ctx.fill();
+        ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, TAU); ctx.fillStyle = '#2A2420'; ctx.fill();
         ctx.lineWidth = 3.5 * k; ctx.strokeStyle = P.gold; ctx.stroke();
         ctx.font = `700 ${Math.round(r * 1.3)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.lineWidth = r * 0.15; ctx.strokeStyle = GFX.ink; ctx.strokeText(String(i + 1), n.x, n.y + 2); ctx.fillStyle = P.gold; ctx.fillText(String(i + 1), n.x, n.y + 2);
@@ -3748,77 +3161,6 @@
         }
         if (active) tapCue(n.x, n.y, r, P.gold, Math.abs(until) <= RH.win() * 1.5, true);
       });
-    }
-    drawEcho(k);
-    // drum roll: an orange drum with a shrinking time ring and the tap count
-    if (G.roll) {
-      const rl = G.roll;
-      const good = rl.taps >= ROLL_GOOD();
-      const r = Math.max(30, rl.e.d.r * 1.1) * k * (1 + rl.kick * 0.12);
-      const left = clamp(1 - rl.t / rl.life, 0, 1);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(rl.x, rl.y, r * 1.9, good ? '255,214,107' : '255,150,70', 0.35 + rl.kick * 0.3);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.beginPath(); ctx.arc(rl.x, rl.y, r, 0, TAU);
-      ctx.fillStyle = INK_STYLE ? 'rgba(250,236,214,0.95)' : 'rgba(20,32,60,0.94)'; ctx.fill();
-      ctx.lineWidth = 9 * k; ctx.strokeStyle = GFX.ink; ctx.stroke();
-      ctx.lineWidth = 5 * k; ctx.strokeStyle = good ? P.gold : '#FF9A4A';
-      ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(rl.x, rl.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * left); ctx.stroke();
-      // drum skin: two crossed sticks, then the count
-      ctx.lineWidth = 3 * k; ctx.strokeStyle = good ? 'rgba(255,214,107,0.45)' : 'rgba(255,176,112,0.45)';
-      [-1, 1].forEach((sd) => { ctx.beginPath(); ctx.moveTo(rl.x - r * 0.55 * sd, rl.y - r * 0.55); ctx.lineTo(rl.x + r * 0.35 * sd, rl.y + r * 0.35); ctx.stroke(); });
-      ctx.font = `700 ${Math.round((rl.taps ? 20 : 15) * k)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4 * k; ctx.strokeStyle = GFX.ink;
-      const lbl = rl.taps ? String(rl.taps) : 'TAP!';
-      ctx.strokeText(lbl, rl.x, rl.y + 1); ctx.fillStyle = good ? P.gold : '#FFFFFF'; ctx.fillText(lbl, rl.x, rl.y + 1);
-      ctx.restore();
-      tapCue(rl.x, rl.y, r, good ? P.gold : '#FF9A4A', true, !rl.taps);
-    }
-    // hold target
-    if (G.hold) {
-      const h = G.hold;
-      const e = h.e;
-      const r = Math.max(26, e.d.r * 1.05) * k;
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 9 * k; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = 'rgba(143,227,255,0.45)'; ctx.lineWidth = 5 * k; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
-      if (h.down) {
-        const fill = clamp((RT() - h.at0) / Math.max(0.01, h.fullAt - h.at0), 0, 1.2);
-        const full = fill >= 1;
-        ctx.strokeStyle = full ? P.gold : '#8FE3FF'; ctx.lineWidth = 6 * k;
-        ctx.beginPath(); ctx.arc(e.x, e.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, fill)); ctx.stroke();
-        if (full) { ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y, r * 2, '255,214,107', 0.5); }
-        ctx.restore();
-        tapCue(e.x, e.y, r, P.gold, Math.abs(RT() - h.fullAt) <= RH.win() * 1.5, false);
-      } else {
-        ctx.fillStyle = '#8FE3FF';
-        ctx.font = `700 ${Math.round(13 * k)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3 * k; ctx.strokeStyle = GFX.ink; ctx.strokeText('HOLD', e.x, e.y + r + 14 * k); ctx.fillText('HOLD', e.x, e.y + r + 14 * k);
-        ctx.restore();
-        tapCue(e.x, e.y, r, '#8FE3FF', true, true);
-      }
-    }
-    // slash line
-    if (G.slash) {
-      const [x1, y1, x2, y2] = slashEnds();
-      const blink = G.slash.life - G.slash.t < 0.8 && Math.sin(G.t * 28) < 0;
-      if (!blink) {
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = GFX.ink; ctx.lineWidth = 7 * k; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        ctx.setLineDash([10 * k, 8 * k]); ctx.lineDashOffset = -G.t * 60;
-        ctx.strokeStyle = RW; ctx.lineWidth = 3.5 * k * (1 + 0.25 * beatPulse()); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        ctx.setLineDash([]);
-        // the line flashes gold on every beat: swipe on the flash for PERFECT
-        const gp = gridPulse();
-        if (gp > 0.05) { ctx.globalAlpha = gp; ctx.strokeStyle = P.gold; ctx.lineWidth = 5 * k; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.globalAlpha = 1; }
-        // scissor ends
-        [[x1, y1], [x2, y2]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 6 * k, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2 * k; ctx.stroke(); });
-        ctx.restore();
-      }
     }
   }
   const weakWin = () => Math.max(0.16, RH.win() * 1.4); // ± seconds around the beat that count as PERFECT
@@ -3846,139 +3188,6 @@
     SFX(perfect ? 'crit' : 'hit');
     return true;
   }
-  // ---- Meteor Shower (wave event) ----
-  const MET_FALL = 1.5; // seconds from the ring appearing to impact
-  function updateMeteors(dt) {
-    if (G.event === 'meteor') {
-      G.metT -= dt;
-      if (G.metT <= 0) {
-        G.metT = rand(1.3, 2.2);
-        const live = G.enemies.filter((e) => e.hp > 0 && !e.under && !e.d.crate && Math.hypot(e.x, e.y) < viewR * 0.7 && Math.hypot(e.x, e.y) > HULL_R + 60);
-        let x; let y;
-        if (live.length) { const e = live[Math.floor(Math.random() * live.length)]; x = e.x + rand(-30, 30); y = e.y + rand(-30, 30); }
-        else { const a = rand(0, TAU); const r = rand(200, 360); x = Math.cos(a) * r; y = Math.sin(a) * r; }
-        G.meteors.push({ x, y, t: MET_FALL, id: G.uid++ });
-        teachOnce('sitin_meteor_taught', '<b>Tap a meteor ring</b> for a big blast.');
-      }
-    }
-    G.meteors.forEach((m) => { m.t -= dt; if (m.t <= 0 && !m.done) meteorImpact(m, false); });
-    G.meteors = G.meteors.filter((m) => !m.done);
-  }
-  function meteorImpact(m, tapped) {
-    m.done = true;
-    const R = tapped ? 135 : 95;
-    const dmg = rhythmDmg(tapped ? 1.6 : 1);
-    G.enemies.forEach((e) => { if (e.hp > 0 && !e.under && Math.hypot(e.x - m.x, e.y - m.y) < R + e.d.r) hitEnemy(e, dmg, tapped); });
-    G.fx.push({ x: m.x, y: m.y, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'flash', size: R * 1.2 });
-    G.rings.push({ x: m.x, y: m.y, r: 10, maxR: R, life: 0.35, max: 0.35, col: tapped ? P.gold : '#FF9A3C' });
-    sparks(m.x, m.y, tapped ? 18 : 10, tapped ? P.gold : '#FF9A3C');
-    smoke(m.x, m.y, 4);
-    G.shake = Math.max(G.shake, tapped ? 7 : 4);
-    SFX(tapped ? 'crit' : 'hit');
-    if (tapped) {
-      gainOre(3);
-      addScore(50);
-      addText(m.x, m.y - 30, 'SMASH! +3 ore', P.gold, 17);
-      G.hitStop = Math.max(G.hitStop || 0, 0.05);
-    }
-  }
-  function meteorAtScreen(sx, sy) {
-    let best = null; let bd = Infinity;
-    (G.meteors || []).forEach((m) => {
-      if (m.done || m.t > MET_FALL - 0.25) return; // a short grace period so a brand-new ring can't be hit by accident
-      const p = toScreen(m.x, m.y); const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(48, 70 * VS()) && d < bd) { bd = d; best = m; }
-    });
-    return best;
-  }
-  function drawMeteors() {
-    const k = wtx();
-    G.meteors.forEach((m) => {
-      const u = 1 - m.t / MET_FALL; // 0 -> 1 as it falls
-      // landing ring: dashed and closing in, with a filling core
-      ctx.save();
-      ctx.strokeStyle = '#FF9A3C'; ctx.lineWidth = 2.5 * k; ctx.setLineDash([8 * k, 6 * k]); ctx.lineDashOffset = -G.t * 40;
-      ctx.globalAlpha = 0.5 + u * 0.5;
-      ctx.beginPath(); ctx.arc(m.x, m.y, 95 * (1.25 - u * 0.25), 0, TAU); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,154,60,0.16)'; ctx.beginPath(); ctx.arc(m.x, m.y, 95 * u, 0, TAU); ctx.fill();
-      ctx.restore();
-      if (G.state === 'playing' && m.t < MET_FALL - 0.25) tapCue(m.x, m.y, 30, P.gold, u > 0.55, false);
-      // the meteor streaks in from the top-right with a glowing tail
-      const far = (1 - u) * 620;
-      const hx = m.x + 0.53 * far; const hy = m.y - 0.85 * far;
-      const tl = 140;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createLinearGradient(hx, hy, hx + 0.53 * tl, hy - 0.85 * tl);
-      g.addColorStop(0, 'rgba(255,220,140,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)');
-      ctx.strokeStyle = g; ctx.lineCap = 'round'; ctx.lineWidth = 12 * k;
-      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 0.53 * tl, hy - 0.85 * tl); ctx.stroke();
-      glow(hx, hy, 34 * k, '255,170,80', 0.7);
-      ctx.restore();
-      ctx.fillStyle = '#5C3A21'; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(hx, hy, 11 * k, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#FFB060'; ctx.beginPath(); ctx.arc(hx - 3 * k, hy + 3 * k, 5 * k, 0, TAU); ctx.fill();
-    });
-  }
-  function markAtScreen(sx, sy) {
-    if (window.STICK) return null; // Tree's Company: no parrying (user, build #3)
-    let best = null;
-    let bd = Infinity;
-    G.marks.forEach((m) => {
-      if (!m.hit || !m.onDone || m.fumbled) return;
-      const mx = m.line ? m.x2 : m.x;
-      const my = m.line ? m.y2 : m.y;
-      const p = toScreen(mx, my);
-      const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(44, (m.r || 30) * VS() + 18) && d < bd) { bd = d; best = m; }
-    });
-    return best;
-  }
-  function parry(m) {
-    const u = 1 - m.life / m.max;
-    const mx = m.line ? m.x2 : m.x;
-    const my = m.line ? m.y2 : m.y;
-    if (u < SK.parryOpen()) { // too early: this one can't be parried now
-      m.fumbled = true;
-      feverMiss();
-      addText(mx, my - 18, 'TOO EARLY', P.danger, 14);
-      SFX('click');
-      return true;
-    }
-    const perfect = u >= SK.parryPerfect();
-    rhGrade(perfect);
-    if (perfect) perfectTap(mx, my);
-    m.onDone = null;
-    m.life = 0;
-    G.parries = (G.parries || 0) + 1;
-    G.rings.push({ x: mx, y: my, r: 8, maxR: perfect ? 90 : 60, life: 0.35, max: 0.35, col: perfect ? P.gold : P.cool });
-    sparks(mx, my, 12, perfect ? P.gold : P.cool);
-    const src = m.hit;
-    if (perfect && src && src.hp > 0) {
-      G.beams.push({ x1: mx, y1: my, x2: src.x, y2: src.y, life: 0.2, max: 0.2, w: 7 });
-      hitEnemy(src, src.d.boss ? src.maxHp * 0.03 : Math.max(40, src.maxHp * 0.6), true);
-    }
-    addScore(perfect ? 150 : 60);
-    skillOre(perfect ? 4 : 2, mx, my, perfect ? 'PERFECT PARRY!' : 'BLOCKED', perfect ? P.gold : P.cool);
-    SFX(perfect ? 'crit' : 'deploy');
-    return true;
-  }
-  function ventAt(i) {
-    const p = G.slots[i] && G.slots[i].part;
-    if (!p || !SK.heatOn() || HEATLESS.includes(p.type)) return false;
-    const w = slotWorld(i);
-    if (p.hot) { p.heat = 0; p.hot = false; addText(w.x, w.y - 26, 'VENTED', P.cool, 14); smoke(w.x, w.y, 5); SFX('deploy'); return true; }
-    if ((p.heat || 0) >= SK.ventSweet) {
-      p.heat = 0; p.ventT = 4;
-      perfectTap(w.x, w.y);
-      G.rings.push({ x: w.x, y: w.y, r: 8, maxR: 60, life: 0.35, max: 0.35, col: P.gold });
-      skillOre(1, w.x, w.y, 'PERFECT VENT!', P.gold);
-      addScore(80);
-      SFX('crit');
-      return true;
-    }
-    return false; // not ready yet: the tap falls through (no penalty)
-  }
   function drawSkill() {
     if (!G.weak) return;
     const bp = G.state === 'playing' ? beatPulse() : 0;
@@ -3993,12 +3202,6 @@
       for (let k = 0; k < G.barrier; k++) { const a0 = G.t * 0.8 + (k / 4) * TAU; ctx.beginPath(); ctx.arc(0, 0, SLOT_R + 38, a0, a0 + TAU / 4 - 0.25); ctx.stroke(); }
       ctx.restore();
     }
-    // guns ready to vent: the same arrow + ripples as every other target (drawn upright, in world space)
-    G.slots.forEach((sl, i) => {
-      if (!ventReady(i)) return;
-      const w = slotWorld(i);
-      tapCue(w.x, w.y, 30, sl.part.hot ? P.danger : P.gold, true, true);
-    });
     // weak-spot reticles: an outer ring closes in on the inner one; when they meet it's PERFECT
     G.weak.forEach((w) => {
       const e = w.e;
@@ -4027,59 +3230,6 @@
       tapCue(x, y, r0, P.gold, hot, true);
       ctx.globalAlpha = 1;
     });
-    // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
-    G.marks.forEach((m) => {
-      if (!m.hit || !m.onDone || window.STICK) return; // Tree's Company: no parry windows
-      const u = 1 - m.life / m.max;
-      const mx = m.line ? m.x2 : m.x;
-      const my = m.line ? m.y2 : m.y;
-      const k = wtx();
-      const r = Math.max((m.r || 26) * 0.8, 20 * k);
-      ctx.save();
-      if (m.fumbled) { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(mx - r * 0.5, my - r * 0.5); ctx.lineTo(mx + r * 0.5, my + r * 0.5); ctx.moveTo(mx + r * 0.5, my - r * 0.5); ctx.lineTo(mx - r * 0.5, my + r * 0.5); ctx.stroke(); ctx.restore(); return; }
-      if (u >= SK.parryOpen()) {
-        const perfect = u >= SK.parryPerfect();
-        ctx.strokeStyle = perfect ? P.gold : RW;
-        ctx.lineWidth = (perfect ? 4.5 : 3) * k;
-        ctx.globalAlpha = 0.95;
-        ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.stroke();
-        if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
-      }
-      ctx.restore();
-      if (!window.STICK && u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : RW, u >= SK.parryPerfect(), true);
-    });
-  }
-  // heat gauge around each weapon (drawn in slot space by drawSlot)
-  function drawHeat(p) {
-    if (!SK.heatOn() || HEATLESS.includes(p.type) || !(p.heat > 0.05 || p.hot)) return;
-    // the gauge fits between neighbouring slots; line widths keep a readable size on phones
-    const k = Math.min(2.2, wtx());
-    const R = 31;
-    const a0 = Math.PI * 0.75;
-    const span = Math.PI * 1.5;
-    const h = p.hot ? 1 : p.heat;
-    const ready = p.hot || h >= SK.ventSweet;
-    ctx.save();
-    ctx.lineCap = 'round';
-    if (ready) { // tap me: a pulsing ring and glow, gold when a PERFECT vent is ready, red when overheated
-      const pulse = 0.5 + Math.sin(G.t * 10) * 0.5;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(0, 0, R * 1.5 + 6 * k, p.hot ? '255,90,70' : '255,214,107', 0.35 + pulse * 0.3);
-      ctx.restore();
-      ctx.strokeStyle = p.hot ? P.danger : P.gold; ctx.lineWidth = 2.5 * k; ctx.globalAlpha = 0.5 + pulse * 0.5;
-      ctx.beginPath(); ctx.arc(0, 0, R + 4 * k + pulse * 3 * k, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 5.5 * k;
-    ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,214,107,0.6)'; ctx.lineWidth = 5.5 * k; // the gold vent zone
-    ctx.beginPath(); ctx.arc(0, 0, R, a0 + span * SK.ventSweet, a0 + span); ctx.stroke();
-    ctx.strokeStyle = p.hot ? (Math.sin(G.t * 16) > 0 ? P.danger : '#FFFFFF') : h >= SK.ventSweet ? '#FFFFFF' : h > 0.4 ? '#FF9A3C' : '#8FE3A8';
-    ctx.lineWidth = 3.2 * k;
-    ctx.beginPath(); ctx.arc(0, 0, R, a0, a0 + span * h); ctx.stroke();
-    if (p.ventT > 0) { ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 34, '143,227,255', 0.3); }
-    ctx.restore();
   }
   function dropOre(e) {
     let n = (e.d.boss ? 14 : (e.d.r >= 19 ? 2 : 1)) * (e.elite ? 2 : 1) * 0.5 * (G.event === 'gold' || e.giant ? 2 : 1);
@@ -4087,7 +3237,7 @@
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
-    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += (window.STICK ? (s.part.lvl >= 3 ? 0.6 : s.part.lvl * 0.2) * (specVal('magnet', 'magnet2') ? 1.5 : 1) : (s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5) * (specVal('magnet', 'magnet2') ? 2 : 1)); }); // Tree's Company: acorns are money now, so the jar pays less
+    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += ((s.part.lvl >= 3 ? 0.6 : s.part.lvl * 0.2) * (specVal('magnet', 'magnet2') ? 1.5 : 1)); }); // Tree's Company: acorns are money now, so the jar pays less
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
     for (let k = 0; k < n; k++) {
       const a = rand(0, TAU);
@@ -4098,7 +3248,6 @@
   let oreSfxT = 0;
   function updateOre(dt) {
     oreSfxT -= dt;
-    G.od.pulse = Math.max(0, G.od.pulse - dt);
     G.ore.forEach((o) => {
       o.t += dt;
       o.rot += dt * 6;
@@ -4111,60 +3260,8 @@
     });
     G.ore = G.ore.filter((o) => !o.dead);
   }
-  let odTaught = false;
-  try { odTaught = localStorage.getItem('sitin_od_taught') === '1'; } catch (e) { /* show tip */ }
   function collectOre() {
-    if (window.STICK) { gainOre(1); if (hasSiphon()) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 0.6); if (oreSfxT <= 0) { SFX('pickup'); oreSfxT = 0.05; } return; }
-    const before = odTier();
-    gainOre(1);
-    if (hasSiphon()) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 0.6);
-    G.od.pulse = 0.2;
-    if (oreSfxT <= 0) { SFX('pickup'); oreSfxT = 0.05; }
-    const after = odTier();
-    if (after > before && !(G.od.active > 0)) {
-      SFX('ultReady');
-      if (G.state === 'playing' && after === 3) banner('MELTDOWN READY', 'good');
-      if (!odTaught) {
-        odTaught = true;
-        try { localStorage.setItem('sitin_od_taught', '1'); } catch (e) { /* fine */ }
-        coach('<b>Overdrive ready.</b> Tap the round button, or save up.', 5);
-      }
-    }
-  }
-  function activateOverdrive() {
-    if (window.STICK) return false; // Tree's Company has no Photosynthesis
-    if (!G || G.state !== 'playing' || G.od.active > 0) return false;
-    const tier = odTier();
-    if (!tier) { SFX('click'); return false; }
-    const o = OD[tier];
-    const dur = o.dur * (hasSiphon() ? 1.3 : 1) * (1 + G.ws.cap * 0.08) * (hasPerk('capacitor') ? 1.4 : 1);
-    Object.assign(G.od, { charge: 0, active: dur, max: dur, tier, rate: o.rate, dmg: o.dmg, name: o.name });
-    if (o.heal) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * o.heal);
-    for (let k = 0; k < tier; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 300 + k * 160, life: 0.5 + k * 0.15, max: 0.5 + k * 0.15, col: OD_COL[tier] });
-    G.fx.push({ x: 0, y: 0, vx: 0, vy: 0, life: 0.3, max: 0.3, kind: 'flash', size: 160 + tier * 80 });
-    G.zoomPunch = 0.03 + tier * 0.025;
-    if (o.nuke) {
-      G.slowT = 0.9;
-      G.hitStop = 0.12;
-      G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, o.nuke, true); fire(e.x, e.y, 18); } });
-    }
-    if (hasPerk('surge')) {
-      G.enemies.forEach((e) => {
-        if (e.hp <= 0 || Math.hypot(e.x, e.y) > 320 + e.d.r) return;
-        hitEnemy(e, 50 + ST() * 15);
-        if (e.hp <= 0 || e.d.boss) return;
-        e.latched = false; e.state = 'stun'; e.stateT = 0.6;
-        const a = Math.atan2(e.y, e.x); e.x += Math.cos(a) * 70; e.y += Math.sin(a) * 70;
-      });
-      G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 320, life: 0.4, max: 0.4, col: P.gold });
-    }
-    G.shake = Math.max(G.shake, 6 + tier * 4);
-    SFX('ultimate');
-    if (tier === 3) SFX('barrel');
-    unlock('bp', 'magnet');
-    if (tier === 3) { unlock('rig', 'overclocker'); G.meltdowns = (G.meltdowns || 0) + 1; }
-    banner(`${o.name}${o.heal ? ', HULL REPAIRED' : ''}`, 'good');
-    return true;
+    gainOre(1); if (hasSiphon()) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 0.6); if (oreSfxT <= 0) { SFX('pickup'); oreSfxT = 0.05; }
   }
   // boss death throes: the wreck shudders and pops with chain blasts, then goes up in one big gold blast
   function startWreck(e) {
@@ -4210,12 +3307,10 @@
       G.shake = Math.max(G.shake, 18); G.zoomPunch = 0.1; G.hitStop = 0.12;
       SFX('barrel');
       banner('BOSS DOWN', 'good');
-      if (window.STICK) {
-        const line = THEME.quips && THEME.quips.boss && THEME.quips.boss[e.type];
-        if (line) noteText(0, HULL_R + 125, line, 2.6);
-        G.cheerUntil = G.t + 1.4;
-        try { window.RigMusic.cheer('boss'); } catch (err) { /* no music */ }
-      }
+      const line = THEME.quips && THEME.quips.boss && THEME.quips.boss[e.type];
+      if (line) noteText(0, HULL_R + 125, line, 2.6);
+      G.cheerUntil = G.t + 1.4;
+      try { window.RigMusic.cheer('boss'); } catch (err) { /* no music */ }
     }
   }
   function burst(x, y, n, col, sp = 140) {
@@ -4232,7 +3327,7 @@
     }
   }
   function smoke(x, y, n) {
-    for (let k = 0; k < n; k++) G.fx.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: rand(-20, 20), vy: rand(-30, -5), life: rand(0.5, 1), max: 1, col: window.STICK ? '#D8D4C8' : INK_STYLE ? '#5C534B' : '#9FB8D8', size: rand(6, 12), kind: 'smoke' });
+    for (let k = 0; k < n; k++) G.fx.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: rand(-20, 20), vy: rand(-30, -5), life: rand(0.5, 1), max: 1, col: '#D8D4C8', size: rand(6, 12), kind: 'smoke' });
   }
   function boom(x, y, r) {
     G.rings.push({ x, y, r: 6, maxR: r, life: 0.35, max: 0.35, col: P.gold });
@@ -4244,7 +3339,7 @@
   }
   function fire(x, y, size) { G.fx.push({ x, y, vx: rand(-40, 40), vy: rand(-60, 10), life: rand(0.3, 0.55), max: 0.55, kind: 'fire', size }); }
   function decal(x, y, r, kind) {
-    G.decals.push({ x, y, r, kind, rot: rand(0, TAU), life: window.STICK ? 6 : 20, max: window.STICK ? 6 : 20 });
+    G.decals.push({ x, y, r, kind, rot: rand(0, TAU), life: 6, max: 6 });
     if (G.decals.length > 80) G.decals.shift();
   }
   function muzzle(x, y, a) {
@@ -4254,7 +3349,7 @@
       G.fx.push({ x, y, vx: Math.cos(s) * rand(120, 240), vy: Math.sin(s) * rand(120, 240), life: 0.12, max: 0.12, col: P.shot, size: 2.4, kind: 'spark' });
     }
   }
-  function addText(x, y, text, col, size = 13, life = 1.0) { G.texts.push({ x, y, text, col, size, life, max: life, rot: window.STICK ? rand(-0.05, 0.05) : 0 }); }
+  function addText(x, y, text, col, size = 13, life = 1.0) { G.texts.push({ x, y, text, col, size, life, max: life, rot: rand(-0.05, 0.05) }); }
   function damageNumber(e, n, crit) {
     if (!crit) return; // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
     const t = e.dmgText;
@@ -4318,7 +3413,6 @@
     if (G.slowT > 0) { G.slowT -= dt; dt *= 0.3; }
     G.t += dt;
     if (G.wreck) updateWreck(dt);
-    rig.drill += dt * (G.state === 'playing' ? (G.od.active > 0 ? 28 : 9) : 2);
     rig.hurtT = Math.max(0, rig.hurtT - dt);
     G.shake = Math.max(0, G.shake - dt * 30);
     G.zoomPunch = Math.max(0, (G.zoomPunch || 0) - dt * 0.25);
@@ -4340,10 +3434,6 @@
     }
     if (G.state === 'playing') {
       G.waveT += dt;
-      if (G.od.active > 0) {
-        G.od.active = Math.max(0, G.od.active - dt);
-        if (!G.od.active) { G.od.rate = 1; G.od.dmg = 1; }
-      }
       G.plan.pushes.forEach((p) => {
         if (!p.announced && G.waveT >= p.t - warnLead()) {
           p.announced = true;
@@ -4357,7 +3447,7 @@
           }
         }
         if (G.waveT >= p.t && !p.done) {
-          
+
           const due = Math.min(p.types.length, Math.floor((G.waveT - p.t) / 0.22) + 1);
           while (p.spawned < due) spawnEnemy(p.types[p.spawned++], p.dir.ang);
           if (p.spawned >= p.types.length) p.done = true;
@@ -4366,7 +3456,6 @@
       updateDrops(dt);
       updateSkill(dt);
       updateRhythm(dt);
-      if (G.event === 'meteor' || (G.meteors && G.meteors.length)) updateMeteors(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
@@ -4380,7 +3469,7 @@
         G.goblinAt = null;
         const gb = spawnEnemy('loot_goblin', rand(0, TAU));
         gb.tdir = Math.random() < 0.5 ? -1 : 1;
-        banner(window.STICK ? 'ACORN THIEF!' : 'LOOT GOBLIN!', 'good');
+        banner('ACORN THIEF!', 'good');
         SFX('ultReady');
       }
       G.pulseCd = Math.max(0, G.pulseCd - dt);
@@ -4388,7 +3477,7 @@
       if (G.lockT > 0) G.lockT -= dt;
       if (G.echoT > 0 && (G.echoT -= dt) <= 0) pulseBlast();
       if (!G.pulseCd && clingers >= 3) {
-        if (G.chill || hasPerk('static')) repulse();
+        if (hasPerk('static')) repulse();
         else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Stuck enemies? <b>Tap the rig.</b>', 4); }
       }
       watchBeat();
@@ -4400,7 +3489,7 @@
       const hpPct = rig.hp / rig.maxHp;
       if (hpPct < 0.25 && !G.lowWarned) {
         G.lowWarned = true;
-        banner(odTier() >= 2 && !(G.od.active > 0) ? 'HULL LOW: use Overdrive to repair' : 'HULL LOW: tap the rig to knock them off', 'danger');
+        banner('HULL LOW: tap the rig to knock them off', 'danger');
       } else if (hpPct > 0.5) G.lowWarned = false;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
         const a = rand(0, TAU);
@@ -4421,7 +3510,7 @@
         G.cheerHold -= dt;
         if (G.cheerHold <= 0) {
           G.cheerHold = 0;
-          G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.tb = null; if (G.weak) G.weak = [];
+          G.seq = null; G.tb = null; if (G.weak) G.weak = [];
           betweenWaves(G.cheerBoss);
         }
       } else if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing') {
@@ -4434,7 +3523,7 @@
     }
     syncHud();
   }
-  // Chill mode: the rig faces the next pack (or the closest threat) by itself; any manual turn takes over for a moment
+  // the rig faces the next pack (or the closest threat) by itself; any manual turn takes over for a moment
   function autoTurn() {
     let dir = null;
     const up = G.plan.pushes.filter((p) => !p.done && p.t - G.waveT < 2.2).sort((a, b) => a.t - b.t)[0];
@@ -4456,9 +3545,9 @@
     if (G.fastAdd) { G.mods.spd /= G.fastAdd; G.fastAdd = 0; }
     G.oddNow = false;
     { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
-    G.event = null; G.meteors = [];
-    G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
-    if (!window.STICK || G.tut) SFX('waveClear'); // Tree's Company plays its own drum-circle sting a moment later
+    G.event = null;
+    G.seq = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
+    if (G.tut) SFX('waveClear'); // Tree's Company plays its own drum-circle sting a moment later
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
     G.pace[G.wave - 1] = G.score;
@@ -4483,7 +3572,7 @@
     const wasBoss = G.plan && G.plan.boss;
     if (G.contract) endContract(G.contract !== 'clean' || G.dmgTaken === G.waveDmgStart);
     if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
-    if (window.STICK && !G.tut) {
+    if (!G.tut) {
       G.cheerHold = 1.35; G.cheerBoss = wasBoss; G.cheerUntil = G.t + 1.25;
       let played = false;
       if (!wasBoss) {
@@ -4502,10 +3591,11 @@
     G.contract = null;
     G.contractOffer = (G.wave >= 2 || G.rigDef.contracts) && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
     // the crew patches the hull between waves
-    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
+    G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal));
     if (G.wave >= 2) unlock('bp', 'flak');
+    if (G.wave >= 3) unlock('bp', 'magnet');
     if (G.wave >= 6) unlock('rig', 'bastion');
-    if (window.STICK && G.wave >= 8) unlock('rig', 'overclocker'); // Tree's Company: Bamboo (no Photosynthesis to unlock it with)
+    if (G.wave >= 8) unlock('rig', 'overclocker'); // Tree's Company: Bamboo (no Photosynthesis to unlock it with)
     if (G.wave >= 6) unlock('site', 'frost');
     if (G.wave >= 10) unlock('site', 'gold');
     if (G.wave >= 10) unlock('bp', 'rocket');
@@ -4577,15 +3667,15 @@
     $('reward').classList.remove('stall');
     G.state = 'reward';
     const R = G.rng || Math.random;
-    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k) && (!PERKS[k].rig || PERKS[k].rig === G.rigId) && !(window.STICK && ['feedback', 'surge'].includes(k)));
+    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k) && (!PERKS[k].rig || PERKS[k].rig === G.rigId));
     const offer = [];
     // one rig-only perk leads the hand while there are any left
     const own = pool.filter((k) => PERKS[k].rig);
     if (own.length) { const k = own[Math.floor(R() * own.length)]; offer.push(k); pool.splice(pool.indexOf(k), 1); }
-    while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+    while (offer.length < 3 && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     teachOnce('sitin_perk_taught', '<b>Perks</b> last the whole run.');
-    $('reward-kicker').innerHTML = `${window.STICK ? 'THEY LEFT' : 'BOSS DOWN'} · WAVE ${G.wave}${gradeHtml()}`;
+    $('reward-kicker').innerHTML = `THEY LEFT · WAVE ${G.wave}${gradeHtml()}`;
     $('reward-title').textContent = 'Pick a perk';
     $('btn-reroll').classList.add('hidden');
     $('btn-pass').classList.add('hidden');
@@ -4610,11 +3700,11 @@
     music('menu');
     SFX(won ? 'levelUp' : 'gameOver');
     hideCoach();
-    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : window.STICK ? `${G.endless ? 'ENDLESS · ' : ''}CUT DOWN ON WAVE ${G.wave}` : G.endless ? `ENDLESS · RIG DESTROYED ON WAVE ${G.wave}` : `RIG DESTROYED ON WAVE ${G.wave}`;
+    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : `${G.endless ? 'ENDLESS · ' : ''}CUT DOWN ON WAVE ${G.wave}`;
     const cleared = won ? WAVES : G.wave - 1;
     $('btn-endless').classList.toggle('hidden', !won);
     try { if (cleared > (+localStorage.getItem('sitin_best') || 0)) localStorage.setItem('sitin_best', String(cleared)); } catch (e) { /* fine */ }
-    $('end-title').textContent = window.STICK ? (won ? 'THE TREE IS STILL UP' : G.endless ? `STILL UP AT WAVE ${G.wave}` : 'THE TREE CAME DOWN') : won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
+    $('end-title').textContent = won ? 'THE TREE IS STILL UP' : G.endless ? `STILL UP AT WAVE ${G.wave}` : 'THE TREE CAME DOWN';
     if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1 || loadSave().rec.wins >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
@@ -4635,30 +3725,20 @@
     rc.time += Math.round(G.t - prevRec.t);
     G.recorded = { flawless: G.flawless || 0, goblins: G.goblins || 0, bossKills: G.bossKills || 0, t: G.t };
     const hzl = G.hz.level;
-    const scrap = Math.round(((cleared - G.paid.cleared) * 4 + (G.kills - G.paid.kills) / 12 + (won ? 60 : 0)) * (1 + hzl * 0.3) * (1 + svk.ws.sense * 0.15) * (G.chill ? 0.6 : 1));
+    const scrap = Math.round(((cleared - G.paid.cleared) * 4 + (G.kills - G.paid.kills) / 12 + (won ? 60 : 0)) * (1 + hzl * 0.3));
     svk.scrap += scrap;
-    // best scores: per dig site and difficulty, and per day for the Daily Dig
-    const bkey = G.daily ? null : `${G.siteId}:${G.chill ? 'chill' : hzl}`;
-    const prevBest = G.daily ? (svk.daily.best[G.daily.key] || 0) : (svk.best[bkey] || 0);
+    // best scores: per dig site and difficulty
+    const bkey = `${G.siteId}:${hzl}`;
+    const prevBest = svk.best[bkey] || 0;
     const newBest = G.score > prevBest;
-    if (G.daily) {
-      const yest = todayKey(new Date(Date.now() - 864e5));
-      if (!G.daily.weekly) {
-        if (svk.daily.last !== G.daily.key) svk.daily.streak = svk.daily.last === yest ? svk.daily.streak + 1 : 1;
-        svk.daily.last = G.daily.key;
-      }
-      if (newBest) svk.daily.best[G.daily.key] = G.score;
-      svk.rec.bestStreak = Math.max(svk.rec.bestStreak, svk.daily.streak);
-      const keys = Object.keys(svk.daily.best).sort();
-      while (keys.length > 30) delete svk.daily.best[keys.shift()];
-    } else if (newBest) svk.best[bkey] = G.score;
+    if (newBest) svk.best[bkey] = G.score;
     if (newBest) { svk.pace[G.paceKey] = G.pace.slice(0, 30); const pk = Object.keys(svk.pace); if (pk.length > 40) delete svk.pace[pk[0]]; }
     G.endInfo = { newBest, prevBest };
-    if (!G.daily) {
+    {
       const m = (svk.medals[G.siteId] = svk.medals[G.siteId] || {});
       const earn = (id) => { if (m[id]) return; m[id] = 1; const md = MEDALS.find((q) => q.id === id); G.newUnlocks.push(`${md.ico} ${md.name} medal · ${G.site.name}`); };
       if (won || G.endless) earn('b');
-      if ((won || G.endless) && !G.chill && hzl >= 3) earn('s');
+      if ((won || G.endless) && hzl >= 3) earn('s');
       if (G.score >= GOLD_SCORE) earn('g');
       if (G.endless && G.wave >= 20) earn('e');
     }
@@ -4666,7 +3746,7 @@
     let links = 0;
     PAIRS.forEach(([i, j]) => { const a = G.slots[i].part; const b = G.slots[j].part; if (a && b && linkOf(a.type, b.type)) links++; });
     const run = { won, combo: G.bestCombo || 0, reads: G.reads || 0, flawless: G.flawless || 0, evolved: G.evolved || 0, links, contracts: G.contractsDone || 0,
-      meltdowns: G.meltdowns || 0, endless: G.endless, wave: G.wave, site: G.siteId, hz: G.chill ? 0 : hzl, perks: G.perks, score: G.score };
+      endless: G.endless, wave: G.wave, site: G.siteId, hz: hzl, perks: G.perks, score: G.score };
     FEATS.forEach((f) => {
       if (svk.feats.includes(f.id) || !f.ok(run, svk)) return;
       svk.feats.push(f.id);
@@ -4674,40 +3754,31 @@
       G.newUnlocks.push(`${f.ico} Feat: ${f.name} (+50 scrap)`);
     });
     // pilot XP
-    const xpGain = Math.max(10, Math.round(((G.score - (G.paid.score || 0)) / 40) * (G.daily ? 1.5 : 1)));
+    const xpGain = Math.max(10, Math.round(((G.score - (G.paid.score || 0)) / 40)));
     const before = pilotLevel(svk.xp);
     svk.xp += xpGain;
     const after = pilotLevel(svk.xp);
     const rewards = [];
-    for (let L = before.lvl + 1; L <= after.lvl; L++) {
-      const pt = PAINTS.find((q) => q.lvl === L);
-      const kt = KITS.find((q) => q.lvl === L && q.id !== 'none');
-      if (pt) rewards.push(`New paint: <b>${pt.name}</b>`);
-      if (kt) rewards.push(`New starting kit: <b>${kt.name}</b>`);
-      if (!pt && !kt) { svk.scrap += 30; rewards.push('+30 scrap'); }
-    }
+    for (let L = before.lvl + 1; L <= after.lvl; L++) { svk.scrap += 30; rewards.push('+30 scrap'); }
     G.xpInfo = { gain: xpGain, before, after, rewards };
-    if (!G.daily) {
-      const mb = masteryLevel(svk.mastery[G.rigId] || 0);
-      svk.mastery[G.rigId] = (svk.mastery[G.rigId] || 0) + Math.round((G.score - (G.paid.score || 0)) / 60);
-      const ma = masteryLevel(svk.mastery[G.rigId]);
-      G.xpInfo.mastery = { from: mb, to: ma, xp: svk.mastery[G.rigId] };
-      if (ma > mb) G.newUnlocks.push(`${G.rigDef.name} mastery Lv ${ma}`);
-    }
+    const mb = masteryLevel(svk.mastery[G.rigId] || 0);
+    svk.mastery[G.rigId] = (svk.mastery[G.rigId] || 0) + Math.round((G.score - (G.paid.score || 0)) / 60);
+    const ma = masteryLevel(svk.mastery[G.rigId]);
+    G.xpInfo.mastery = { from: mb, to: ma, xp: svk.mastery[G.rigId] };
+    if (ma > mb) G.newUnlocks.push(`${G.rigDef.name} mastery Lv ${ma}`);
     let hzNote = '';
-    if (won && !G.chill && !G.daily) {
+    if (won) {
       svk.hzWin[G.rigId] = Math.max(svk.hzWin[G.rigId] === undefined ? -1 : svk.hzWin[G.rigId], hzl);
       if (hzl + 1 < HAZ.length && svk.hz < hzl + 1) { svk.hz = hzl + 1; hzNote = `${HAZ[hzl + 1].name} unlocked`; G.newUnlocks.push(`Difficulty: ${HAZ[hzl + 1].name}`); }
     }
     writeSave(svk);
-    $('end-scrap').innerHTML = `<b>+${scrap}</b> scrap <span>${hzl ? `(${HAZ[hzl].name} bonus ×${(1 + hzl * 0.3).toFixed(1)})` : ''}${G.chill ? '(Easy)' : ''}</span>`;
-    $('end-score').innerHTML = `<div class="kicker">${G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : 'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${G.daily && !G.daily.weekly ? `<span class="streak">🔥 ${svk.daily.streak}-day streak</span>` : ''}`;
+    $('end-score').innerHTML = `<div class="kicker">${'SCORE'}</div><b class="score-n">${G.score.toLocaleString()}</b>${newBest ? '<span class="new-best">★ NEW BEST!</span>' : `<span class="prev-best">Best: ${prevBest.toLocaleString()}</span>`}${''}`;
     if (newBest && prevBest > 0) setTimeout(() => SFX('levelUp'), 700);
     // confetti for wins and new bests
     const conf = $('confetti');
     conf.innerHTML = '';
     if (won || (newBest && prevBest > 0)) {
-      const cols = window.STICK ? ['#9CC27A', '#6E9A50', '#BFD99F', '#D9A21F', '#C98A4B', '#86B77F'] : ['#FFD66B', '#FF9A3C', '#FF4F6A', '#8FE3A8', '#A8ECFF', '#F7A8FF']; // Tree's Company: it rains leaves
+      const cols = ['#9CC27A', '#6E9A50', '#BFD99F', '#D9A21F', '#C98A4B', '#86B77F']; // Tree's Company: it rains leaves
       for (let k = 0; k < (won ? 70 : 36); k++) {
         const el = document.createElement('i');
         el.style.cssText = `left:${Math.random() * 100}%;background:${cols[k % cols.length]};animation-delay:${(Math.random() * 0.9).toFixed(2)}s;animation-duration:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--dx:${Math.round((Math.random() - 0.5) * 160)}px;--rot:${Math.round(Math.random() * 720 - 360)}deg;width:${6 + Math.random() * 6 | 0}px;height:${8 + Math.random() * 8 | 0}px`;
@@ -4718,17 +3789,16 @@
     $('end-goals').innerHTML = (won ? '' : damageReport()) + renderGoals(svg);
     const xi = G.xpInfo;
     const lvUp = xi.after.lvl > xi.before.lvl;
-    $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}${(() => { const np = PAINTS.find((q) => q.lvl > xi.after.lvl); return np && np.lvl === xi.after.lvl + 1 ? ` · unlocks ${np.name} paint` : ''; })()}</div>`}`;
+    $('end-xp').innerHTML = `<div class="xp-row"><b>PILOT LV ${xi.after.lvl}</b><span>+${xi.gain} XP</span></div><i class="xp-bar"><b style="--from:${lvUp ? 0 : Math.round((xi.before.rest / xi.before.need) * 100)}%;width:${Math.round((xi.after.rest / xi.after.need) * 100)}%"></b></i>${lvUp ? `<div class="lvl-up">★ LEVEL UP! ${xi.rewards.join(' · ')}</div>` : `<div class="xp-next">${xi.after.need - xi.after.rest} XP to Lv ${xi.after.lvl + 1}</div>`}`;
     if (xi.mastery) {
       const m = xi.mastery;
       const next = MASTERY[m.to];
       $('end-xp').innerHTML += `<div class="xp-next">${G.rigDef.name} mastery <b>Lv ${m.to}</b>${next !== undefined ? ` · ${m.xp} / ${next}` : ' · MAX'}</div>`;
     }
     if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
-    $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Go again';
+    $('btn-again').textContent = '▶ Go again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
-    const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Perfects', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
       .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.grades && Object.keys(G.grades).length ? `<p class="end-perks">Rhythm: ${['S', 'A', 'B', 'C'].filter((g) => G.grades[g]).map((g) => `<b class="g-${g}">${g}</b>×${G.grades[g]}`).join(' · ')}</p>` : '') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
       + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
@@ -4774,7 +3844,7 @@
       if (fl.length) out[out.length - 1] = rp(fl);
     }
     // about half the hands (not on the very first pick) swap one card for a MOD
-    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k) && (!MODS[k].need || MODS[k].need(G)) && !(window.STICK && CUT_MODS.includes(k)));
+    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k) && (!MODS[k].need || MODS[k].need(G)));
     if (!G.tut && G.wave >= 2 && modPool.length && out.length >= 2 && R() < 0.5) {
       // never replaces a brand-new part or the Trapper's field card
       const slots = out.map((k, i) => i).filter((i) => i > 0 && PARTS[out[i]].unlock !== w && !(isRig('trapper') && PARTS[out[i]].field));
@@ -5048,7 +4118,7 @@
     startWave();
   }
   function openReward(keep) {
-    if (window.STICK && !G.tut) return G.forkDone ? openStall(keep) : openFork();
+    if (!G.tut) return G.forkDone ? openStall(keep) : openFork();
     openRewardCards(keep);
   }
   function openRewardCards(keep) {
@@ -5248,7 +4318,7 @@
     if (p.type === 'zapper') unlock('rig', 'storm');
     if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
     G.zoomPunch = 0.07;
-    if (window.STICK) { G.cheerUntil = G.t + 1.0; try { window.RigMusic.cheer('evo'); } catch (e) { /* no music */ } }
+    G.cheerUntil = G.t + 1.0; try { window.RigMusic.cheer('evo'); } catch (e) { /* no music */ }
     setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
     let foundN = 0;
     try {
@@ -5261,26 +4331,20 @@
   }
 
   // ---- Drawing ---------------------------------------------------------------------------------------------
-  // Extra palette for the detailed art (both styles). In Blueprint the "ink"
-  // lines are white pencil on blue; in Ink & Grit they are warm black ink.
-  const GFX = INK_STYLE ? {
+  // Extra palette for the world drawing (rig/themes/sitin.js recolours it to paper and navy ink).
+  const GFX = {
     ground: '#B89A6E', ground2: '#9E7E54', groundL: '#CDB289', rock: '#857565', rockD: '#5C4F44', rockL: '#A8978A',
     metal: '#9A9D96', metalD: '#6C6F6A', metalDD: '#4C4E4B', metalL: '#C9CCC5', deck: '#83867F', hazard: '#E8B52E', ink: '#1E1A17',
     crystal: '#4FC7C0', crystalD: '#2A8580', core: '#FFB347', glow: 'rgba(255,170,80,', light: 'rgba(255,214,150,', vig: 'rgba(40,24,10,', lineW: 2.4
-  } : {
-    ground: '#1F4E8C', ground2: '#17406F', groundL: '#2A5C9A', rock: '#22558F', rockD: '#173F70', rockL: '#3A70AE',
-    metal: '#2A5C9A', metalD: '#1D4C86', metalDD: '#123665', metalL: '#4682C4', deck: '#21538F', hazard: '#FFE28A', ink: '#EAF2FF',
-    crystal: '#FFE28A', crystalD: '#C9A84E', core: '#A8ECFF', glow: 'rgba(168,236,255,', light: 'rgba(190,225,255,', vig: 'rgba(6,20,44,', lineW: 1.5
   };
   // ---- Theme layer ------------------------------------------------------------------------------------------
-  // A theme (rig/theme.js, or rig/themes/<name>.js loaded with ?theme=<name>) can rename and re-describe anything,
-  // swap any picture for an image or an animated strip, replace how an enemy or part is drawn, recolour the world
-  // and the menus, and swap sounds. Nothing here changes how the game plays. How to write one: THEMING.md.
+  // Tree's Company's names, words, drawings and colours come from rig/themes/sitin.js (window.RIG_THEME): it can rename
+  // and re-describe anything, swap any picture, replace how an enemy or part is drawn, recolour the world and the menus,
+  // and swap sounds. Nothing here changes how the game plays.
   const TEXT_KEYS = ['name', 'short', 'desc', 'blurb', 'twist', 'how', 'tip', 'txt', 'label', 'title', 'risk', 'reward', 'per', 'trait', 'about'];
   let wordRx = null;
   let wordMap = null;
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  const isImageSpec = (s) => isObj(s) || (typeof s === 'string' && /[./]/.test(s));
   // words: { ore: 'gems' } swaps whole words anywhere players read them (keeps UPPER / Capital case);
   // say: { 'BOSS DOWN': 'BOSS BUSTED' } swaps one exact line
   function swapWords(s) {
@@ -5318,43 +4382,6 @@
       else if (v && typeof v === 'object') swapTableText(v, seen);
     });
   }
-  function themeImage(spec) {
-    const s = typeof spec === 'string' ? { src: spec } : spec;
-    const img = new Image();
-    img.src = s.src;
-    return { img, src: s.src, frames: s.frames || 1, fps: s.fps || 8 };
-  }
-  // draw a theme image (or one frame of an animated strip: frames side by side, left to right) like a sprite
-  function drawThemeImage(ti, x, y, size, rot, flash, alpha) {
-    const im = ti.img;
-    if (!im.complete || !im.naturalWidth) return false;
-    const fw = im.naturalWidth / ti.frames;
-    const t = G ? G.t : performance.now() / 1000;
-    const f = ti.frames > 1 ? Math.floor(t * ti.fps) % ti.frames : 0;
-    const h = size * (im.naturalHeight / fw);
-    ctx.save();
-    ctx.translate(x, y);
-    if (rot) ctx.rotate(rot);
-    ctx.globalAlpha *= alpha;
-    ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -size / 2, -h / 2, size, h);
-    if (flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * flash * 0.7; ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -size / 2, -h / 2, size, h); }
-    ctx.restore();
-    return true;
-  }
-  // a still picture of a sprite key as an <img> src (for menus); null while it isn't ready
-  function spriteURL(key, px = 96) {
-    const ti = THEME_IMG[key];
-    if (ti) {
-      if (!ti.img.complete || !ti.img.naturalWidth) return null;
-      if (ti.frames === 1) return ti.src;
-      const c = document.createElement('canvas'); c.width = c.height = px;
-      const fw = ti.img.naturalWidth / ti.frames; const h = px * (ti.img.naturalHeight / fw);
-      c.getContext('2d').drawImage(ti.img, 0, 0, fw, ti.img.naturalHeight, 0, (px - h) / 2, px, h);
-      return c.toDataURL();
-    }
-    const sp = window.MM.SVGs.getSprite(key);
-    return sp && sp.ready ? sp.canvas.toDataURL() : null;
-  }
   // a menu portrait for an enemy the theme draws itself
   function drawnPortrait(type, px = 96) {
     const c = document.createElement('canvas'); c.width = c.height = px;
@@ -5362,17 +4389,6 @@
     try { ctx.translate(px / 2, px / 2); DRAW.enemy[type](ctx, { type, d: ENEMIES[type], hp: 1, maxHp: 1, x: 0, y: 0 }, { size: px * 0.8, t: 0, flash: 0, face: 1, colors: P, world: GFX }); } catch (e) { /* theme draw failed */ }
     ctx = keep;
     return c.toDataURL();
-  }
-  function themeSound(name) {
-    const src = THEME.sfx && THEME.sfx[name];
-    if (!src) return false;
-    const A = window.MM.Audio;
-    if (A.isSfxEnabled && !A.isSfxEnabled()) return true;
-    const base = THEME_SFX[name] || (THEME_SFX[name] = new Audio(src));
-    const a = base.cloneNode();
-    a.volume = Math.min(1, A.getSfxVolume ? A.getSfxVolume() : 0.8);
-    a.play().catch(() => { /* not allowed yet */ });
-    return true;
   }
   function themeEnemies(over) {
     Object.keys(over || {}).forEach((id) => {
@@ -5387,7 +4403,6 @@
         NICE[id] = (o.plural || (o.name ? `${o.name}s` : m[1])) + hint;
       }
       if (o.tip) d.tip = o.tip;
-      if (o.sprite) { if (isImageSpec(o.sprite)) { THEME_IMG[`enemy:${id}`] = themeImage(o.sprite); delete ENEMY_SPRITE[id]; } else ENEMY_SPRITE[id] = String(o.sprite).replace(/^enemy:/, ''); }
       if (o.draw) DRAW.enemy[id] = o.draw;
       ['name', 'plural', 'hint', 'about', 'tip', 'sprite', 'draw'].forEach((k) => delete o[k]);
       deepMerge(d, o);
@@ -5402,11 +4417,9 @@
       if (o.evo) {
         const ev = Object.assign({}, o.evo);
         if (ev.card) EVO_CARD_TXT[id] = ev.card;
-        if (ev.sprite) THEME_IMG[`part:${id}:evo`] = themeImage(ev.sprite);
         ['card', 'sprite'].forEach((k) => delete ev[k]);
         if (EVO[id]) deepMerge(EVO[id], ev);
       }
-      if (o.sprite) THEME_IMG[`part:${id}`] = themeImage(o.sprite);
       if (o.draw) DRAW.part[id] = o.draw;
       ['card', 'evo', 'sprite', 'draw'].forEach((k) => delete o[k]);
       deepMerge(p, o);
@@ -5414,8 +4427,7 @@
   }
   function applyTheme() {
     const T = THEME;
-    const style = INK_STYLE ? 'ink' : 'blueprint';
-    const pick = (o) => (o ? Object.assign({}, o.all || {}, o[style] || {}) : {});
+    const pick = (o) => (o ? Object.assign({}, o.all || {}, o.ink || {}) : {}); // a theme's `all` and `ink` colours
     // words first, so a theme's own new text is never swapped twice
     if (T.words && Object.keys(T.words).length) {
       wordMap = {};
@@ -5425,7 +4437,7 @@
     }
     if (wordRx || T.say) {
       const seen = new Set();
-      [PARTS, EVO, RIGS, IDENT, SITES, ENEMIES, MODS, PERKS, WAVE_EVENTS, DROPS, CONTRACTS, FEATS, KITS, PAINTS, MEDALS, WORKSHOP, HAZ, DAILY_MODS, RUN_TWISTS, MIX, OD].forEach((t) => swapTableText(t, seen));
+      [PARTS, EVO, RIGS, IDENT, SITES, ENEMIES, MODS, PERKS, WAVE_EVENTS, DROPS, CONTRACTS, FEATS, MEDALS, HAZ, RUN_TWISTS, MIX].forEach((t) => swapTableText(t, seen));
       [NICE, CARD_TXT, EVO_CARD_TXT, BLUEPRINTS].forEach((t) => Object.keys(t).forEach((k) => { t[k] = swapWords(t[k]); }));
       Object.keys(GUIDE).forEach((k) => { GUIDE[k] = GUIDE[k].map(swapWords); });
       MASTERY_PERKS.forEach((s, i) => { MASTERY_PERKS[i] = swapWords(s); });
@@ -5434,17 +4446,16 @@
     themeParts(T.parts);
     mergeTable(RIGS, T.rigs);
     const sites = T.sites || {};
-    Object.keys(sites).forEach((id) => { const o = Object.assign({}, sites[id]); if (o.blueprint) { o.bp = o.blueprint; delete o.blueprint; } mergeTable(SITES, { [id]: o }); });
+    Object.keys(sites).forEach((id) => { const o = Object.assign({}, sites[id]); mergeTable(SITES, { [id]: o }); });
     mergeTable(MODS, T.mods); mergeTable(PERKS, T.perks); mergeTable(WAVE_EVENTS, T.events); mergeTable(DROPS, T.drops);
-    mergeTable(CONTRACTS, T.contracts); mergeTable(FEATS, T.feats); mergeTable(KITS, T.kits); mergeTable(PAINTS, T.paints);
-    mergeTable(MEDALS, T.medals); mergeTable(WORKSHOP, T.workshop); mergeTable(HAZ, T.hazards);
-    mergeTable(DAILY_MODS, T.twists); mergeTable(RUN_TWISTS, T.twists);
+    mergeTable(CONTRACTS, T.contracts); mergeTable(FEATS, T.feats);
+    mergeTable(MEDALS, T.medals); mergeTable(HAZ, T.hazards);
+    mergeTable(RUN_TWISTS, T.twists);
     // colours: `colors` = UI-on-canvas palette (P), `world` = ground/metal/rock palette (GFX), `css` = menu CSS variables
     deepMerge(P, pick(T.colors));
     deepMerge(GFX, pick(T.world));
     const css = pick(T.css);
     Object.keys(css).forEach((k) => document.documentElement.style.setProperty(k, css[k]));
-    Object.keys(T.sprites || {}).forEach((k) => { THEME_IMG[k] = themeImage(T.sprites[k]); });
     // ui: { 'css selector': 'new html' } for the fixed page text (logo, title, buttons)
     // (an element that holds game controls, anything with an id inside it, is left alone so the menus keep working)
     Object.keys(T.ui || {}).forEach((sel) => {
@@ -5475,100 +4486,18 @@
     C2.strokeText = function (s, ...a) { return stroke.call(this, sw(s), ...a); };
     C2.measureText = function (s) { return meas.call(this, sw(s)); };
   }
-  // a ready-to-edit theme file with every current name and line of text (RIG.themeTemplate() in the console)
-  function themeTemplate() {
-    const pickT = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined && typeof o[k] !== 'function') r[k] = o[k]; }); return r; };
-    const t = { name: 'My theme', words: {}, say: {}, ui: {}, enemies: {}, parts: {}, rigs: {}, sites: {}, events: {}, mods: {}, perks: {}, drops: {}, feats: {}, sfx: {}, sprites: {} };
-    Object.keys(GUIDE).forEach((id) => {
-      if (!ENEMIES[id]) return;
-      const m = NICE[id] ? /^(.*?)(?:\s*\((.*)\))?$/.exec(NICE[id]) : null;
-      t.enemies[id] = Object.assign({ name: GUIDE[id][0], about: GUIDE[id][1] }, m ? { plural: m[1], hint: m[2] || '' } : {}, ENEMIES[id].tip ? { tip: ENEMIES[id].tip } : {});
-    });
-    Object.keys(PARTS).forEach((id) => {
-      t.parts[id] = Object.assign(pickT(PARTS[id], ['name', 'short']), CARD_TXT[id] ? { card: CARD_TXT[id] } : {});
-      if (EVO[id]) t.parts[id].evo = Object.assign(pickT(EVO[id], ['name', 'short']), EVO_CARD_TXT[id] ? { card: EVO_CARD_TXT[id] } : {});
-    });
-    Object.keys(RIGS).forEach((id) => { t.rigs[id] = pickT(RIGS[id], ['name', 'blurb', 'how']); });
-    Object.keys(SITES).forEach((id) => { t.sites[id] = pickT(SITES[id], ['name', 'twist', 'how']); });
-    Object.keys(WAVE_EVENTS).forEach((id) => { t.events[id] = pickT(WAVE_EVENTS[id], ['name', 'ico']); });
-    Object.keys(MODS).forEach((id) => { t.mods[id] = pickT(MODS[id], ['name', 'ico', 'desc']); });
-    Object.keys(PERKS).forEach((id) => { t.perks[id] = pickT(PERKS[id], ['name', 'ico', 'desc']); });
-    Object.keys(DROPS).forEach((id) => { t.drops[id] = pickT(DROPS[id], ['name', 'ico', 'txt', 'label']); });
-    FEATS.forEach((f) => { t.feats[f.id] = pickT(f, ['name', 'ico', 'desc']); });
-    return `// Theme file for Salvage Rig. Edit any value, delete what you don't change. Guide: THEMING.md\nwindow.RIG_THEME = ${JSON.stringify(t, null, 2)};\n`;
-  }
   applyTheme();
   const GFX_BASE = Object.assign({}, GFX);
   let siteNow = null;
   function applySite(id) {
     if (siteNow === id) return;
     siteNow = id;
-    Object.assign(GFX, GFX_BASE, (SITES[id] || SITES.quarry)[INK_STYLE ? 'ink' : 'bp']);
+    Object.assign(GFX, GFX_BASE, (SITES[id] || SITES.quarry).ink);
     groundCache = null;
   }
   function seeded(seed) {
     let a = seed >>> 0;
     return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  }
-  // smooth lumpy blob path
-  function blob(g, x, y, r, rnd, n = 8, wob = 0.28, sharp = false) {
-    const pts = [];
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * TAU + rnd() * 0.3;
-      const rr = r * (1 - wob / 2 + rnd() * wob);
-      pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * (Math.sin(a) > 0 ? 0.62 : 0.9)]);
-    }
-    g.beginPath();
-    if (sharp) { // faceted rock silhouette
-      pts.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-      g.closePath();
-      return;
-    }
-    for (let k = 0; k <= n; k++) {
-      const p0 = pts[k % n];
-      const p1 = pts[(k + 1) % n];
-      const mx = (p0[0] + p1[0]) / 2;
-      const my = (p0[1] + p1[1]) / 2;
-      if (k === 0) g.moveTo(mx, my); else g.quadraticCurveTo(p0[0], p0[1], mx, my);
-    }
-    g.closePath();
-  }
-  function rock(g, x, y, r, seed) {
-    const shape = () => blob(g, x, y, r, seeded(seed), 7, 0.5, true);
-    shape();
-    g.fillStyle = GFX.rock; g.fill();
-    // faceted planes: lit top, shaded side (pen-hatched)
-    const rr = seeded(seed + 7);
-    const cx = x + (rr() - 0.5) * r * 0.3;
-    const cy = y - r * 0.05 + (rr() - 0.5) * r * 0.2;
-    g.save(); shape(); g.clip();
-    g.fillStyle = GFX.rockL;
-    g.beginPath(); g.moveTo(x - r * 1.2, y - r * 0.15); g.lineTo(cx, cy); g.lineTo(x + r * 0.5, y - r * 1.2); g.lineTo(x - r * 1.2, y - r * 1.2); g.closePath(); g.fill();
-    g.fillStyle = GFX.rockD;
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(x + r * 1.2, y - r * 0.4); g.lineTo(x + r * 1.2, y + r * 1.2); g.lineTo(x - r * 0.5, y + r * 1.2); g.closePath(); g.fill();
-    g.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.4)' : 'rgba(234,242,255,0.22)'; g.lineWidth = INK_STYLE ? 1 : 0.8;
-    g.beginPath(); for (let k = 0; k < r * 2.4; k += 3.2) { g.moveTo(cx + k * 0.3, cy + k * 0.6); g.lineTo(cx + k * 0.3 + r, cy + k * 0.6 - r * 0.5); } g.stroke();
-    g.strokeStyle = GFX.ink; g.lineWidth = Math.min(GFX.lineW, 0.6 + r * 0.06);
-    g.beginPath(); g.moveTo(x - r * 1.2, y - r * 0.15); g.lineTo(cx, cy); g.lineTo(x + r * 0.5, y - r * 1.2); g.moveTo(cx, cy); g.lineTo(x + r * 0.2, y + r); g.stroke();
-    g.restore();
-    shape();
-    g.lineWidth = Math.min(GFX.lineW, 0.8 + r * 0.12); g.strokeStyle = GFX.ink; g.stroke();
-  }
-  function crystal(g, x, y, s, rnd) {
-    [[-0.55, 0.75, -0.3], [0, 1.15, 0], [0.55, 0.85, 0.32]].forEach(([dx, h, tilt]) => {
-      g.save();
-      g.translate(x + dx * 10 * s, y);
-      g.rotate(tilt);
-      g.beginPath(); g.moveTo(-5 * s, 0); g.lineTo(-4 * s, -18 * h * s); g.lineTo(0, -26 * h * s); g.lineTo(4 * s, -18 * h * s); g.lineTo(5 * s, 0); g.closePath();
-      g.fillStyle = INK_STYLE ? GFX.crystal : 'rgba(255,226,138,0.22)'; g.fill();
-      g.beginPath(); g.moveTo(0, -26 * h * s); g.lineTo(4 * s, -18 * h * s); g.lineTo(5 * s, 0); g.lineTo(0.5 * s, 0); g.closePath();
-      g.fillStyle = INK_STYLE ? GFX.crystalD : 'rgba(255,226,138,0.1)'; g.fill();
-      g.beginPath(); g.moveTo(-5 * s, 0); g.lineTo(-4 * s, -18 * h * s); g.lineTo(0, -26 * h * s); g.lineTo(4 * s, -18 * h * s); g.lineTo(5 * s, 0); g.closePath();
-      g.strokeStyle = INK_STYLE ? GFX.ink : GFX.crystal; g.lineWidth = GFX.lineW * 0.8; g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1;
-      g.beginPath(); g.moveTo(-2.5 * s, -3 * s); g.lineTo(-2 * s, -16 * h * s); g.stroke();
-      g.restore();
-    });
   }
   // The terrain is painted once per screen size: a drilled crater around the rig,
   // rubble on its rim, cracks radiating out, rock outcrops and ore crystals.
@@ -5578,7 +4507,7 @@
   // Screen space, drawn over the page; nothing here is tappable. Not on the 3 A.M. site.
   let sky = []; let skyT = 0;
   function drawSky() {
-    if (!window.STICK || !G || G.siteId === 'shaft' || G.state === 'title') return;
+    if (!G || G.siteId === 'shaft' || G.state === 'title') return;
     if (G.weather === undefined) G.weather = ['clear', 'clear', 'breeze', 'breeze', 'drizzle'][Math.floor(Math.random() * 5)];
     const u = clamp((G.wave - 1) / Math.max(1, WAVES - 1), 0, 1);
     if (u > 0.02) { // late-afternoon light
@@ -5612,7 +4541,6 @@
     ctx.restore();
   }
   function paperGround(g, R, rnd, site) {
-    const K = window.STICK;
     g.lineCap = 'round'; g.lineJoin = 'round';
     // faint ruled lines, like a notebook
     g.strokeStyle = 'rgba(80,120,200,0.10)'; g.lineWidth = 1.5;
@@ -5691,204 +4619,7 @@
     const rnd = seeded(20261128 + site.seed);
     g.fillStyle = GFX.ground;
     g.fillRect(-R, -R, 2 * R, 2 * R);
-    if (window.STICK) { paperGround(g, R, rnd, site); groundCache = { key, c, R }; return groundCache; }
-    // soft blotches of lighter / darker ground
-    for (let i = 0; i < 46; i++) {
-      g.globalAlpha = INK_STYLE ? rand(0.18, 0.35) : rand(0.25, 0.45);
-      g.fillStyle = rnd() < 0.5 ? GFX.ground2 : GFX.groundL;
-      blob(g, (rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, 60 + rnd() * 200, rnd, 9, 0.4);
-      g.fill();
-    }
-    g.globalAlpha = 1;
-    // sediment streaks
-    g.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.12)' : 'rgba(234,242,255,0.07)';
-    g.lineWidth = 1.4;
-    for (let i = 0; i < 36; i++) {
-      const x = (rnd() * 2 - 1) * R;
-      const y = (rnd() * 2 - 1) * R;
-      const L = 60 + rnd() * 160;
-      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + L / 2, y + (rnd() - 0.5) * 30, x + L, y + (rnd() - 0.5) * 20); g.stroke();
-    }
-    // pebbles & grit
-    for (let i = 0; i < 520; i++) {
-      g.fillStyle = rnd() < 0.6 ? (INK_STYLE ? 'rgba(30,26,23,0.22)' : 'rgba(234,242,255,0.12)') : (INK_STYLE ? 'rgba(255,240,215,0.22)' : 'rgba(10,30,60,0.35)');
-      const s = 1 + rnd() * 2.6;
-      g.fillRect((rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, s, s);
-    }
-    // the drilled crater
-    const cg = g.createRadialGradient(0, 0, 60, 0, 0, 220);
-    cg.addColorStop(0, INK_STYLE ? 'rgba(70,48,28,0.55)' : 'rgba(8,26,52,0.55)');
-    cg.addColorStop(0.7, INK_STYLE ? 'rgba(70,48,28,0.25)' : 'rgba(8,26,52,0.25)');
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = cg;
-    g.beginPath(); g.arc(0, 0, 220, 0, TAU); g.fill();
-    g.setLineDash([2, 7]);
-    g.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.3)' : 'rgba(234,242,255,0.25)';
-    g.lineWidth = 1.5;
-    [150, 178].forEach((r) => { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); });
-    g.setLineDash([]);
-    // radiating cracks from the drilling
-    for (let i = 0; i < 14; i++) {
-      let a = (i / 14) * TAU + rnd() * 0.3;
-      let r = 112;
-      let x = Math.cos(a) * r;
-      let y = Math.sin(a) * r;
-      const len = 120 + rnd() * 240;
-      g.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.6)' : 'rgba(234,242,255,0.45)';
-      g.lineWidth = 2.4;
-      g.beginPath(); g.moveTo(x, y);
-      for (let s = 0; s < len; s += 18) {
-        a += (rnd() - 0.5) * 0.35;
-        r += 18;
-        x = Math.cos(a) * r + (rnd() - 0.5) * 6;
-        y = Math.sin(a) * r + (rnd() - 0.5) * 6;
-        g.lineTo(x, y);
-        g.lineWidth = Math.max(0.8, 2.4 - s / 120);
-      }
-      if (site.lava) { // glowing lava in the cracks
-        g.save();
-        g.strokeStyle = 'rgba(255,110,40,0.35)'; g.lineWidth = 9; g.stroke();
-        g.strokeStyle = 'rgba(255,190,90,0.95)'; g.lineWidth = 2.6; g.stroke();
-        g.restore();
-      } else g.stroke();
-    }
-    // rubble ring (kept sparse and soft: this is where enemies crowd, so they must read clearly)
-    g.globalAlpha = 0.6;
-    for (let i = 0; i < 34; i++) {
-      const a = rnd() * TAU;
-      const r = 162 + rnd() * 48;
-      rock(g, Math.cos(a) * r, Math.sin(a) * r, 3 + rnd() * 7, (rnd() * 1e9) | 0);
-    }
-    g.globalAlpha = 1;
-    // outcrops and ore further out
-    for (let i = 0; i < 22; i++) {
-      const a = rnd() * TAU;
-      const r = 320 + rnd() * (R - 360);
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      rock(g, x, y, 20 + rnd() * 34, (rnd() * 1e9) | 0);
-      if (rnd() < 0.6) rock(g, x + (rnd() - 0.5) * 60, y + 18 + rnd() * 16, 8 + rnd() * 12, (rnd() * 1e9) | 0);
-    }
-    for (let i = 0; i < (site.gems ? 46 : site.goldDust ? 34 : 12); i++) {
-      const a = rnd() * TAU;
-      const r = (site.gems ? 200 : 260) + rnd() * (R - 300);
-      crystal(g, Math.cos(a) * r, Math.sin(a) * r, (site.gems ? 0.9 : 0.8) + rnd() * (site.gems ? 1.1 : 0.7), rnd);
-    }
-    if (siteNow === 'quarry') { // Copper Quarry: copper veins in the rock, and survey stakes with little flags
-      for (let i = 0; i < 7; i++) {
-        let a = rnd() * TAU; let r = 280 + rnd() * (R - 360);
-        let x = Math.cos(a) * r; let y = Math.sin(a) * r;
-        const dir = rnd() * TAU; const pts = [[x, y]];
-        for (let s2 = 0; s2 < 6 + rnd() * 5; s2++) { x += Math.cos(dir + (rnd() - 0.5) * 1.1) * 16; y += Math.sin(dir + (rnd() - 0.5) * 1.1) * 16; pts.push([x, y]); }
-        const line = () => { g.beginPath(); pts.forEach(([px2, py2], j) => g[j ? 'lineTo' : 'moveTo'](px2, py2)); };
-        g.strokeStyle = INK_STYLE ? 'rgba(120,64,30,0.55)' : 'rgba(255,150,90,0.18)'; g.lineWidth = 8; line(); g.stroke();
-        g.strokeStyle = INK_STYLE ? '#D9692B' : 'rgba(255,170,110,0.7)'; g.lineWidth = 2.6; line(); g.stroke();
-        pts.forEach(([px2, py2], j) => { // glints and green patina flecks along the vein
-          if (j % 2) { g.fillStyle = INK_STYLE ? 'rgba(255,220,170,0.95)' : 'rgba(255,225,190,0.9)'; g.fillRect(px2 - 1.2, py2 - 1.2, 2.4, 2.4); }
-          if (rnd() < 0.35) { g.fillStyle = INK_STYLE ? 'rgba(92,192,154,0.8)' : 'rgba(120,230,190,0.45)'; g.beginPath(); g.arc(px2 + (rnd() - 0.5) * 12, py2 + (rnd() - 0.5) * 12, 2 + rnd() * 1.5, 0, TAU); g.fill(); }
-        });
-      }
-      for (let i = 0; i < 8; i++) { // survey stakes ring
-        const a = (i / 8) * TAU + rnd() * 0.4; const r = 250 + rnd() * 30;
-        const x = Math.cos(a) * r; const y = Math.sin(a) * r;
-        g.strokeStyle = INK_STYLE ? '#5C3A21' : 'rgba(234,242,255,0.55)'; g.lineWidth = 2.2;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 25); g.stroke();
-        g.fillStyle = INK_STYLE ? '#D9692B' : 'rgba(255,154,74,0.85)';
-        g.beginPath(); g.moveTo(x, y - 25); g.lineTo(x + 14, y - 20); g.lineTo(x, y - 15); g.closePath(); g.fill();
-        if (INK_STYLE) { g.strokeStyle = '#1E1A17'; g.lineWidth = 1; g.stroke(); }
-        g.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.25)' : 'rgba(4,14,32,0.3)'; g.beginPath(); g.ellipse(x + 2, y + 1, 4, 1.6, 0, 0, TAU); g.fill();
-      }
-    }
-    if (site.goldDust) { // Gold Rush: old mine-cart tracks running in from the dark, carts full of gold, nugget piles
-      const tieC = INK_STYLE ? 'rgba(92,58,33,0.8)' : 'rgba(234,242,255,0.26)';
-      const railC = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(234,242,255,0.62)';
-      const nug = (x, y, s) => { // a little gold nugget with a shine
-        g.fillStyle = INK_STYLE ? '#E0AE35' : 'rgba(255,214,107,0.85)';
-        blob(g, x, y, s, rnd, 6, 0.35); g.fill();
-        g.strokeStyle = INK_STYLE ? '#1E1A17' : 'rgba(255,240,200,0.7)'; g.lineWidth = INK_STYLE ? 1.4 : 1; g.stroke();
-        g.fillStyle = 'rgba(255,250,225,0.8)'; g.beginPath(); g.arc(x - s * 0.3, y - s * 0.3, s * 0.22, 0, TAU); g.fill();
-      };
-      const a0 = rnd() * TAU;
-      for (let t = 0; t < 2; t++) {
-        const a = a0 + t * (2.4 + rnd() * 1.2);
-        const bend = (rnd() < 0.5 ? -1 : 1) * (0.18 + rnd() * 0.15);
-        const r0 = R * 0.98; const r1 = 330 + rnd() * 50;
-        const at = (u) => { const r = r0 + (r1 - r0) * u; const aa = a + Math.sin(u * Math.PI * 0.9) * bend; return [Math.cos(aa) * r, Math.sin(aa) * r]; };
-        const N = Math.ceil((r0 - r1) / 15);
-        const rails = [[], []];
-        for (let i = 0; i <= N; i++) {
-          const u = i / N; const [x, y] = at(u); const [x2, y2] = at(Math.min(1, u + 0.01)); const [x1, y1] = at(Math.max(0, u - 0.01));
-          const dx = x2 - x1; const dy = y2 - y1; const dl = Math.hypot(dx, dy) || 1; const nx = -dy / dl; const ny = dx / dl;
-          if (rnd() > 0.12) { g.strokeStyle = tieC; g.lineWidth = 6; g.beginPath(); g.moveTo(x - nx * 15, y - ny * 15); g.lineTo(x + nx * 15, y + ny * 15); g.stroke(); }
-          rails[0].push([x - nx * 9, y - ny * 9]); rails[1].push([x + nx * 9, y + ny * 9]);
-        }
-        g.strokeStyle = railC; g.lineWidth = 2.6;
-        rails.forEach((rl) => { g.beginPath(); rl.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); });
-        // the cart at the end of the line, heaped with nuggets
-        const [cx, cy] = at(0.93); const [ex, ey] = at(1);
-        const ca = Math.atan2(ey - cy, ex - cx);
-        g.save(); g.translate(cx, cy); g.rotate(ca); g.scale(1.5, 1.5);
-        g.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.25)' : 'rgba(4,14,32,0.35)'; g.fillRect(-15, -13, 34, 30);
-        g.fillStyle = INK_STYLE ? '#6C6F6A' : 'rgba(20,48,88,0.95)'; g.strokeStyle = INK_STYLE ? '#1E1A17' : 'rgba(234,242,255,0.6)'; g.lineWidth = 2;
-        g.beginPath(); g.rect(-17, -14, 34, 28); g.fill(); g.stroke();
-        g.beginPath(); g.moveTo(-17, -4); g.lineTo(17, -4); g.moveTo(-17, 6); g.lineTo(17, 6); g.lineWidth = 1; g.stroke();
-        g.restore();
-        for (let q = 0; q < 8; q++) nug(cx + (rnd() - 0.5) * 32, cy + (rnd() - 0.5) * 24, 5 + rnd() * 3.5);
-        // buffer stop
-        g.strokeStyle = railC; g.lineWidth = 3;
-        const nx = -Math.sin(ca); const ny = Math.cos(ca);
-        g.beginPath(); g.moveTo(ex - nx * 16, ey - ny * 16); g.lineTo(ex + nx * 16, ey + ny * 16); g.stroke();
-      }
-      // loose nugget piles further out
-      for (let i = 0; i < 9; i++) {
-        const a = rnd() * TAU; const r = 300 + rnd() * (R - 340);
-        const x = Math.cos(a) * r; const y = Math.sin(a) * r;
-        for (let q = 0; q < 3 + Math.floor(rnd() * 3); q++) nug(x + (rnd() - 0.5) * 26, y + (rnd() - 0.5) * 18, 4 + rnd() * 3.5);
-      }
-    }
-    if (site.snow) { // drifts and frost sparkle
-      for (let i = 0; i < 26; i++) {
-        g.globalAlpha = INK_STYLE ? 0.55 : 0.18;
-        g.fillStyle = '#FFFFFF';
-        blob(g, (rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, 30 + rnd() * 90, rnd, 9, 0.5);
-        g.fill();
-      }
-      g.globalAlpha = 1;
-      for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect((rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R, 1.6, 1.6); }
-    }
-    if (site.lava) { // lava pools
-      for (let i = 0; i < 9; i++) {
-        const a = rnd() * TAU;
-        const r = 300 + rnd() * (R - 330);
-        const x = Math.cos(a) * r;
-        const y = Math.sin(a) * r;
-        const lg = g.createRadialGradient(x, y, 2, x, y, 46);
-        lg.addColorStop(0, 'rgba(255,210,120,0.95)'); lg.addColorStop(0.5, 'rgba(255,110,40,0.8)'); lg.addColorStop(1, 'rgba(120,30,10,0)');
-        g.fillStyle = lg;
-        blob(g, x, y, 24 + rnd() * 26, rnd, 8, 0.5);
-        g.fill();
-      }
-    }
-    // blueprint: drafting grid and range annotations on top
-    if (!INK_STYLE) {
-      g.lineWidth = 1;
-      for (let x = -R - (-R % 40); x <= R; x += 40) {
-        g.strokeStyle = Math.round(x) % 200 === 0 ? 'rgba(234,242,255,0.11)' : 'rgba(234,242,255,0.045)';
-        g.beginPath(); g.moveTo(x, -R); g.lineTo(x, R); g.stroke();
-      }
-      for (let y = -R - (-R % 40); y <= R; y += 40) {
-        g.strokeStyle = Math.round(y) % 200 === 0 ? 'rgba(234,242,255,0.11)' : 'rgba(234,242,255,0.045)';
-        g.beginPath(); g.moveTo(-R, y); g.lineTo(R, y); g.stroke();
-      }
-      g.fillStyle = 'rgba(234,242,255,0.4)';
-      g.font = "500 11px 'Shantell Sans', sans-serif";
-      [[230, 'R 230 · CRATER'], [420, 'R 420'], [620, 'R 620']].forEach(([r, t]) => {
-        g.setLineDash([10, 8]); g.strokeStyle = 'rgba(234,242,255,0.12)';
-        g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.setLineDash([]);
-      });
-    }
-    groundCache = { key, c, R };
-    return groundCache;
+    paperGround(g, R, rnd, site); groundCache = { key, c, R }; return groundCache;
   }
   function drawDecals() {
     G.decals.forEach((d) => {
@@ -5897,28 +4628,15 @@
       ctx.translate(d.x, d.y);
       ctx.rotate(d.rot);
       ctx.globalAlpha = a * (d.kind === 'scorch' ? 0.55 : 0.4);
-      if (window.STICK) { // Tree's Company: a few quick pencil marks, not a burn (the paper stays clean)
-        ctx.globalAlpha = a * 0.22;
-        ctx.strokeStyle = '#23264D'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-        for (let k = 0; k < 5; k++) { const aa = k * 1.26; ctx.beginPath(); ctx.moveTo(Math.cos(aa) * d.r * 0.35, Math.sin(aa) * d.r * 0.35); ctx.lineTo(Math.cos(aa + 0.15) * d.r * 0.7, Math.sin(aa + 0.15) * d.r * 0.7); ctx.stroke(); }
-      } else if (d.kind === 'scorch') {
-        const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, d.r);
-        sg.addColorStop(0, INK_STYLE ? 'rgba(30,22,16,0.9)' : 'rgba(5,15,32,0.85)');
-        sg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = sg;
-        ctx.beginPath(); ctx.arc(0, 0, d.r, 0, TAU); ctx.fill();
-        ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.6)' : 'rgba(234,242,255,0.35)';
-        ctx.lineWidth = 1.2;
-        for (let k = 0; k < 6; k++) { const aa = k * 1.05; ctx.beginPath(); ctx.moveTo(Math.cos(aa) * d.r * 0.3, Math.sin(aa) * d.r * 0.3); ctx.lineTo(Math.cos(aa + 0.2) * d.r * 0.9, Math.sin(aa + 0.2) * d.r * 0.9); ctx.stroke(); }
-      } else {
-        ctx.fillStyle = INK_STYLE ? '#5C4F44' : 'rgba(255,138,122,0.5)';
-        for (let k = 0; k < 7; k++) { const aa = k * 0.9; const rr = d.r * (0.4 + (k % 3) * 0.25); ctx.beginPath(); ctx.ellipse(Math.cos(aa) * rr, Math.sin(aa) * rr, d.r * 0.22, d.r * 0.14, aa, 0, TAU); ctx.fill(); }
-      }
+      // Tree's Company: a few quick pencil marks, not a burn (the paper stays clean)
+      ctx.globalAlpha = a * 0.22;
+      ctx.strokeStyle = '#23264D'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      for (let k = 0; k < 5; k++) { const aa = k * 1.26; ctx.beginPath(); ctx.moveTo(Math.cos(aa) * d.r * 0.35, Math.sin(aa) * d.r * 0.35); ctx.lineTo(Math.cos(aa + 0.15) * d.r * 0.7, Math.sin(aa + 0.15) * d.r * 0.7); ctx.stroke(); }
       ctx.restore();
     });
   }
   // red "INCOMING" lanes show where packs will come from (live during waves; the next wave on the reward screen)
-  const DANGER_RGB = INK_STYLE ? '201,52,42' : '255,72,72';
+  const DANGER_RGB = '201,52,42';
   function dangerList() {
     if (G.state === 'playing') return G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, live: true, boss: p.boss, fade: G.waveT < p.t ? 1 : clamp(1 - (G.waveT - p.t) / (p.types.length * 0.22 + 4), 0, 1) }));
     if ((G.state === 'reward' || G.state === 'placing') && G.plan) return G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), live: false }));
@@ -6007,7 +4725,7 @@
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         for (let k = 0; k < 3; k++) {
-          ctx.strokeStyle = INK_STYLE ? `rgba(62,138,128,${0.35 - k * 0.1})` : `rgba(168,236,255,${0.45 - k * 0.12})`;
+          ctx.strokeStyle = `rgba(62,138,128,${0.35 - k * 0.1})`;
           ctx.lineWidth = 10 - k * 3;
           ctx.beginPath(); ctx.arc(0, 0, SLOT_R + 26 + k * 2 + Math.sin(G.t * 4 + k) * 1.5, a0, a1); ctx.stroke();
         }
@@ -6021,7 +4739,7 @@
       const r = Math.min(st.range, 230);
       const g = ctx.createRadialGradient(pos.x, pos.y, 10, pos.x, pos.y, r);
       const cc = p.type === 'frost' ? 'rgba(168,236,255,' : P.cone;
-      g.addColorStop(0, `${cc}${((p.type === 'frost' ? 0.22 : 0.14) + p.fireT * 0.3) * (window.STICK ? 0.6 : 1)})`);
+      g.addColorStop(0, `${cc}${((p.type === 'frost' ? 0.22 : 0.14) + p.fireT * 0.3) * 0.6})`);
       g.addColorStop(1, `${cc}0)`);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
@@ -6030,116 +4748,16 @@
       ctx.fillStyle = g;
       ctx.fill();
       ctx.save();
-      ctx.strokeStyle = p.type === 'frost' ? 'rgba(168,236,255,0.55)' : window.STICK ? 'rgba(35,38,77,0.14)' : (INK_STYLE ? 'rgba(30,26,23,0.35)' : 'rgba(234,242,255,0.4)');
+      ctx.strokeStyle = p.type === 'frost' ? 'rgba(168,236,255,0.55)' : 'rgba(35,38,77,0.14)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 6]);
       ctx.stroke();
       ctx.restore();
     });
   }
-  // annular sector helper (hull armour plates)
-  function sector(r0, r1, a0, a1) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r1, a0, a1);
-    ctx.arc(0, 0, r0, a1, a0, true);
-    ctx.closePath();
-  }
   function bolt(x, y, r = 2.2) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill();
     ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke();
-  }
-  // every rig wears its own trim on the hull rim, so you can tell them apart at a glance.
-  // Details sit between the slot arms (at 22.5° offsets) so they never hide a part.
-  function drawRigTrim(id, t) {
-    if (!id || id === 'prospector') return;
-    const gaps = Array.from({ length: 8 }, (_, k) => (k / 8) * TAU + TAU / 16)
-      .filter((a) => !G.slots.some((sl) => sl.open && (sl.r || SLOT_R) > SLOT_R && Math.abs(angDiff(sl.ang, a)) < 0.1)); // skip open outrigger booms
-    const ink = GFX.ink;
-    const R0 = 56; // on the armour plates, inside the hull health ring
-    ctx.save();
-    const nub = (a, r0, r1, w, fill) => { // a little block standing off the rim
-      ctx.save(); ctx.rotate(a);
-      ctx.beginPath(); ctx.moveTo(r0, -w); ctx.lineTo(r1, -w * 0.7); ctx.lineTo(r1, w * 0.7); ctx.lineTo(r0, w); ctx.closePath();
-      ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.restore();
-    };
-    if (id === 'bastion') { // heavy riveted armour blocks
-      gaps.forEach((a) => { nub(a, R0 - 4, R0 + 9, 9, GFX.metalL); bolt(Math.cos(a) * (R0 + 3), Math.sin(a) * (R0 + 3), 1.8); });
-      ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
-    } else if (id === 'overclocker') { // glowing heat fins that pulse
-      const hot = 0.5 + Math.sin(t * 4) * 0.3;
-      gaps.forEach((a) => {
-        for (let j = -1; j <= 1; j++) nub(a + j * 0.09, R0 - 2, R0 + 7, 2.2, GFX.metalD);
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(Math.cos(a) * (R0 + 3), Math.sin(a) * (R0 + 3), 11, '255,130,50', hot * 0.6); ctx.restore();
-      });
-    } else if (id === 'tinker') { // tiny gears and an antenna
-      gaps.forEach((a, k) => {
-        const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3);
-        ctx.save(); ctx.translate(x, y); ctx.rotate(t * (k % 2 ? 1.5 : -1.5));
-        ctx.beginPath();
-        for (let j = 0; j < 12; j++) { const aa = (j / 12) * TAU; const rr = j % 2 ? 4.2 : 6; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
-        ctx.closePath(); ctx.fillStyle = k % 2 ? GFX.metalL : GFX.hazard; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.restore();
-      });
-      ctx.save(); ctx.rotate(gaps[7]); ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(R0 + 6, 0); ctx.lineTo(R0 + 18, 0); ctx.stroke();
-      ctx.fillStyle = (t * 2) % 1 < 0.5 ? P.good : P.danger; ctx.beginPath(); ctx.arc(R0 + 19, 0, 2.8, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.restore();
-    } else if (id === 'golden') { // gilded rim with a sliding shine
-      ctx.lineWidth = 4.5; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(0, 0, R0 + 2, 0, TAU); ctx.stroke();
-      ctx.lineWidth = 1.2; ctx.strokeStyle = ink; ctx.beginPath(); ctx.arc(0, 0, R0 + 4.5, 0, TAU); ctx.stroke();
-      const sh = (t * 0.9) % TAU;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,250,220,0.75)';
-      ctx.beginPath(); ctx.arc(0, 0, R0 + 2, sh, sh + 0.5); ctx.stroke(); ctx.restore();
-      gaps.forEach((a) => { const x = Math.cos(a) * (R0 + 2); const y = Math.sin(a) * (R0 + 2); ctx.fillStyle = P.gold; ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 3, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 3, y); ctx.closePath(); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke(); });
-    } else if (id === 'navigator') { // range-finder ticks around the rim
-      ctx.strokeStyle = INK_STYLE ? ink : '#BFE6FF'; ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let k = 0; k < 48; k++) { const a = (k / 48) * TAU; const r1 = R0 + (k % 6 === 0 ? 9 : 4); ctx.moveTo(Math.cos(a) * (R0 + 1), Math.sin(a) * (R0 + 1)); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); }
-      ctx.stroke();
-    } else if (id === 'trapper') { // hazard chevrons
-      gaps.forEach((a) => { ctx.save(); ctx.rotate(a); ctx.fillStyle = GFX.hazard; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(R0 - 1, -6); ctx.lineTo(R0 + 8, 0); ctx.lineTo(R0 - 1, 6); ctx.lineTo(R0 + 2, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); });
-    } else if (id === 'contractor') { // yellow-and-black caution band
-      ctx.lineWidth = 5; ctx.strokeStyle = '#FFD24A'; ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.stroke();
-      ctx.setLineDash([5, 5]); ctx.strokeStyle = '#1E1A17'; ctx.beginPath(); ctx.arc(0, 0, R0 + 2.5, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      ctx.lineWidth = 1.2; ctx.strokeStyle = ink; ctx.beginPath(); ctx.arc(0, 0, R0 + 5, 0, TAU); ctx.stroke();
-    } else if (id === 'pulsar') { // cyan emitter nodes that ripple outward in turn
-      gaps.forEach((a, k) => {
-        const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3);
-        const ph = (t * 1.2 + k / 8) % 1;
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(x, y, 9 + ph * 5, '140,220,255', 0.55 * (1 - ph)); ctx.restore();
-        ctx.fillStyle = '#8FE3FF'; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, TAU); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
-      });
-    } else if (id === 'daredevil') { // red flame decals licking off the rim
-      gaps.forEach((a) => { ctx.save(); ctx.rotate(a); const f = 1 + Math.sin(t * 9 + a * 3) * 0.12;
-        ctx.beginPath(); ctx.moveTo(R0 - 2, -6); ctx.quadraticCurveTo(R0 + 6 * f, -5, R0 + 12 * f, 0); ctx.quadraticCurveTo(R0 + 5 * f, 1, R0 + 7 * f, 5); ctx.quadraticCurveTo(R0 + 2, 4, R0 - 2, 6); ctx.closePath();
-        ctx.fillStyle = '#FF5A3C'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(R0, -2); ctx.quadraticCurveTo(R0 + 5 * f, -1, R0 + 7 * f, 1); ctx.quadraticCurveTo(R0 + 3, 2, R0, 2); ctx.fillStyle = '#FFC34A'; ctx.fill(); ctx.restore(); });
-    } else if (id === 'conductor') { // music notes on the rim that hop on the beat
-      const bp = beatPulse();
-      gaps.forEach((a, k) => { ctx.save(); ctx.rotate(a); ctx.translate(R0 + 4, 0); ctx.rotate(-a + Math.PI / 2 * 0); ctx.rotate(a + Math.PI / 2);
-        const s2 = 1 + (k % 2 ? bp : 1 - bp) * 0.25;
-        ctx.scale(s2, s2);
-        ctx.fillStyle = k % 2 ? P.gold : '#B9A2FF'; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(-2, 3, 3.4, 2.6, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(1.2, 2.5); ctx.lineTo(1.2, -6); ctx.lineTo(5, -4.5); ctx.stroke();
-        ctx.restore(); });
-    } else if (id === 'storm') { // little lightning bolts that flicker on and off
-      gaps.forEach((a, k) => { if (Math.sin(t * 7 + k * 2.1) < -0.2) return; ctx.save(); ctx.rotate(a); ctx.translate(R0 + 2, 0);
-        ctx.beginPath(); ctx.moveTo(-1, -6); ctx.lineTo(3, -1); ctx.lineTo(0, 0); ctx.lineTo(4, 6); ctx.lineTo(-2, 1); ctx.lineTo(1, 0); ctx.closePath();
-        ctx.fillStyle = '#A8ECFF'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.stroke(); ctx.restore(); });
-    } else if (id === 'alchemist') { // glowing vials: acid green, flame orange, frost blue
-      const cols = ['#9BE15D', '#FF8A3C', '#8FE3FF'];
-      gaps.forEach((a, k) => { const x = Math.cos(a) * (R0 + 3); const y = Math.sin(a) * (R0 + 3); const c = cols[k % 3];
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(x, y, 9, c === '#9BE15D' ? '155,225,93' : c === '#FF8A3C' ? '255,138,60' : '143,227,255', 0.35 + Math.sin(t * 3 + k) * 0.15); ctx.restore();
-        ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
-        ctx.fillStyle = c; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(0, 1.5, 3.6, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = GFX.metalL; ctx.fillRect(-1.3, -5, 2.6, 3.5); ctx.strokeRect(-1.3, -5, 2.6, 3.5);
-        ctx.restore(); });
-    }
-    ctx.restore();
   }
   // Sit-In: the tree (seen from above), with the protester on a plank platform and the drum circle at the base
   const treeChips = [];
@@ -6150,7 +4768,6 @@
     const t = G.t;
     K.setBoil(t);
     const pct = clamp(rig.hp / rig.maxHp, 0, 1);
-    const od = G.od && G.od.active > 0;
     const hurt = rig.hurtT > 0;
     // bark chips fly off when the tree gets hit
     if (hurt && t - treeHurtSeen > 0.12 && !calmFx) {
@@ -6187,7 +4804,7 @@
     const bare = new Set(order.slice(leafy));
     const TS = { sequoia: { fill: '#A9CC86', alt: '#93BD72', big: 1.1 }, apple: { apples: 1 }, cactus: { fill: '#B9D99A', alt: '#A3CB80', spines: 1 }, xmas: { fill: '#86B77F', alt: '#73A86C', baubles: 1 } }[G.rigId] || {};
     const pump = G.state === 'playing' ? beatPulse() * (G.fever > 0 ? 0.05 : 0.022) : 0; // the canopy breathes on the beat
-    const bloom = (od ? 1.12 + Math.sin(t * 10) * 0.03 : 1) * (TS.big || 1) * (1 + pump);
+    const bloom = (TS.big || 1) * (1 + pump);
     ctx.save(); ctx.scale(bloom, bloom);
     for (let k = 0; k < N; k++) {
       const a = (k / N) * TAU + 0.1;
@@ -6203,7 +4820,6 @@
       if (TS.apples && k % 2 === 0) { K.dot(ctx, x + 6, y - 2, 4.2, '#D9483B'); K.dot(ctx, x + 7.5, y - 3.5, 1.2, '#FFFFFF'); }
       if (TS.spines) { K.pen(ctx, 1.2, K.INK); for (let j = 0; j < 3; j++) { const sa = a + (j - 1) * 0.5; K.ln(ctx, x + Math.cos(sa) * lr * 0.9, y + Math.sin(sa) * lr * 0.9, x + Math.cos(sa) * (lr + 6), y + Math.sin(sa) * (lr + 6), 0); } }
       if (TS.baubles && k % 2 === 1) { K.pen(ctx, 1.2, K.INK); K.circ(ctx, x + 4, y + 4, 3.6, ['#D9483B', '#E9B634', '#4A7BD1'][k % 3]); }
-      if (od && k % 2 === 0) { K.dot(ctx, x + 5, y - 4, 3.2, '#F4A6C0'); K.dot(ctx, x - 6, y + 3, 2.6, '#FFFFFF'); }
     }
     // fill the middle so the lumps read as one canopy
     ctx.fillStyle = hurt ? '#F2C9BF' : TS.fill || K.LEAF; ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
@@ -6284,292 +4900,11 @@
     G.slots.forEach((s, i) => drawSlot(i));
   }
   function drawRig() {
-    if (window.STICK) { drawTree(); if (G && G.tb !== undefined) drawTreeBeat(); return; }
-    const rig = G.rig;
-    const t = G.t;
-    // contact shadow under the whole platform
-    ctx.fillStyle = INK_STYLE ? 'rgba(30,20,10,0.35)' : 'rgba(4,14,30,0.45)';
-    ctx.beginPath(); ctx.ellipse(6, 12, 124, 112, 0, 0, TAU); ctx.fill();
-    ctx.save();
-    ctx.rotate(rig.angle);
-    // mount arms out to each open slot
-    G.slots.forEach((s) => {
-      if (!s.open) return;
-      ctx.save();
-      ctx.rotate(s.ang);
-      const SR = s.r || SLOT_R;
-      if (SR > SLOT_R) { // outrigger boom: a long braced truss
-        ctx.beginPath(); ctx.moveTo(HULL_R - 6, -7); ctx.lineTo(SR - 12, -5); ctx.lineTo(SR - 12, 5); ctx.lineTo(HULL_R - 6, 7); ctx.closePath();
-        ctx.fillStyle = GFX.metalD; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW; ctx.stroke();
-        ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.55)' : 'rgba(234,242,255,0.45)'; ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        for (let x = HULL_R; x < SR - 20; x += 14) { ctx.moveTo(x, -5); ctx.lineTo(x + 7, 5); ctx.lineTo(x + 14, -5); }
-        ctx.stroke();
-        ctx.restore();
-        return;
-      }
-      ctx.beginPath(); ctx.moveTo(HULL_R - 6, -9); ctx.lineTo(SLOT_R - 12, -6); ctx.lineTo(SLOT_R - 12, 6); ctx.lineTo(HULL_R - 6, 9); ctx.closePath();
-      ctx.fillStyle = GFX.metalD; ctx.fill();
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW; ctx.stroke();
-      ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.5)' : 'rgba(234,242,255,0.35)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(HULL_R, 0); ctx.lineTo(SLOT_R - 14, 0); ctx.stroke();
-      // hydraulic line
-      ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(HULL_R, 5); ctx.quadraticCurveTo((HULL_R + SLOT_R) / 2, 9, SLOT_R - 14, 4); ctx.stroke();
-      ctx.restore();
-    });
-    // outer armour: 16 plates, alternating tone
-    for (let k = 0; k < 16; k++) {
-      const a0 = (k / 16) * TAU + 0.02;
-      const a1 = ((k + 1) / 16) * TAU - 0.02;
-      sector(50, HULL_R, a0, a1);
-      const pj = G.paint && G.paint.a ? G.paint : null;
-      ctx.fillStyle = rig.hurtT > 0 ? P.danger : pj ? (k % 2 ? pj.a : pj.b) : (k % 2 ? GFX.metal : GFX.metalL);
-      ctx.fill();
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW * 0.8; ctx.stroke();
-      const am = (a0 + a1) / 2;
-      bolt(Math.cos(am) * 58, Math.sin(am) * 58, 1.8);
-    }
-    ctx.beginPath(); ctx.arc(0, 0, HULL_R, 0, TAU); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW + 1.2; ctx.stroke();
-    drawRigTrim(G.rigId, t);
-    // hazard-striped collar
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = G.paint && G.paint.stripe ? G.paint.stripe : GFX.hazard;
-    ctx.beginPath(); ctx.arc(0, 0, 46, 0, TAU); ctx.stroke();
-    ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = INK_STYLE ? '#1E1A17' : '#0B2547';
-    ctx.beginPath(); ctx.arc(0, 0, 46, 0, TAU); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineWidth = GFX.lineW; ctx.strokeStyle = GFX.ink;
-    ctx.beginPath(); ctx.arc(0, 0, 49.5, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, 0, 42.5, 0, TAU); ctx.stroke();
-    // inner deck with vents
-    ctx.beginPath(); ctx.arc(0, 0, 42, 0, TAU); ctx.fillStyle = GFX.deck; ctx.fill();
-    for (let k = 0; k < 4; k++) {
-      ctx.save();
-      ctx.rotate(Math.PI / 4 + (k * Math.PI) / 2);
-      ctx.translate(31, 0);
-      ctx.fillStyle = GFX.metalDD; ctx.fillRect(-5, -7, 10, 14);
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.2; ctx.strokeRect(-5, -7, 10, 14);
-      ctx.beginPath(); for (let j = -4; j <= 4; j += 3) { ctx.moveTo(-4, j); ctx.lineTo(4, j); } ctx.stroke();
-      ctx.restore();
-    }
-    // facing pointer: a faint gold line from the notch, so where the front points is always readable
-    if (G.state === 'playing') {
-      ctx.save();
-      ctx.strokeStyle = P.gold; ctx.globalAlpha = 0.45; ctx.lineWidth = 2.5 * wtx(); ctx.setLineDash([6, 7]); ctx.lineDashOffset = -G.t * 30;
-      ctx.beginPath(); ctx.moveTo(0, -HULL_R - 34); ctx.lineTo(0, -HULL_R - 150); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 0.55; ctx.fillStyle = P.gold;
-      ctx.beginPath(); ctx.moveTo(0, -HULL_R - 164); ctx.lineTo(-7, -HULL_R - 148); ctx.lineTo(7, -HULL_R - 148); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    // gold notch marks the rig's front so turning is easy to read
-    ctx.beginPath(); ctx.moveTo(0, -HULL_R - 4); ctx.lineTo(-8, -HULL_R + 9); ctx.lineTo(8, -HULL_R + 9); ctx.closePath();
-    ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.5; ctx.stroke();
-    if (G.state === 'playing' || G.state === 'paused') { // Repulse charge: a cyan ring on the deck, glowing when ready
-      const ready = !G.pulseCd;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = ready ? `rgba(168,236,255,${0.6 + Math.sin(t * 6) * 0.3})` : 'rgba(168,236,255,0.35)';
-      ctx.beginPath(); ctx.arc(0, 0, 38, -Math.PI / 2 - rig.angle, -Math.PI / 2 - rig.angle + TAU * (1 - G.pulseCd / (G.pulseMax || PULSE_CD))); ctx.stroke();
-    }
-    if (G.frozenHull) { // frozen by Cryo Beetles
-      ctx.strokeStyle = `rgba(190,235,255,${0.55 + Math.sin(t * 5) * 0.15})`; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.arc(0, 0, HULL_R + 1, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
-      for (let k = 0; k < 10; k++) { const a = k * 0.63; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (HULL_R - 6), Math.sin(a) * (HULL_R - 6)); ctx.lineTo(Math.cos(a + 0.08) * (HULL_R + 6), Math.sin(a + 0.08) * (HULL_R + 6)); ctx.stroke(); }
-    }
-    // damage: cracks appear as the hull weakens
-    const pct = rig.hp / rig.maxHp;
-    if (pct < 0.66) {
-      const cr = seeded(99);
-      ctx.strokeStyle = INK_STYLE ? '#1E1A17' : '#FF8A7A';
-      ctx.lineWidth = 1.6;
-      const n = pct < 0.33 ? 9 : 5;
-      for (let k = 0; k < n; k++) {
-        let a = cr() * TAU;
-        let r = 50 + cr() * 10;
-        ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        for (let j = 0; j < 3; j++) { a += (cr() - 0.5) * 0.25; r += 4 + cr() * 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-    // drill head: toothed gear + auger blades, spinning on its own
-    ctx.save();
-    ctx.rotate(rig.drill);
-    ctx.beginPath();
-    for (let k = 0; k < 32; k++) {
-      const a = (k / 32) * TAU;
-      const r = k % 2 ? 36 : 39.5;
-      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fillStyle = GFX.metalDD; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke();
-    for (let k = 0; k < 3; k++) {
-      ctx.rotate(TAU / 3);
-      ctx.beginPath(); ctx.moveTo(6, -4); ctx.quadraticCurveTo(22, -14, 33, -6); ctx.lineTo(31, 2); ctx.quadraticCurveTo(20, -4, 6, 4); ctx.closePath();
-      ctx.fillStyle = GFX.metalL; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.4)' : 'rgba(234,242,255,0.4)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(12, -3); ctx.quadraticCurveTo(22, -9, 30, -3); ctx.stroke();
-    }
-    ctx.restore();
-    // glowing core
-    const odOn = G.od && G.od.active > 0;
-    const pulse = odOn ? 1.4 + Math.sin(t * 18) * 0.3 : 0.75 + Math.sin(t * 5) * 0.25;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const cgl = ctx.createRadialGradient(0, 0, 2, 0, 0, odOn ? 70 : 30);
-    cgl.addColorStop(0, `${GFX.glow}${0.55 * pulse})`);
-    cgl.addColorStop(1, `${GFX.glow}0)`);
-    ctx.fillStyle = cgl;
-    ctx.beginPath(); ctx.arc(0, 0, odOn ? 70 : 30, 0, TAU); ctx.fill();
-    ctx.restore();
-    ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.fillStyle = GFX.core; ctx.fill();
-    ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
-    ctx.beginPath(); ctx.arc(-3, -3, 3, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fill();
-    // hull health ring
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = P.faint;
-    ctx.beginPath(); ctx.arc(0, 0, HULL_R + 9, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = G.thumbTint || (pct > 0.6 ? P.good : (pct > 0.3 ? P.gold : P.danger)); // picker thumbnails: the rig's colour
-    if (G.thumbTint) ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.arc(0, 0, HULL_R + 9, -Math.PI / 2, -Math.PI / 2 + TAU * pct); ctx.stroke();
-    if (G.thumbTint && G.rigId === 'contractor') { ctx.setLineDash([7, 7]); ctx.lineCap = 'butt'; ctx.strokeStyle = '#1E1A17'; ctx.stroke(); ctx.setLineDash([]); }
-    ctx.lineCap = 'butt';
-    drawBoostLinks();
-    drawPartLinks();
-    G.slots.forEach((s, i) => drawSlot(i));
+    drawTree(); if (G && G.tb !== undefined) drawTreeBeat();
   }
   // turret heads, drawn pointing along +x (rotated to their aim)
-  function drawTurretHead(p) {
-    const lvl = p.lvl;
-    const rec = p.fireT > 0 ? -p.fireT * 30 : 0;
-    const trim = lvl >= 3 ? P.gold : GFX.ink;
-    const L = GFX.lineW;
-    const shape = (fn, fill) => { ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = L; ctx.stroke(); };
-    if (DRAW.part[p.type]) { DRAW.part[p.type](ctx, p, { lvl, t: G ? G.t : 0, recoil: rec, firing: p.fireT > 0, colors: P, world: GFX }); return; }
-    const pimg = lvl >= 3 && THEME_IMG[`part:${p.type}:evo`] ? `part:${p.type}:evo` : `part:${p.type}`;
-    if (THEME_IMG[pimg]) { sprite(pimg, rec * 0.3, 0, 44, Math.PI / 2); return; } // theme pictures face up; parts point along +x
-    if (PARTS[p.type] && PARTS[p.type].field) { drawFieldShape(p); return; }
-    if (NEW_PARTS.includes(p.type)) { drawNewHead(p, rec, shape, lvl >= 3); return; }
-    if (lvl >= 3) { drawEvoHead(p, rec, shape); return; }
-    if (p.type === 'cannon') {
-      const ys = lvl >= 2 ? [-4.5, 4.5] : [0];
-      ys.forEach((y) => {
-        shape(() => ctx.rect(4 + rec, y - 3, 22, 6), GFX.metalL);
-        ctx.fillStyle = GFX.ink; ctx.fillRect(24 + rec, y - 3.5, 3, 7);
-      });
-      shape(() => { ctx.moveTo(-10, -9); ctx.lineTo(8, -8); ctx.lineTo(10, 0); ctx.lineTo(8, 8); ctx.lineTo(-10, 9); ctx.closePath(); }, GFX.metal);
-      ctx.fillStyle = GFX.metalD; ctx.fillRect(-8, -6, 7, 12);
-      if (lvl >= 3) { ctx.strokeStyle = trim; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, -9); ctx.lineTo(8, -8); ctx.stroke(); }
-    } else if (p.type === 'mortar') {
-      shape(() => ctx.arc(-4, 0, 11, 0, TAU), GFX.metal);
-      shape(() => ctx.rect(0 + rec * 0.5, -7, 18, 14), GFX.metalL);
-      ctx.beginPath(); ctx.ellipse(18 + rec * 0.5, 0, 3, 7, 0, 0, TAU); ctx.fillStyle = INK_STYLE ? '#1E1A17' : '#0B2547'; ctx.fill();
-      for (let k = 0; k < lvl + 1; k++) { ctx.beginPath(); ctx.arc(-12, -8 + k * 6, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
-    } else if (p.type === 'zapper') {
-      shape(() => ctx.arc(0, 0, 12, 0, TAU), GFX.metal);
-      ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2;
-      for (let k = 0; k < 2 + lvl; k++) { ctx.beginPath(); ctx.arc(0, 0, 4 + k * 2.4, 0, TAU); ctx.stroke(); }
-      const gl = 0.6 + Math.sin(G.t * 12) * 0.4;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const zg = ctx.createRadialGradient(0, 0, 0, 0, 0, 16); zg.addColorStop(0, `rgba(168,236,255,${0.7 * gl})`); zg.addColorStop(1, 'rgba(168,236,255,0)');
-      ctx.fillStyle = zg; ctx.beginPath(); ctx.arc(0, 0, 16, 0, TAU); ctx.fill(); ctx.restore();
-      ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-    } else if (p.type === 'laser') {
-      shape(() => ctx.rect(-10, -7, 16, 14), GFX.metal);
-      shape(() => ctx.rect(4 + rec, -3.5, 26, 7), GFX.metalL);
-      const ch = p.charge > 0 ? 1 - p.charge / 0.55 : 0;
-      ctx.beginPath(); ctx.arc(31 + rec, 0, 5, 0, TAU); ctx.fillStyle = ch > 0 ? P.danger : GFX.core; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke();
-      if (ch > 0) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        const lg = ctx.createRadialGradient(31, 0, 0, 31, 0, 10 + ch * 16); lg.addColorStop(0, `rgba(255,120,100,${0.8 * ch})`); lg.addColorStop(1, 'rgba(255,120,100,0)');
-        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(31, 0, 10 + ch * 16, 0, TAU); ctx.fill(); ctx.restore();
-      }
-      if (lvl >= 3) { ctx.strokeStyle = trim; ctx.lineWidth = 2; ctx.strokeRect(-10, -7, 16, 14); }
-    } else if (p.type === 'shield') {
-      shape(() => { ctx.arc(-2, 0, 13, -Math.PI / 2, Math.PI / 2); ctx.lineTo(-6, 13); ctx.arc(-6, 0, 13, Math.PI / 2, -Math.PI / 2, true); ctx.closePath(); }, GFX.metal);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(168,236,255,${0.5 + Math.sin(G.t * 6) * 0.2})`; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(-2, 0, 16, -1.2, 1.2); ctx.stroke(); ctx.restore();
-      for (let k = 0; k < lvl; k++) bolt(-8, -6 + k * 6, 1.6);
-    } else if (p.type === 'repair') {
-      shape(() => ctx.rect(-9, -9, 18, 18), GFX.metal);
-      const gl = 0.6 + Math.sin(G.t * 4) * 0.4;
-      ctx.fillStyle = P.good;
-      ctx.globalAlpha = 0.6 + gl * 0.4;
-      ctx.fillRect(-2.5, -7, 5, 14); ctx.fillRect(-7, -2.5, 14, 5);
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(18, -5); ctx.lineTo(22, 2); ctx.stroke();
-      for (let k = 0; k < lvl; k++) bolt(-6 + k * 6, 11, 1.5);
-    } else if (p.type === 'flak') {
-      shape(() => { ctx.moveTo(4 + rec, -5); ctx.lineTo(22 + rec, -8.5); ctx.lineTo(22 + rec, 8.5); ctx.lineTo(4 + rec, 5); ctx.closePath(); }, GFX.metalL);
-      ctx.beginPath(); ctx.ellipse(22 + rec, 0, 2.5, 7.5, 0, 0, TAU); ctx.fillStyle = INK_STYLE ? '#1E1A17' : '#0B2547'; ctx.fill();
-      shape(() => ctx.rect(-10, -9, 15, 18), GFX.metal);
-      for (let k = 0; k < lvl; k++) bolt(-6, -4 + k * 8, 1.6);
-    } else if (p.type === 'frost') {
-      shape(() => ctx.rect(4 + rec * 0.4, -3.5, 16, 7), GFX.metalL);
-      [8, 13, 18].forEach((x) => { ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x + rec * 0.4, -6); ctx.lineTo(x + rec * 0.4, 6); ctx.stroke(); });
-      shape(() => ctx.arc(-3, 0, 11, 0, TAU), INK_STYLE ? '#9ED3E0' : 'rgba(168,236,255,0.35)');
-      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5;
-      for (let k = 0; k < 3; k++) { const a = (k * Math.PI) / 3; ctx.beginPath(); ctx.moveTo(-3 + Math.cos(a) * 6, Math.sin(a) * 6); ctx.lineTo(-3 - Math.cos(a) * 6, -Math.sin(a) * 6); ctx.stroke(); }
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(21 + rec * 0.4, 0, 10 + p.fireT * 20, '190,235,255', 0.5); ctx.restore();
-    } else if (p.type === 'drone') {
-      shape(() => ctx.rect(-12, -12, 24, 24), GFX.metal);
-      ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2; ctx.stroke();
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-3.5, -4.5); ctx.lineTo(-3.5, 4.5); ctx.moveTo(3.5, -4.5); ctx.lineTo(3.5, 4.5); ctx.moveTo(-3.5, 0); ctx.lineTo(3.5, 0); ctx.stroke();
-      for (let k = 0; k < lvl; k++) bolt(-8 + k * 5, -9, 1.4);
-    } else if (p.type === 'magnet') {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let k = 0; k < 2; k++) { const r = 12 + ((G.t * 14 + k * 9) % 18); ctx.strokeStyle = `rgba(255,214,110,${0.5 * (1 - (r - 12) / 18)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(4, 0, r, -1, 1); ctx.stroke(); }
-      ctx.restore();
-      ctx.lineCap = 'butt';
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.arc(-2, 0, 9, Math.PI / 2, -Math.PI / 2); ctx.lineTo(10, -9); ctx.moveTo(-2, 9); ctx.lineTo(10, 9); ctx.stroke();
-      ctx.strokeStyle = GFX.metalL; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.arc(-2, 0, 9, Math.PI / 2, -Math.PI / 2); ctx.lineTo(10, -9); ctx.moveTo(-2, 9); ctx.lineTo(10, 9); ctx.stroke();
-      ctx.fillStyle = P.danger; ctx.fillRect(7, -12.5, 5, 7);
-      ctx.fillStyle = P.cool; ctx.fillRect(7, 5.5, 5, 7);
-    } else if (p.type === 'saw') {
-      shape(() => ctx.rect(-8, -4, 22, 8), GFX.metal);
-      drawSawBlade(20, 0, 10, G.t * 22, GFX.metalL);
-      bolt(-3, 0, 2);
-    } else if (p.type === 'rocket') {
-      shape(() => ctx.rect(-9, -11, 22, 22), GFX.metal);
-      const holes = lvl + 1;
-      for (let k = 0; k < 4; k++) {
-        const x = 4 + (k % 2) * 7;
-        const y = -5 + Math.floor(k / 2) * 10;
-        ctx.beginPath(); ctx.arc(x, y, 3.2, 0, TAU); ctx.fillStyle = k < holes ? P.danger : (INK_STYLE ? '#1E1A17' : '#0B2547'); ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.2; ctx.stroke();
-      }
-      ctx.fillStyle = GFX.hazard; ctx.fillRect(-9, -11, 4, 22);
-    } else if (p.type === 'quake') {
-      const pump = p.fireT > 0 ? -p.fireT * 16 : 0;
-      shape(() => ctx.arc(-3, 0, 12, 0, TAU), GFX.metal);
-      shape(() => ctx.rect(2 + pump, -3, 12, 6), GFX.metalL);
-      shape(() => ctx.rect(12 + pump, -8, 7, 16), GFX.metalD);
-      ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-3, 0, 7, 0, TAU); ctx.stroke();
-    } else if (p.type === 'flame') {
-      shape(() => ctx.arc(-6, 0, 10, 0, TAU), '#C8553D');
-      ctx.fillStyle = GFX.hazard; ctx.fillRect(-10, -2, 8, 4);
-      shape(() => ctx.rect(2 + rec, -3.5, 16, 7), GFX.metalL);
-      shape(() => { ctx.moveTo(17 + rec, -5); ctx.lineTo(23 + rec, -6.5); ctx.lineTo(23 + rec, 6.5); ctx.lineTo(17 + rec, 5); ctx.closePath(); }, GFX.metalD);
-      if (p.fireT > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(28, 0, 12, '255,150,60', 0.8); ctx.restore(); }
-    } else if (p.type === 'grav') {
-      shape(() => ctx.arc(-4, 0, 11, 0, TAU), GFX.metal);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(16, 0, 14, '183,156,255', 0.45 + Math.sin(G.t * 5) * 0.15); ctx.restore();
-      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(6 + k * 5, 0, 2.6, 10 - k * 2.2, 0, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(-4, 0, 4, 0, TAU); ctx.fillStyle = '#B79CFF'; ctx.fill();
-    } else if (p.type === 'booster') {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 20, '255,170,80', 0.4 + Math.sin(G.t * 6) * 0.15); ctx.restore();
-      shape(() => ctx.rect(-9, -11, 18, 22), GFX.metal);
-      ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2;
-      for (let k = -8; k <= 8; k += 4) { ctx.beginPath(); ctx.moveTo(-9, k - 2); ctx.lineTo(9, k + 2); ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fillStyle = '#FFD28A'; ctx.fill();
-    }
+  function drawTurretHead(p) { // every part is drawn by rig/stick.js
+    DRAW.part[p.type](ctx, p, { lvl: p.lvl, t: G ? G.t : 0, recoil: p.fireT > 0 ? -p.fireT * 30 : 0, firing: p.fireT > 0, colors: P, world: GFX });
   }
   function drawSawBlade(x, y, r, rot, fill) {
     ctx.save();
@@ -6589,164 +4924,6 @@
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   }
-  // evolved turret heads: bigger, gold-trimmed, each with its own silhouette
-  function drawEvoHead(p, rec, shape) {
-    const t = G.t;
-    const gold = P.gold;
-    const dark = INK_STYLE ? '#1E1A17' : '#0B2547';
-    if (p.type === 'cannon') { // Gatling Rig: 4 spinning barrels
-      const sp = p.spin || 0;
-      const bars = [0, 1, 2, 3].map((k) => ({ y: Math.sin(sp + (k * Math.PI) / 2) * 6, z: Math.cos(sp + (k * Math.PI) / 2) })).sort((a, b) => a.z - b.z);
-      bars.forEach((b) => shape(() => ctx.rect(4 + rec * 0.3, b.y - 2.3, 28, 4.6), b.z > 0 ? GFX.metalL : GFX.metalD));
-      shape(() => ctx.rect(9 + rec * 0.3, -9, 4, 18), gold);
-      shape(() => ctx.rect(27 + rec * 0.3, -9, 4, 18), gold);
-      shape(() => { ctx.moveTo(-13, -12); ctx.lineTo(8, -10); ctx.lineTo(10, 0); ctx.lineTo(8, 10); ctx.lineTo(-13, 12); ctx.closePath(); }, GFX.metal);
-      shape(() => ctx.arc(-5, 0, 6.5, 0, TAU), gold);
-      shape(() => ctx.arc(-5, 0, 2.4, 0, TAU), GFX.metalDD);
-    } else if (p.type === 'mortar') { // Carpet Bomber: triple tubes
-      shape(() => ctx.rect(-13, -16, 17, 32), GFX.metal);
-      [-10, 0, 10].forEach((y, k) => {
-        const r2 = rec * (k === 1 ? 0.5 : 0.3);
-        shape(() => ctx.rect(r2, y - 4, 20, 8), GFX.metalL);
-        ctx.beginPath(); ctx.ellipse(20 + r2, y, 2.4, 4, 0, 0, TAU); ctx.fillStyle = dark; ctx.fill();
-      });
-      ctx.strokeStyle = gold; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(9, -15); ctx.lineTo(9, 15); ctx.stroke();
-      for (let k = 0; k < 3; k++) bolt(-8, -10 + k * 10, 1.9);
-    } else if (p.type === 'zapper') { // Storm Coil: orbiting charge balls
-      shape(() => ctx.arc(0, 0, 14, 0, TAU), GFX.metal);
-      ctx.strokeStyle = gold; ctx.lineWidth = 2;
-      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(0, 0, 4 + k * 2.6, 0, TAU); ctx.stroke(); }
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(0, 0, 24, '168,236,255', 0.55 + Math.sin(t * 13) * 0.25);
-      for (let k = 0; k < 3; k++) {
-        const a = t * 5 + (k * TAU) / 3;
-        const ox = Math.cos(a) * 18;
-        const oy = Math.sin(a) * 18;
-        glow(ox, oy, 8, '168,236,255', 0.9);
-        if (Math.random() < 0.3) {
-          ctx.strokeStyle = 'rgba(200,245,255,0.8)'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ox * 0.5 + rand(-4, 4), oy * 0.5 + rand(-4, 4)); ctx.lineTo(ox, oy); ctx.stroke();
-        }
-      }
-      ctx.restore();
-      for (let k = 0; k < 3; k++) { const a = t * 5 + (k * TAU) / 3; ctx.beginPath(); ctx.arc(Math.cos(a) * 18, Math.sin(a) * 18, 2.8, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill(); }
-      ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-    } else if (p.type === 'shield') { // Bulwark: big dome with twin energy arcs
-      shape(() => { ctx.arc(-4, 0, 17, -Math.PI / 2, Math.PI / 2); ctx.lineTo(-10, 17); ctx.arc(-10, 0, 17, Math.PI / 2, -Math.PI / 2, true); ctx.closePath(); }, GFX.metal);
-      ctx.strokeStyle = gold; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(-4, 0, 17, -Math.PI / 2 + 0.25, Math.PI / 2 - 0.25); ctx.stroke();
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      [21, 27].forEach((r, k) => {
-        ctx.strokeStyle = `rgba(168,236,255,${0.6 - k * 0.2 + Math.sin(t * 6 + k) * 0.15})`; ctx.lineWidth = 3.5 - k;
-        ctx.beginPath(); ctx.arc(-4, 0, r, -1.25, 1.25); ctx.stroke();
-      });
-      ctx.restore();
-      for (let k = 0; k < 3; k++) bolt(-11, -8 + k * 8, 1.7);
-    } else if (p.type === 'laser') { // Sun Lance: forked barrel with a plasma ball
-      shape(() => { for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; const fn = k ? 'lineTo' : 'moveTo'; ctx[fn](-4 + Math.cos(a) * 11, Math.sin(a) * 11); } ctx.closePath(); }, GFX.metal);
-      shape(() => ctx.rect(5 + rec, -9, 28, 4.5), GFX.metalL);
-      shape(() => ctx.rect(5 + rec, 4.5, 28, 4.5), GFX.metalL);
-      shape(() => ctx.rect(29 + rec, -10, 5, 6.5), gold);
-      shape(() => ctx.rect(29 + rec, 3.5, 5, 6.5), gold);
-      const ch = p.charge > 0 ? 1 - p.charge / 0.55 : 0.35 + Math.sin(t * 6) * 0.15;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(22 + rec, 0, 10 + ch * 16, '255,190,90', 0.9);
-      ctx.restore();
-      ctx.beginPath(); ctx.arc(22 + rec, 0, 3 + ch * 2.5, 0, TAU); ctx.fillStyle = '#FFF6D8'; ctx.fill();
-    } else if (p.type === 'repair') { // Nanoforge: twin arms + pulsing green field
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(0, 0, 26, '143,227,168', 0.35 + Math.sin(t * 4) * 0.15);
-      ctx.restore();
-      shape(() => ctx.rect(-12, -12, 24, 24), GFX.metal);
-      ctx.fillStyle = P.good;
-      ctx.fillRect(-3.5, -9, 7, 18); ctx.fillRect(-9, -3.5, 18, 7);
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2;
-      [-1, 1].forEach((s) => { ctx.beginPath(); ctx.moveTo(10, s * 6); ctx.lineTo(19, s * 11); ctx.lineTo(24, s * 4); ctx.stroke(); });
-      [[-12, -12], [12, -12], [-12, 12], [12, 12]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 2.6, 0, TAU); ctx.fillStyle = gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); });
-    } else if (p.type === 'flak') { // Hailstorm: three flared barrels in a fan
-      [-0.32, 0.32, 0].forEach((a) => {
-        ctx.save(); ctx.rotate(a);
-        shape(() => { ctx.moveTo(4 + rec, -4); ctx.lineTo(24 + rec, -7.5); ctx.lineTo(24 + rec, 7.5); ctx.lineTo(4 + rec, 4); ctx.closePath(); }, GFX.metalL);
-        ctx.beginPath(); ctx.ellipse(24 + rec, 0, 2.2, 6.5, 0, 0, TAU); ctx.fillStyle = dark; ctx.fill();
-        ctx.restore();
-      });
-      shape(() => ctx.rect(-12, -12, 17, 24), GFX.metal);
-      ctx.strokeStyle = gold; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(5, -12); ctx.lineTo(5, 12); ctx.stroke();
-      for (let k = 0; k < 3; k++) bolt(-7, -8 + k * 8, 1.8);
-    } else if (p.type === 'magnet') { // Ore Siphon: double gold magnet with a swirl of ore
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(6, 0, 26, '255,210,110', 0.4 + Math.sin(t * 5) * 0.12); ctx.restore();
-      [[11, 12], [6, 8]].forEach(([r, w], k) => {
-        ctx.strokeStyle = GFX.ink; ctx.lineWidth = w + 3;
-        ctx.beginPath(); ctx.arc(-2, 0, r, Math.PI / 2, -Math.PI / 2); ctx.lineTo(12, -r); ctx.moveTo(-2, r); ctx.lineTo(12, r); ctx.stroke();
-        ctx.strokeStyle = k ? GFX.metalL : gold; ctx.lineWidth = w;
-        ctx.beginPath(); ctx.arc(-2, 0, r, Math.PI / 2, -Math.PI / 2); ctx.lineTo(12, -r); ctx.moveTo(-2, r); ctx.lineTo(12, r); ctx.stroke();
-      });
-      for (let k = 0; k < 3; k++) { const a = t * 4 + (k * TAU) / 3; drawOreGem(18 + Math.cos(a) * 6, Math.sin(a) * 10, a, 0.55); }
-    } else if (p.type === 'frost') { // Cryo Storm: twin tanks and a big ice crystal
-      shape(() => ctx.rect(6 + rec * 0.4, -4.5, 18, 9), GFX.metalL);
-      [-8, 8].forEach((y) => shape(() => ctx.arc(-4, y, 8, 0, TAU), INK_STYLE ? '#9ED3E0' : 'rgba(168,236,255,0.35)'));
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(25 + rec * 0.4, 0, 16 + p.fireT * 20, '190,235,255', 0.7); ctx.restore();
-      ctx.save(); ctx.translate(25 + rec * 0.4, 0); ctx.rotate(t * 1.5);
-      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
-      for (let k = 0; k < 3; k++) { const a = (k * Math.PI) / 3; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.lineTo(-Math.cos(a) * 7, -Math.sin(a) * 7); ctx.stroke(); }
-      ctx.restore();
-      ctx.strokeStyle = gold; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(6, 6); ctx.stroke();
-    } else if (p.type === 'drone') { // Drone Hive: hexagonal hive with three bay lights
-      shape(() => { for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + Math.PI / 6; const fn = k ? 'lineTo' : 'moveTo'; ctx[fn](Math.cos(a) * 14, Math.sin(a) * 14); } ctx.closePath(); }, GFX.metal);
-      ctx.strokeStyle = gold; ctx.lineWidth = 2.5; ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + Math.PI / 6; const fn = k ? 'lineTo' : 'moveTo'; ctx[fn](Math.cos(a) * 9, Math.sin(a) * 9); } ctx.closePath(); ctx.stroke();
-      for (let k = 0; k < 3; k++) {
-        const a = (k * TAU) / 3 + t;
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(Math.cos(a) * 5, Math.sin(a) * 5, 6, '255,210,110', 0.8); ctx.restore();
-      }
-    } else if (p.type === 'saw') { // Buzzsaw Ring: twin big blades
-      shape(() => { ctx.moveTo(-10, -5); ctx.lineTo(16, -12); ctx.lineTo(16, 12); ctx.lineTo(-10, 5); ctx.closePath(); }, GFX.metal);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(20, 0, 26, '255,200,90', 0.3); ctx.restore();
-      drawSawBlade(20, -10, 11, t * 26, gold);
-      drawSawBlade(20, 10, 11, -t * 26, gold);
-      bolt(-4, 0, 2.2);
-    } else if (p.type === 'quake') { // Seismic Hammer
-      const pump = p.fireT > 0 ? -p.fireT * 20 : 0;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 26 + p.fireT * 30, '255,190,80', 0.35 + p.fireT); ctx.restore();
-      shape(() => ctx.arc(-4, 0, 14, 0, TAU), GFX.metal);
-      shape(() => ctx.rect(2 + pump, -4, 14, 8), GFX.metalL);
-      shape(() => ctx.rect(14 + pump, -12, 10, 24), gold);
-      ctx.strokeStyle = GFX.hazard; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(-4, 0, 8, 0, TAU); ctx.stroke();
-    } else if (p.type === 'flame') { // Inferno: twin gold tanks and a wide nozzle
-      shape(() => ctx.arc(-8, -6, 7, 0, TAU), gold);
-      shape(() => ctx.arc(-8, 6, 7, 0, TAU), gold);
-      shape(() => ctx.rect(-2, -4.5, 20, 9), GFX.metalL);
-      shape(() => { ctx.moveTo(17, -6); ctx.lineTo(26, -9); ctx.lineTo(26, 9); ctx.lineTo(17, 6); ctx.closePath(); }, GFX.metalD);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(30, 0, 18, '255,120,40', 0.5 + (p.fireT > 0 ? 0.4 : 0) + Math.sin(t * 9) * 0.1); ctx.restore();
-    } else if (p.type === 'grav') { // Singularity: gold coils around a black-hole core
-      shape(() => ctx.arc(-4, 0, 13, 0, TAU), GFX.metal);
-      for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(7 + k * 6, 0, 3, 13 - k * 2.5, 0, 0, TAU); ctx.fillStyle = gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4; ctx.stroke(); }
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(24, 0, 22, '183,156,255', 0.6 + Math.sin(t * 6) * 0.2); ctx.restore();
-      ctx.beginPath(); ctx.arc(24, 0, 5, 0, TAU); ctx.fillStyle = '#0A0614'; ctx.fill(); ctx.strokeStyle = '#E2D4FF'; ctx.lineWidth = 1.5; ctx.stroke();
-    } else if (p.type === 'booster') { // Reactor Core: spinning fins around a hot core
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 28, '255,180,80', 0.55 + Math.sin(t * 8) * 0.15); ctx.restore();
-      shape(() => ctx.arc(0, 0, 13, 0, TAU), GFX.metal);
-      for (let k = 0; k < 3; k++) {
-        const a = t * 3 + (k * TAU) / 3;
-        ctx.save(); ctx.rotate(a);
-        shape(() => { ctx.moveTo(5, -3); ctx.lineTo(16, -5); ctx.lineTo(16, 5); ctx.lineTo(5, 3); ctx.closePath(); }, gold);
-        ctx.restore();
-      }
-      ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, TAU); ctx.fillStyle = '#FFF2C8'; ctx.fill();
-    } else if (p.type === 'rocket') { // Swarm Battery: 3x2 tubes in a gold frame
-      shape(() => ctx.rect(-10, -14, 26, 28), GFX.metal);
-      for (let k = 0; k < 6; k++) {
-        const x = 0 + (k % 2) * 9;
-        const y = -9 + Math.floor(k / 2) * 9;
-        ctx.beginPath(); ctx.arc(x, y, 3.3, 0, TAU); ctx.fillStyle = P.danger; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.2; ctx.stroke();
-      }
-      ctx.strokeStyle = gold; ctx.lineWidth = 3; ctx.strokeRect(-10, -14, 26, 28);
-    }
-  }
   function drawVents() {
     if (!G.site || !G.site.vents) return;
     ventSpots().forEach((v, k) => {
@@ -6757,7 +4934,7 @@
       ctx.save();
       ctx.translate(v.x, v.y);
       // rocky crater rim
-      ctx.fillStyle = INK_STYLE ? '#4A403A' : 'rgba(40,22,40,0.85)';
+      ctx.fillStyle = '#4A403A';
       ctx.beginPath();
       for (let j = 0; j < 14; j++) { const a = (j / 14) * TAU; const rr = 31 + Math.sin(j * 2.7 + k) * 3; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr * 0.72); }
       ctx.closePath(); ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.stroke();
@@ -6884,7 +5061,7 @@
       drawFieldShape(f);
       ctx.restore();
       if (f.type === 'barricade' && !down && f.hp < f.maxHp) {
-        ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.5)' : 'rgba(6,20,44,0.6)'; ctx.fillRect(f.x - 26, f.y + 24, 52, 5);
+        ctx.fillStyle = 'rgba(30,26,23,0.5)'; ctx.fillRect(f.x - 26, f.y + 24, 52, 5);
         ctx.fillStyle = f.hitT > 0 ? P.danger : P.good; ctx.fillRect(f.x - 26, f.y + 24, 52 * (f.hp / f.maxHp), 5);
       }
       if (f.lvl >= 3) drawStar(f.x, f.y - 26, 6);
@@ -7000,7 +5177,7 @@
         ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(9, -9); ctx.lineTo(-9, 9); ctx.stroke();
         [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach(([x, y], j) => {
           ctx.beginPath(); ctx.ellipse(x, y, 6, 2, G.t * 40 + j, 0, TAU);
-          ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.35)' : 'rgba(234,242,255,0.4)'; ctx.fill();
+          ctx.fillStyle = 'rgba(30,26,23,0.35)'; ctx.fill();
         });
         ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fillStyle = p.lvl >= 3 ? P.gold : GFX.metalL; ctx.fill();
         ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.6; ctx.stroke();
@@ -7018,12 +5195,7 @@
     });
   }
   function drawMount() {
-    if (window.STICK) { const K = window.STICK; K.pen(ctx, 1.6, K.INK); K.circ(ctx, 0, 0, 7, '#B08860'); K.circ(ctx, 0, 0, 3, '#8A5A3B'); return; }
-    ctx.beginPath();
-    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU + Math.PI / 8; const fn = k ? 'lineTo' : 'moveTo'; ctx[fn](Math.cos(a) * 17, Math.sin(a) * 17); }
-    ctx.closePath();
-    ctx.fillStyle = GFX.metalDD; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = GFX.lineW; ctx.stroke();
-    for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU + Math.PI / 4; bolt(Math.cos(a) * 12, Math.sin(a) * 12, 1.6); }
+    const K = window.STICK; K.pen(ctx, 1.6, K.INK); K.circ(ctx, 0, 0, 7, '#B08860'); K.circ(ctx, 0, 0, 3, '#8A5A3B');
   }
   function evoAura(p) {
     ctx.save();
@@ -7043,27 +5215,7 @@
   function partIcon(type, lvl, px = 112) {
     const key = `${type}|${lvl}`;
     if (iconCache[key]) return iconCache[key];
-    if (window.STICK) return (iconCache[key] = stickPartIcon(type, lvl, px));
-    const c = document.createElement('canvas');
-    c.width = px;
-    c.height = px;
-    const keepCtx = ctx;
-    const keepG = G;
-    ctx = c.getContext('2d');
-    G = demoRig;
-    ctx.lineJoin = 'round';
-    ctx.translate(px / 2, px / 2);
-    ctx.scale(px / 64, px / 64);
-    const part = { type, lvl, fireT: 0, charge: 0, spin: 0.4, evoT: 0 };
-    if (lvl >= 3) evoAura(part);
-    ctx.rotate(-Math.PI / 4);
-    drawMount();
-    ctx.translate(-4, 0);
-    drawTurretHead(part);
-    ctx = keepCtx;
-    G = keepG;
-    iconCache[key] = c.toDataURL();
-    return iconCache[key];
+    return (iconCache[key] = stickPartIcon(type, lvl, px));
   }
   // Tree's Company: the part drawn big and upright (no metal mount), trimmed to its own outline and fitted to the card,
   // on a wobbly ink circle of paper; evolved parts get a little gold star
@@ -7102,7 +5254,7 @@
     ctx.rotate(rot);
     ctx.scale(s, s);
     ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, -1); ctx.lineTo(0, 7); ctx.lineTo(-5, -1); ctx.closePath();
-    ctx.fillStyle = INK_STYLE ? GFX.crystal : '#FFE28A'; ctx.fill();
+    ctx.fillStyle = GFX.crystal; ctx.fill();
     ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4 / s + 0.4; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, -1); ctx.lineTo(0, 0); ctx.closePath();
     ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill();
@@ -7161,7 +5313,7 @@
         ctx.lineWidth = 3; ctx.strokeStyle = P.outline; ctx.stroke();
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, TAU); ctx.strokeStyle = '#FFF1B8'; ctx.lineWidth = 2; ctx.stroke();
       } else {
-        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = INK_STYLE ? '#2A2420' : '#0B2547'; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = '#2A2420'; ctx.fill();
         ctx.lineWidth = 3.5; ctx.strokeStyle = col; ctx.stroke();
         // countdown ring
         ctx.beginPath(); ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, left / d.life));
@@ -7181,12 +5333,11 @@
     if (!G.ore.length) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    G.ore.forEach((o) => glow(o.x, o.y, 12, INK_STYLE ? '120,230,220' : '255,226,138', 0.55));
+    G.ore.forEach((o) => glow(o.x, o.y, 12, '120,230,220', 0.55));
     ctx.restore();
     G.ore.forEach((o) => drawOreGem(o.x, o.y, o.rot, 1));
   }
   function odPos() { const r = W < 640 ? 46 : 52; return { x: r + 24, y: H - r - 38, r }; }
-  // the Overdrive button: three gauge segments; spending empties all of them
   // Tree's Company: a small acorn purse in the corner instead of the Photosynthesis button
   function drawPurse() {
     const K = window.STICK;
@@ -7207,64 +5358,6 @@
     ctx.strokeText(t, x + 28, y + 1); ctx.fillStyle = K.INK; ctx.fillText(t, x + 28, y + 1);
     ctx.restore();
   }
-  function drawOverdrive() {
-    if (window.STICK) { if (G.state === 'playing') drawPurse(); return; }
-    if (G.state !== 'playing') return;
-    const o = odPos();
-    const od = G.od;
-    const tier = odTier();
-    ctx.save();
-    if (G.odGhost && !tier) ctx.globalAlpha = 0.3; // an enemy is behind the button: let it show through
-    ctx.translate(o.x, o.y);
-    if (tier && !(od.active > 0)) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      glow(0, 0, o.r + 26 + Math.sin(G.t * 6) * 6, tier === 3 ? '255,90,110' : '255,190,80', 0.5);
-      ctx.restore();
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(4, 5, o.r, 0, TAU); ctx.fill();
-    const dg = ctx.createRadialGradient(-o.r * 0.3, -o.r * 0.3, 4, 0, 0, o.r);
-    dg.addColorStop(0, INK_STYLE ? '#6B5A4C' : '#2A62A3'); dg.addColorStop(1, INK_STYLE ? '#3A2A22' : '#123665');
-    ctx.beginPath(); ctx.arc(0, 0, o.r, 0, TAU); ctx.fillStyle = dg; ctx.fill();
-    const fg = INK_STYLE ? '#FFF2DC' : '#EAF2FF';
-    ctx.strokeStyle = tier ? OD_COL[tier] : fg; ctx.lineWidth = tier ? 3.5 : 2.5; ctx.stroke();
-    ctx.lineCap = 'round';
-    for (let k = 1; k <= 3; k++) {
-      const a0 = -Math.PI / 2 + ((k - 1) * TAU) / 3 + 0.1;
-      const a1 = -Math.PI / 2 + (k * TAU) / 3 - 0.1;
-      const f = clamp((od.charge - odT(k - 1)) / (odT(k) - odT(k - 1)), 0, 1);
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = 'rgba(255,255,255,0.13)';
-      ctx.beginPath(); ctx.arc(0, 0, o.r - 10, a0, a1); ctx.stroke();
-      if (f > 0) {
-        ctx.strokeStyle = OD_COL[k];
-        ctx.lineWidth = 8 + (od.pulse > 0 && f < 1 ? 2 : 0);
-        ctx.beginPath(); ctx.arc(0, 0, o.r - 10, a0, a0 + (a1 - a0) * f); ctx.stroke();
-      }
-    }
-    ctx.lineCap = 'butt';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (od.active > 0) {
-      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(0, 0, o.r - 20, -Math.PI / 2, -Math.PI / 2 + TAU * (od.active / od.max)); ctx.stroke();
-      ctx.fillStyle = OD_COL[od.tier]; ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif";
-      ctx.fillText(OD[od.tier].short, 0, -6);
-      ctx.fillStyle = fg; ctx.font = "700 19px 'Big Shoulders Stencil Display', sans-serif";
-      ctx.fillText(`${Math.ceil(od.active)}s`, 0, 10);
-    } else if (tier) {
-      ctx.fillStyle = OD_COL[tier]; ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif";
-      ctx.fillText(OD[tier].short, 0, -6);
-      ctx.fillStyle = fg; ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif";
-      ctx.fillText(tier < 3 ? 'TAP · or save' : 'TAP!', 0, 10);
-    } else {
-      ctx.fillStyle = fg; ctx.globalAlpha = 0.75; ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif";
-      ctx.fillText('OVERDRIVE', 0, -6);
-      ctx.font = "500 10px 'Shantell Sans', sans-serif";
-      ctx.fillText(`ore ${od.charge}/${odT(1)}`, 0, 9);
-      ctx.globalAlpha = 1;
-    }
-    ctx.restore();
-  }
   function drawSlot(i) {
     const s = G.slots[i];
     const pos = slotWorld(i);
@@ -7272,7 +5365,7 @@
     ctx.save();
     ctx.translate(pos.x, pos.y);
     if (!s.open) {
-      if (window.STICK && G.state === 'playing') { ctx.restore(); return; } // Tree's Company: locks only between waves
+      if (G.state === 'playing') { ctx.restore(); return; } // Tree's Company: locks only between waves
       ctx.globalAlpha = 0.6;
       ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fillStyle = GFX.metalDD; ctx.fill();
       ctx.strokeStyle = P.soft; ctx.lineWidth = 1.5; ctx.stroke();
@@ -7293,7 +5386,6 @@
       ctx.strokeStyle = act === 'upgrade' ? P.good : P.gold; ctx.lineWidth = 3; ctx.stroke();
     }
     if (s.part && s.part.lvl >= 3) evoAura(s.part);
-    if (s.part && G.od && G.od.active > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 30, '255,150,60', 0.35 + Math.sin(G.t * 20) * 0.1); ctx.restore(); }
     ctx.save();
     ctx.rotate(pos.a);
     drawMount();
@@ -7315,7 +5407,7 @@
           const label = `LINK · ${names.join(' + ')}`;
           const w = ctx.measureText(label).width + 12;
           const bh = 20 * wtx();
-          ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
+          ctx.fillStyle = 'rgba(30,26,23,0.85)';
           ctx.fillRect(ox - w / 2, oy - bh / 2, w, bh);
           ctx.strokeStyle = P.cool; ctx.lineWidth = 1.5; ctx.strokeRect(ox - w / 2, oy - bh / 2, w, bh);
           ctx.fillStyle = P.cool; ctx.fillText(label, ox, oy + 1);
@@ -7330,7 +5422,6 @@
     ctx.rotate(p.dispA === null || p.dispA === undefined ? pos.a : p.dispA);
     drawTurretHead(p);
     ctx.restore();
-    if (G.state === 'playing' || G.state === 'paused') drawHeat(p);
     // level pips
     if (p.lvl >= 3) drawStar(0, -26, 6.5);
     else for (let k = 0; k < p.lvl; k++) { ctx.beginPath(); ctx.arc(-3 * (p.lvl - 1) + k * 6, -24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
@@ -7342,42 +5433,10 @@
     }
     ctx.restore();
   }
-  // enemy silhouettes: a two-tone sticker outline (dark rim, warm fill) baked once per sprite,
-  // so enemies read clearly against the terrain in both art styles
-  const outlineCache = {};
-  function enemyOutline(key) {
-    if (outlineCache[key] !== undefined) return outlineCache[key];
-    if (THEME_IMG[key]) return (outlineCache[key] = null); // theme pictures bring their own outline
-    const sp = window.MM.SVGs.getSprite(key);
-    if (!sp || !sp.ready) return null;
-    const src = sp.canvas;
-    const w = src.width;
-    const h = src.height;
-    const pad = Math.ceil(w * 0.075);
-    const c = document.createElement('canvas');
-    c.width = w + pad * 2; c.height = h + pad * 2;
-    const x = c.getContext('2d');
-    const tmp = document.createElement('canvas');
-    tmp.width = c.width; tmp.height = c.height;
-    const t = tmp.getContext('2d');
-    const stamp = (r, col) => {
-      t.globalCompositeOperation = 'source-over';
-      t.clearRect(0, 0, tmp.width, tmp.height);
-      for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; t.drawImage(src, pad + Math.cos(a) * r, pad + Math.sin(a) * r); }
-      t.globalCompositeOperation = 'source-in';
-      t.fillStyle = col;
-      t.fillRect(0, 0, tmp.width, tmp.height);
-      x.drawImage(tmp, 0, 0);
-    };
-    stamp(pad, INK_STYLE ? '#1E1A17' : '#061630');
-    stamp(pad * 0.6, INK_STYLE ? '#FFF2DC' : '#FF7A66');
-    outlineCache[key] = { c, k: c.width / w };
-    return outlineCache[key];
-  }
   function drawEnemies() {
     // phones zoom the world way out, so enemy art is drawn up to 30% bigger there (hit sizes don't change)
-    const vk = window.STICK ? clamp(0.62 / VS(), 1, 1.45) : clamp(0.5 / VS(), 1, 1.3); // Tree's Company: people read bigger on phones
-    if (window.STICK) drawFlops(vk);
+    const vk = clamp(0.62 / VS(), 1, 1.45); // Tree's Company: people read bigger on phones
+    drawFlops(vk);
     if (G.wreck) { // a dark smoky glow under the dying boss
       const w = G.wreck.e; const u = G.wreck.t / G.wreck.dur;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -7389,22 +5448,10 @@
       if (e.under) { // tunnelling: a rolling mound of dirt
         ctx.save(); ctx.translate(e.x, e.y);
         ctx.fillStyle = P.shadow; ctx.beginPath(); ctx.ellipse(0, 8, d.r * 1.1, d.r * 0.4, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = INK_STYLE ? '#8A5A35' : '#4A6E9E';
+        ctx.fillStyle = '#8A5A35';
         for (let k = 0; k < 6; k++) { const a = k * 1.05 + G.t * 3; ctx.beginPath(); ctx.arc(Math.cos(a) * d.r * 0.45, Math.sin(a) * d.r * 0.25, d.r * 0.32, 0, TAU); ctx.fill(); }
         ctx.strokeStyle = P.danger; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.lineDashOffset = -G.t * 30;
         ctx.beginPath(); ctx.arc(0, 0, d.r * 0.9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-        ctx.restore();
-        return;
-      }
-      if (d.egg && !DRAW.enemy[e.type]) { // Brood egg: a glowing sac that pulses faster as it gets ready to hatch
-        const k = Math.min(1, (e.life || 0) / 3.2);
-        const pulse = 1 + Math.sin(G.t * (6 + k * 14)) * 0.06 * (1 + k);
-        ctx.save(); ctx.translate(e.x, e.y); ctx.scale(pulse, pulse);
-        ctx.globalCompositeOperation = 'lighter'; glow(0, 0, d.r * 2, '255,200,90', 0.25 + k * 0.3); ctx.globalCompositeOperation = 'source-over';
-        ctx.beginPath(); ctx.ellipse(0, 0, d.r * 0.85, d.r, 0, 0, TAU);
-        ctx.fillStyle = e.flash > 0 ? '#FFFFFF' : '#F0C9E0'; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2.4; ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(-3, -4, d.r * 0.3, d.r * 0.4, -0.4, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
-        ctx.strokeStyle = '#AE5470'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-6, 6); ctx.quadraticCurveTo(0, 0, 5, 8); ctx.stroke();
         ctx.restore();
         return;
       }
@@ -7419,7 +5466,7 @@
       }
       const size = d.r * (d.boss ? 2.8 : 3.15) * (d.boss ? 1 : vk) * (e.giant ? 1.35 : 1);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
-      const squash = (1 + walk * 0.06) * (window.STICK && e.flash > 0 ? 1 - Math.min(1, e.flash / 0.12) * (d.boss ? 0.06 : 0.16) : 1); // a hit squashes them flat for a moment
+      const squash = (1 + walk * 0.06) * (e.flash > 0 ? 1 - Math.min(1, e.flash / 0.12) * (d.boss ? 0.06 : 0.16) : 1); // a hit squashes them flat for a moment
       const face = e.x > 0 ? -1 : 1; // they always head for the rig
       let ox = e.kx || 0;
       let oy = (e.ky || 0) - Math.abs(walk) * 2.5;
@@ -7440,13 +5487,7 @@
       ctx.translate(e.x + ox, e.y + oy);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(0, d.r * 0.85 - oy, d.r * 0.95, d.r * 0.32, 0, 0, TAU); ctx.fill();
-      if (!window.STICK && !e.elite && !d.boss && !d.loot && !d.crate) { // a warm underglow so enemies pop off the line-art terrain (gold in a Gold Vein wave)
-        const gv = G.event === 'gold';
-        // Ink & Grit: multiply darkens, which hides gold on sand, so the Gold Vein glow paints normally there
-        ctx.save(); ctx.globalCompositeOperation = INK_STYLE ? (gv ? 'source-over' : 'multiply') : 'lighter';
-        glow(0, 0, d.r * (gv ? 2 : 1.7) * (e.giant ? 1.35 : 1), gv ? (INK_STYLE ? '255,190,40' : '255,205,80') : INK_STYLE ? '200,80,60' : '255,95,75', gv ? (INK_STYLE ? 0.5 : 0.32) : INK_STYLE ? 0.22 : 0.2);
-        ctx.restore();
-      }
+
       if (e.elite || d.loot) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         glow(0, 0, d.r * 1.9, '255,200,70', 0.45 + Math.sin(G.t * 6 + e.id) * 0.12);
@@ -7459,7 +5500,7 @@
         const col = { swift: '#FFE070', armored: '#C9D6E8', regen: '#8FE3A8', splitter: '#FF9AE0' }[e.affix];
         ctx.save();
         ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.8)' : 'rgba(6,20,44,0.8)';
+        ctx.fillStyle = 'rgba(30,26,23,0.8)';
         ctx.beginPath(); ctx.arc(0, -d.r - 14, 9, 0, TAU); ctx.fill();
         ctx.fillStyle = col; ctx.fillText(ico, 0, -d.r - 13);
         ctx.restore();
@@ -7471,7 +5512,7 @@
         ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, 0, d.r * 2.2, 0, TAU); ctx.fill(); ctx.restore();
       }
       const rise = Math.min(1, e.spawnT * 3);
-      const dc = DRAW.enemy[e.type] && !d.crate && dioLive() ? window.DIO.cell(!!d.boss) : null;
+      const dc = !d.crate && dioLive() ? window.DIO.cell(!!d.boss) : null;
       if (dc) { // 3D page: draw this person into the shared atlas and stand them up on the page
         const half = size * 0.85, kk = (dc.s - 4) / (2 * half), g = dc.g;
         g.save(); g.beginPath(); g.rect(dc.x + 2, dc.y + 2, dc.s - 4, dc.s - 4); g.clip();
@@ -7482,15 +5523,7 @@
         window.DIO.standee(dc, f.x, f.y, 2 * half * VS(), d.r * 0.85 * VS());
       } else {
       ctx.scale(face / squash, squash);
-      if (DRAW.enemy[e.type]) DRAW.enemy[e.type](ctx, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
-      else if (d.crate) drawCrate(e, size);
-      else if (DRAW.enemy[e.type]) DRAW.enemy[e.type](ctx, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
-      else {
-        const key = 'enemy:' + (ENEMY_SPRITE[e.type] || e.type);
-        const ol = enemyOutline(key);
-        if (ol) { const s2 = size * rise * ol.k; ctx.drawImage(ol.c, -s2 / 2, -s2 / 2, s2, s2); }
-        sprite(key, 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
-      }
+      DRAW.enemy[e.type](ctx, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
       }
       ctx.restore();
       if (e.shell && rise >= 1) drawShell(e, size);
@@ -7511,7 +5544,7 @@
         ctx.beginPath(); ctx.arc(e.x, e.y, d.r + 6 + Math.sin(G.t * 30) * 3, 0, TAU); ctx.stroke();
       }
       if (!d.boss && e.hp < e.maxHp) {
-        ctx.fillStyle = INK_STYLE ? 'rgba(30,26,23,0.5)' : 'rgba(6,20,44,0.6)'; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2, 4);
+        ctx.fillStyle = 'rgba(30,26,23,0.5)'; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2, 4);
         ctx.fillStyle = P.danger; ctx.fillRect(e.x - d.r, e.y - d.r - 10, d.r * 2 * (e.hp / e.maxHp), 4);
       }
     });
@@ -7576,7 +5609,7 @@
     ctx.closePath(); ctx.fill();
     ctx.restore();
     if (G.state === 'playing' && !(G.hitStop > 0) && Math.random() < 0.25 + near * 0.4) G.fx.push({ x: fx, y: fy, vx: rand(-60, 60), vy: rand(-90, -10), life: 0.2, max: 0.25, col: '#FFC860', size: 2, kind: 'spark' });
-    if (!window.STICK && G.state === 'playing' && near > 0.15) tapCue(e.x, e.y, size * 0.45, '#FF9A4A', near > 0.5, near > 0.4);
+
   }
   // Shellback armour: a faceted crystal dome over the shell, with a tap ripple
   function drawShell(e, size) {
@@ -7599,27 +5632,6 @@
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.16, r * 0.07, -0.6, 0, TAU); ctx.fill();
     ctx.restore();
     if (G.state === 'playing') tapCue(e.x, e.y, size * 0.45, '#8FE3FF', true, false);
-  }
-  // supply crate: a hazard-striped box under a parachute, blinking as it is about to vanish
-  function drawCrate(e, size) {
-    const h = (e.drop || 0) * 60;
-    const s2 = size * 0.42;
-    const blink = e.life > 9 && Math.sin(G.t * 20) > 0 ? 0.4 : 1;
-    ctx.save();
-    ctx.globalAlpha *= blink;
-    ctx.translate(0, -h);
-    if (e.drop > 0.02) {
-      ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(-s2, -s2); ctx.lineTo(-s2 * 1.6, -s2 * 2.6); ctx.moveTo(s2, -s2); ctx.lineTo(s2 * 1.6, -s2 * 2.6); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, -s2 * 2.6, s2 * 1.7, Math.PI, 0); ctx.fillStyle = '#FF9A3C'; ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = GFX.metalL; ctx.fillRect(-s2, -s2, s2 * 2, s2 * 2);
-    ctx.fillStyle = GFX.hazard;
-    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(-s2 + (k + 2) * s2 * 0.5, -s2); ctx.lineTo(-s2 + (k + 2) * s2 * 0.5 + s2 * 0.25, -s2); ctx.lineTo(-s2, -s2 + (k + 2) * s2 * 0.5 + s2 * 0.25); ctx.lineTo(-s2, -s2 + (k + 2) * s2 * 0.5); ctx.fill(); }
-    ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.strokeRect(-s2, -s2, s2 * 2, s2 * 2);
-    ctx.beginPath(); ctx.moveTo(-s2, 0); ctx.lineTo(s2, 0); ctx.moveTo(0, -s2); ctx.lineTo(0, s2); ctx.stroke();
-    if (e.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-s2, -s2, s2 * 2, s2 * 2); }
-    ctx.restore();
   }
   function drawEffects() {
     // telegraphs
@@ -7680,7 +5692,7 @@
       const sp = Math.hypot(s.vx, s.vy);
       const tx = s.x - (s.vx / sp) * 22;
       const ty = s.y - (s.vy / sp) * 22;
-      ctx.strokeStyle = INK_STYLE ? 'rgba(255,190,80,0.35)' : 'rgba(255,226,138,0.35)'; ctx.lineWidth = s.r * 2.4;
+      ctx.strokeStyle = 'rgba(255,190,80,0.35)'; ctx.lineWidth = s.r * 2.4;
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx, ty); ctx.stroke();
       ctx.strokeStyle = '#FFF6D8'; ctx.lineWidth = s.r * 0.8;
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx * 0.4 + s.x * 0.6, ty * 0.4 + s.y * 0.6); ctx.stroke();
@@ -7794,7 +5806,7 @@
     G.texts.forEach((t) => {
       ctx.globalAlpha = clamp((t.life / t.max) * 2, 0, 1);
       const k = t.dmg ? Math.sqrt(wtx()) : wtx();
-      ctx.font = t.hand ? `600 ${Math.round((t.size + 2) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : window.STICK ? `700 ${Math.round((t.size + 1) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
+      ctx.font = t.hand ? `600 ${Math.round((t.size + 2) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `700 ${Math.round((t.size + 1) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
       ctx.lineWidth = 4 * k; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
       if (t.hand) { // long captions shrink to fit a phone screen
         const m = ctx.getTransform(); const px = ctx.measureText(t.text).width * Math.hypot(m.a, m.b); const lim = ctx.canvas.width * 0.88;
@@ -7802,7 +5814,7 @@
       }
       // Tree's Company: words land like a rubber stamp (big, then settle with a tiny tilt) instead of just appearing
       const age = t.max - t.life;
-      if (window.STICK && age < 0.18) {
+      if (age < 0.18) {
         const u = age / 0.18; const sc = 1 + (1 - u) * (1 - u) * (t.dmg ? 0.5 : 0.7);
         ctx.save(); ctx.translate(t.x, t.y); ctx.scale(sc, sc); ctx.rotate(t.rot || 0);
         ctx.strokeText(t.text, 0, 0); ctx.fillStyle = t.col; ctx.fillText(t.text, 0, 0);
@@ -7865,74 +5877,11 @@
       ctx.fillText(w.label, lx, ly + 1);
     });
   }
-  function drawDial() {
-    if (G.state !== 'playing') return;
-    const d = dialPos();
-    ctx.save();
-    ctx.translate(d.x, d.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(4, 5, d.r, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, 0, d.r, 0, TAU);
-    const dg = ctx.createRadialGradient(-d.r * 0.3, -d.r * 0.3, 4, 0, 0, d.r);
-    dg.addColorStop(0, INK_STYLE ? '#6B5A4C' : '#2A62A3'); dg.addColorStop(1, INK_STYLE ? '#3A2A22' : '#123665');
-    ctx.fillStyle = dg; ctx.fill();
-    const fg = INK_STYLE ? '#FFF2DC' : '#EAF2FF';
-    ctx.strokeStyle = fg; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.lineWidth = 2;
-    for (let k = 0; k < 24; k++) {
-      const a = G.rig.angle + (k * TAU) / 24;
-      const r0 = k % 2 ? d.r - 8 : d.r - 13;
-      ctx.beginPath(); ctx.moveTo(Math.cos(a) * (d.r - 4), Math.sin(a) * (d.r - 4)); ctx.lineTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.stroke();
-    }
-    const a = G.rig.angle - Math.PI / 2;
-    ctx.beginPath(); ctx.arc(Math.cos(a) * (d.r - 22), Math.sin(a) * (d.r - 22), 9, 0, TAU); ctx.fillStyle = P.gold; ctx.fill();
-    ctx.strokeStyle = INK_STYLE ? '#1E1A17' : '#0B2547'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = fg; ctx.font = "700 15px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('TURN', 0, 2);
-    if (G.tut && G.tut.step === 1) { ctx.strokeStyle = P.gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, d.r + 8 + Math.sin(G.t * 6) * 4, 0, TAU); ctx.stroke(); }
-    ctx.restore();
-  }
   // boss entrance: letterbox bars slide in, the name slams onto the screen, then it all slides away
   function drawBossIntro() {
     const bi = G.bossIntro;
     if (!bi) return;
-    if (window.STICK && bi.type && DRAW.enemy[bi.type]) { drawBossIntroStick(bi); return; }
-    const u = 1 - bi.t / bi.max; // 0 → 1
-    const inn = Math.min(1, u / 0.15);
-    const out = Math.min(1, bi.t / 0.35);
-    const k = Math.min(inn, out);
-    const bar = Math.round(Math.min(90, H * 0.11) * k);
-    ctx.save();
-    ctx.fillStyle = 'rgba(8,6,10,0.88)';
-    ctx.fillRect(0, 0, W, bar);
-    ctx.fillRect(0, H - bar, W, bar);
-    // hazard stripes along the bar edges
-    ctx.globalAlpha = k;
-    ctx.fillStyle = '#FF4F6A';
-    for (let x = -40 + ((G.t * 120) % 40); x < W; x += 40) {
-      ctx.beginPath(); ctx.moveTo(x, bar); ctx.lineTo(x + 20, bar); ctx.lineTo(x + 14, bar + 6); ctx.lineTo(x - 6, bar + 6); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x, H - bar); ctx.lineTo(x + 20, H - bar); ctx.lineTo(x + 26, H - bar - 6); ctx.lineTo(x + 6, H - bar - 6); ctx.fill();
-    }
-    // the name card
-    const slam = 1 + Math.max(0, 1 - u / 0.22) * 0.6;
-    const y = H * 0.3;
-    ctx.translate(W / 2, y);
-    ctx.scale(slam, slam);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const size = Math.min(54, W / 13);
-    ctx.font = `800 ${Math.round(size * 0.42)}px 'Big Shoulders Stencil Display', sans-serif`;
-    ctx.fillStyle = '#FF8A7A';
-    ctx.fillText('⚠  BOSS INCOMING  ⚠', 0, -size * 0.75);
-    ctx.font = `800 ${Math.round(size)}px 'Big Shoulders Stencil Display', sans-serif`;
-    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
-    ctx.strokeText(bi.name, 0, 0);
-    ctx.fillStyle = '#FFFFFF'; ctx.fillText(bi.name, 0, 0);
-    if (bi.tip) {
-      ctx.font = `600 ${Math.round(Math.max(13, size * 0.32))}px 'Shantell Sans', sans-serif`;
-      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
-      ctx.strokeText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
-      ctx.fillStyle = '#FFD66B'; ctx.fillText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
-    }
-    ctx.restore();
+    drawBossIntroStick(bi); return;
   }
   // Tree's Company boss entrance: a ruled index card drops in with a big drawing of the boss, its name and a tip
   function drawBossIntroStick(bi) {
@@ -7989,14 +5938,14 @@
     const k = G.combo;
     const pop = 1 + G.comboPop * 0.25;
     const fade = Math.min(1, G.comboT / 0.4);
-    const col = window.STICK ? (k >= 50 ? '#D9483B' : k >= 25 ? '#C9741F' : '#D9A21F') : k >= 50 ? '#FF6A4A' : k >= 25 ? '#FF9A3C' : '#FFD66B';
+    const col = k >= 50 ? '#D9483B' : k >= 25 ? '#C9741F' : '#D9A21F';
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.translate(x, y);
     ctx.scale(pop, pop);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = window.STICK ? `700 ${k >= 25 ? 26 : 22}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `800 ${k >= 25 ? 34 : 28}px 'Big Shoulders Stencil Display', sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = window.STICK ? P.outline : INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
+    ctx.font = `700 ${k >= 25 ? 26 : 22}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+    ctx.lineWidth = 6; ctx.strokeStyle = P.outline;
     ctx.strokeText(`×${k} COMBO`, 0, 0);
     ctx.fillStyle = col; ctx.fillText(`×${k} COMBO`, 0, 0);
     // timer bar: keep killing before it runs out
@@ -8022,52 +5971,17 @@
     ctx.restore();
   }
   // screen-space lighting: vignette, a light pool around the rig, danger pulses
-  // the light changes over a run: cool start, warm dusk by the last wave, deep night in Endless
-  function drawMood() {
-    if (!G || !G.wave || G.site.dark || window.STICK) return;
-    const w = G.wave;
-    let rgb;
-    let a;
-    if (w <= WAVES) { const u = (w - 1) / (WAVES - 1); rgb = '255,150,70'; a = u * (INK_STYLE ? 0.16 : 0.13); }
-    else { rgb = '40,20,90'; a = Math.min(0.32, 0.12 + (w - WAVES) * 0.02); }
-    if (a <= 0.005) return;
-    ctx.save();
-    ctx.globalCompositeOperation = w <= WAVES ? 'soft-light' : 'multiply';
-    ctx.fillStyle = `rgba(${rgb},${w <= WAVES ? a * 3 : a})`;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
   function drawLighting() {
-    drawMood();
     const c = viewCenter();
     const R = Math.hypot(W, H) * 0.62;
     const vg = ctx.createRadialGradient(c.x, c.y, 160 * VS(), c.x, c.y, R);
     vg.addColorStop(0, `${GFX.vig}0)`);
-    vg.addColorStop(1, `${GFX.vig}${window.STICK ? 0.1 : INK_STYLE ? 0.55 : 0.6})`);
+    vg.addColorStop(1, `${GFX.vig}0.1)`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
-    if (!window.STICK) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const lg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 300 * VS());
-    lg.addColorStop(0, `${GFX.light}${INK_STYLE ? 0.16 : 0.1})`);
-    lg.addColorStop(1, `${GFX.light}0)`);
-    ctx.fillStyle = lg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-    }
-    if (G.od && G.od.active > 0) {
-      const p = (0.2 + Math.sin(G.t * 12) * 0.06 + (G.od.tier - 1) * 0.06) * Math.min(1, G.od.active / 0.6);
-      const rgb = ['', '255,214,107', '255,154,60', '255,79,106'][G.od.tier] || '255,150,40';
-      const og = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.6);
-      og.addColorStop(0, `rgba(${rgb},0)`);
-      og.addColorStop(1, `rgba(${rgb},${p})`);
-      ctx.fillStyle = og;
-      ctx.fillRect(0, 0, W, H);
-    }
     const low = G.rig.hp / G.rig.maxHp < 0.3 && G.state === 'playing';
     if ((G.bossBar && G.bossBar.hp > 0) || low) {
-      const p = (0.18 + Math.sin(G.t * (low ? 7 : 3)) * 0.1) * (window.STICK ? 0.45 : 1);
+      const p = (0.18 + Math.sin(G.t * (low ? 7 : 3)) * 0.1) * 0.45;
       const rg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
       rg.addColorStop(0, 'rgba(255,60,40,0)');
       rg.addColorStop(1, `rgba(255,60,40,${p})`);
@@ -8082,7 +5996,7 @@
     if (viewR < spawnR - 80) return;
     const r0 = Math.max(0, spawnR - 110);
     const r1 = spawnR + 10;
-    const col = window.STICK ? '251,250,244' : INK_STYLE ? '22,15,10' : '6,14,32';
+    const col = '251,250,244';
     const g = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
     g.addColorStop(0, `rgba(${col},0)`);
     g.addColorStop(0.6, `rgba(${col},0.55)`);
@@ -8101,7 +6015,7 @@
     d.setTransform(dpr, 0, 0, dpr, 0, 0);
     d.globalCompositeOperation = 'source-over';
     d.clearRect(0, 0, W, H);
-    d.fillStyle = INK_STYLE ? 'rgba(18,12,8,0.88)' : 'rgba(2,6,16,0.88)';
+    d.fillStyle = 'rgba(18,12,8,0.88)';
     d.fillRect(0, 0, W, H);
     d.globalCompositeOperation = 'destination-out';
     const c = viewCenter();
@@ -8114,11 +6028,10 @@
       g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
       d.fillStyle = g; d.beginPath(); d.arc(sx, sy, sr, 0, TAU); d.fill();
     };
-    const boost = G.od.active > 0 ? 1.45 : 1;
-    hole(0, 0, 290 * boost, 1);
+    hole(0, 0, 290, 1);
     // searchlight along the gold notch
     const fa = G.rig.angle - Math.PI / 2;
-    [[200, 120], [320, 150], [450, 180]].forEach(([dd, r]) => hole(Math.cos(fa) * dd, Math.sin(fa) * dd, r * boost, 0.75));
+    [[200, 120], [320, 150], [450, 180]].forEach(([dd, r]) => hole(Math.cos(fa) * dd, Math.sin(fa) * dd, r, 0.75));
     G.fx.forEach((f) => { const a = clamp(f.life / f.max, 0, 1); if (f.kind === 'flash') hole(f.x, f.y, f.size * 1.8, 0.95 * a); else if (f.kind === 'fire') hole(f.x, f.y, f.size * 2.4, 0.5 * a); });
     G.shots.forEach((q) => hole(q.x, q.y, 50, 0.55));
     G.eshots.forEach((q) => hole(q.x, q.y, 45, 0.7)); // enemy shots stay visible so they can be dodged by turning shields
@@ -8186,27 +6099,11 @@
     } else if (evMoodKind === 'swarm') {
       vign('200,40,40', (0.16 + Math.sin(now * 3) * 0.04) * k);
     } else if (evMoodKind === 'giants') {
-      vign(INK_STYLE ? '60,30,20' : '10,5,30', 0.32 * k, 0.36);
+      vign('60,30,20', 0.32 * k, 0.36);
     } else if (evMoodKind === 'rush') {
       const b = Math.max(beatPulse(), (G && G.fever > 0) ? 0.3 : 0);
       ctx.globalCompositeOperation = 'lighter';
       vign('200,90,255', (0.08 + b * 0.16) * k, 0.4);
-    } else if (evMoodKind === 'meteor') {
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(W, 0, 0, W, 0, Math.hypot(W, H) * 0.7);
-      g.addColorStop(0, `rgba(255,150,60,${0.2 * k})`); g.addColorStop(1, 'rgba(255,150,60,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      // far-off shooting stars streak across the sky now and then
-      for (let i = 0; i < 3; i++) {
-        const per = 2.6 + i * 0.9; const u = ((now + i * 1.7) % per) / per;
-        if (u > 0.35) continue;
-        const sx = W * (0.35 + 0.25 * i) + u * 900 * 0.53 * -1 + 300; const sy = -40 + u * 900 * 0.85;
-        const a = Math.sin((u / 0.35) * Math.PI) * 0.5 * k;
-        const gg = ctx.createLinearGradient(sx, sy, sx + 70, sy - 110);
-        gg.addColorStop(0, `rgba(255,230,180,${a})`); gg.addColorStop(1, 'rgba(255,160,80,0)');
-        ctx.strokeStyle = gg; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 70, sy - 110); ctx.stroke();
-      }
     }
     ctx.restore();
   }
@@ -8234,7 +6131,7 @@
       if (kind === 'snow') ctx.fillStyle = `rgba(255,255,255,${0.35 + m.z * 0.35})`;
       else if (kind === 'ember') { const fl = 0.5 + 0.5 * Math.sin(t * 6 + m.ph * 3); ctx.fillStyle = `rgba(255,${120 + fl * 80 | 0},50,${0.35 + fl * 0.45})`; }
       else if (kind === 'gem' || kind === 'goldd') { const tw = Math.max(0, Math.sin(t * 2.2 + m.ph * 5)); ctx.fillStyle = kind === 'gem' ? `rgba(255,190,255,${tw * 0.8})` : `rgba(255,214,107,${tw * 0.85})`; if (tw > 0.85) { ctx.fillRect(m.x - r * 2.5, m.y - 0.5, r * 5, 1); ctx.fillRect(m.x - 0.5, m.y - r * 2.5, 1, r * 5); } }
-      else ctx.fillStyle = INK_STYLE ? `rgba(90,70,50,${0.12 + m.z * 0.12})` : `rgba(234,242,255,${0.1 + m.z * 0.14})`;
+      else ctx.fillStyle = `rgba(90,70,50,${0.12 + m.z * 0.12})`;
       ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.fill();
     }
     ctx.restore();
@@ -8260,7 +6157,7 @@
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
     if (!G) { drawTitleRig(); return; }
-    ctx.save(); ctx.globalAlpha = INK_STYLE ? 0.36 : 0.52; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.globalAlpha = 0.36; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
     const sh = G.shake * (calmFx ? 0.25 : 1);
     const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
     ctx.save();
@@ -8281,7 +6178,6 @@
     drawEffects();
     drawRockets();
     drawArenaFog();
-    if (G.meteors && G.meteors.length) drawMeteors();
     const pageCtx = ctx;
     if (live) { const m = ctx.getTransform(); ctx = dioT.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, dioT.width, dioT.height); ctx.setTransform(m); }
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
@@ -8303,7 +6199,7 @@
     drawBossBar();
     if (G.state === 'playing') drawCombo();
     drawBossIntro();
-    drawOverdrive();
+    if (G.state === 'playing') drawPurse();
     drawFever();
     ghostHud();
     if (live) { // test readout, so the phone's frame rate can be reported back
@@ -8311,7 +6207,7 @@
       ctx.fillText(`3D page test · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore();
     }
   }
-  // Tree's Company: anything in a corner (stats, pause, banners, the photosynthesis button) fades to see-through
+  // Tree's Company: anything in a corner (stats, pause, banners) fades to see-through
   // while an enemy is behind it, and lets taps through to the game, so nothing is ever hidden on a small phone
   let ghostEls = null;
   function ghostHud() {
@@ -8326,40 +6222,13 @@
       }
       el.classList.toggle('hud-ghost', hit);
     });
-    if (play) { const o = odPos(); G.odGhost = pts.some(([x, y, rr]) => Math.hypot(x - o.x, y - o.y) < o.r + rr + 6); }
   }
-  // behind the title card: a rig (with evolved parts) turning and test-firing
-  let titleRigAt = -1;
+  // behind the title card: the title scene (the tree side-on, the protester, Gary and the drum circle)
   function drawTitleRig() {
     const keep = G;
     G = demoRig;
-    if (G.t - titleRigAt > 0.5 || titleRigAt < 0) { titleRigAt = G.t; try { G.rigId = loadSave().choice || 'prospector'; } catch (e) { /* default */ } }
     G.t += 1 / 60;
-    G.rig.angle += 0.003;
-    G.rig.drill += 0.05;
-    G.slots.forEach((s, i) => {
-      const p = s.part;
-      if (!p) return;
-      const pos = slotWorld(i);
-      p.dispA = pos.a + Math.sin(G.t * 0.8 + i * 1.7) * 0.4;
-      p.fireT = Math.max(0, p.fireT - 1 / 60);
-      if (p.type === 'cannon' && p.lvl >= 3) p.spin += 0.25;
-      if (Math.random() < 0.012 && p.type !== 'shield' && p.type !== 'repair') p.fireT = 0.2;
-    });
-    if (window.STICK && window.STICK.titleScene) { drawTitleScene(); drawMotes(); G = keep; return; }
-    if (W >= 900) {
-      const c = viewCenter();
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.scale(S0 * 1.35, S0 * 1.35);
-      drawCones();
-      drawRig();
-      drawDrones();
-      ctx.restore();
-    } else drawEmblem(); // phones: the card fills the screen, so the rig spins in a small canvas beside the logo
-    drawMotes();
-    drawLighting();
-    G = keep;
+    drawTitleScene(); drawMotes(); G = keep;
   }
   // Tree's Company: the title shows the tree from the side (protester, sign, Gary, the drum circle, a logger who is early),
   // big beside the card on wide screens, in the small emblem beside the logo on phones. The drummers play to the music.
@@ -8391,26 +6260,8 @@
     try { K.titleScene(e, G.t, bt); } finally { e.setTransform(1, 0, 0, 1, 0, 0); }
   }
   let emblemCtx = null;
-  function drawEmblem() {
-    const el = document.getElementById('title-emblem');
-    if (!el || !el.offsetParent) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const sz = el.clientWidth;
-    if (el.width !== Math.round(sz * dpr)) { el.width = el.height = Math.round(sz * dpr); emblemCtx = null; }
-    if (!emblemCtx) emblemCtx = el.getContext('2d');
-    const keepCtx = ctx; ctx = emblemCtx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, el.width, el.height);
-    const k = (sz * dpr) / 300;
-    ctx.translate(el.width / 2, el.height / 2); ctx.scale(k, k);
-    try { drawRig(); drawDrones(); } finally { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx = keepCtx; }
-  }
-  const demoRig = (() => {
-    const slots = SLOT_ANGS.slice(0, 8).map((ang) => ({ ang, r: SLOT_R, part: null, open: true, unlockAnim: 0 }));
-    [['cannon', 3], ['shield', 2], ['cannon', 1], ['zapper', 3], ['cannon', 2], ['mortar', 3], ['repair', 1], ['laser', 3]].forEach(([t, l], i) => {
-      slots[i].part = { type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
-    });
-    return { state: 'title', t: 0, rig: { angle: 0, vel: 0, hp: 500, maxHp: 500, drill: 0, hurtT: 0 }, slots, decals: [], enemies: [], fx: [], ore: [], plan: null, tut: null, bossBar: null, od: null };
-  })();
+  // the stand-in game state for the title scene, part icons and tree thumbnails
+  const demoRig = { state: 'title', t: 0, rig: { angle: 0, vel: 0, hp: 500, maxHp: 500, hurtT: 0 }, slots: [], decals: [], enemies: [], fx: [], ore: [], plan: null, tut: null, bossBar: null };
 
   // ---- UI ----------------------------------------------------------------------------------------------------
   let bannerTimer = null;
@@ -8461,18 +6312,18 @@
     if (!total) return '';
     const [top, val] = Object.entries(groups).sort((a, b) => b[1] - a[1])[0];
     const info = {
-      chew: ['clingers', 'Tap them off.'],
-      shot: ['enemy shots', 'Tap shots to swat them.'],
-      mortar: ['Mortar Crabs', 'Long-range parts reach them.'],
-      beam: ['Laser Sentinels', 'Long-range parts reach them.'],
-      barrage: ['the Dreadnought', 'Save Overdrive for bosses.'],
-      storm: ['the Storm Titan', 'Tap the blue circles.'],
-      phalanx: ['the Phalanx', 'Overdrive when its shield swings away.'],
-      colossus: ['the Core Colossus', 'Save Overdrive for wave 15.'],
-      herald: ['the Quantum Herald', 'Cover every side.'],
-      ram: ['Bore Chargers', 'Tap their gold targets.'],
-      bomb: ['Fuse Ticks', 'Tap them before they reach you.']
-    }[top] || ['enemy attacks', 'Tap the gold targets.'];
+      chew: ['people hanging on', 'Tap the tree to shoo them.'],
+      shot: ['things being thrown', 'A Protest Sign blocks throws from its side.'],
+      mortar: ['Phil from Accounts', 'Long-reach things get him.'],
+      beam: ['Surveyors', 'Long-reach things get them.'],
+      barrage: ['the Harvester', 'Keep the groove going when bosses come.'],
+      storm: ['the Press Pool', 'Tap the blue circles.'],
+      phalanx: ['Legal', 'Hit him when the injunction swings away.'],
+      colossus: ['The Permit', 'Have something evolved by wave 15.'],
+      herald: ['the Consultant', 'Cover every side.'],
+      ram: ['Woodchippers', 'Tap their gold targets.'],
+      bomb: ['Ribbon-Cutting Guys', 'Tap them before they reach you.']
+    }[top] || ['people', 'Tap the gold targets.'];
     return `<div class="dmg-report"><b>Hurt most by ${info[0]}</b> · ${info[1]}</div>`;
   }
   // the closest locked goals, as progress bars: a reason for one more run
@@ -8482,7 +6333,7 @@
     try { best = +localStorage.getItem('sitin_best') || 0; evos = JSON.parse(localStorage.getItem('sitin_evos') || '[]').length; } catch (e) { /* fresh */ }
     const g = [];
     const add = (label, cur, max) => { if (cur < max) g.push({ label, cur, max }); };
-    if (!sv.bp.includes('saw')) add('Saw Arm · destroy 250 enemies', sv.kills, 250);
+    if (!sv.bp.includes('saw')) add(`${PARTS.saw.name} · knock out 250 people`, sv.kills, 250);
     if (!sv.rigs.includes('navigator')) add('Navigator rig · 25 Perfects in one run', sv.bestReads, 25);
     if (!sv.rigs.includes('trapper')) add('Trapper rig · place 10 field defenses', sv.fieldPlaced, 10);
     if (!sv.rigs.includes('tinker')) add('Tinker rig · find 3 evolutions', evos, 3);
@@ -8494,8 +6345,6 @@
     const site = sv.site;
     const sm = sv.medals[site] || {};
     if (!sm.g) { const top = Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k])); add(`🥇 ${SITES[site].name} · score ${GOLD_SCORE.toLocaleString()}`, top, GOLD_SCORE); }
-    const ws = WORKSHOP.filter((w) => sv.ws[w.id] < w.costs.length).map((w) => ({ w, cost: w.costs[sv.ws[w.id]] })).sort((a, b) => a.cost - b.cost)[0];
-    // (Tree's Company has no Workshop)
     const top = g.sort((a, b) => b.cur / b.max - a.cur / a.max).slice(0, 2);
     if (!top.length) return '';
     return `<div class="kicker">SO CLOSE</div>${top.map((q) => `<div class="goal"><span>${q.label}</span><i><b style="width:${Math.round((q.cur / q.max) * 100)}%"></b></i><em>${q.cur} / ${q.max}</em></div>`).join('')}`;
@@ -8512,12 +6361,12 @@
     $('pause').classList.toggle('hidden', st !== 'paused');
     $('btn-menu-mid').classList.toggle('hidden', st !== 'reward' && st !== 'placing');
   }
-  // rig-picker portraits: each chip shows that rig's own hull and trim (cached per rig + art style)
+  // tree-picker portraits: each chip shows that tree from above (cached per tree)
   // each rig's signature colour (matches its trim); a theme can set RIGS.<id>.tint instead
   const RIG_TINT = { prospector: '#62D68A', bastion: '#C9D3E0', overclocker: '#FF8A3C', tinker: '#5ED1C0', golden: '#FFD24A', navigator: '#7FB2FF', trapper: '#D9A35B', contractor: '#FFE14A', pulsar: '#5FE3FF', daredevil: '#FF5A3C', conductor: '#B9A2FF', storm: '#7C8CFF', alchemist: '#B5E05D' };
   const rigThumbs = {};
   function rigThumb(id) {
-    const key = `${id}:${INK_STYLE ? 'i' : 'b'}`;
+    const key = id;
     if (rigThumbs[key]) return rigThumbs[key];
     const def = RIGS[id];
     const slots = []; // just the hull: the trim is what tells rigs apart
@@ -8525,7 +6374,7 @@
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     try {
-      G = Object.assign({}, demoRig, { thumbTint: def.tint || RIG_TINT[id] || P.good, rigId: id, t: 1.3, slots, rig: { angle: -Math.PI / 2, vel: 0, hp: def.hp, maxHp: def.hp, drill: 0.6, hurtT: 0 }, paint: null, drones: [] });
+      G = Object.assign({}, demoRig, { thumbTint: def.tint || RIG_TINT[id] || P.good, rigId: id, t: 1.3, slots, rig: { angle: -Math.PI / 2, vel: 0, hp: def.hp, maxHp: def.hp, hurtT: 0 }, drones: [] });
       ctx = c.getContext('2d');
       ctx.translate(64, 64); ctx.scale(0.78, 0.78); ctx.beginPath(); ctx.arc(0, 0, 81, 0, TAU); ctx.clip();
       drawRig();
@@ -8535,31 +6384,13 @@
     } finally { G = keepG; ctx = keepCtx; }
     return rigThumbs[key];
   }
-  function setDemoLoadout(def) {
-    // the title rig is a trophy case: the rig's own start parts, then every evolution found, then basics
-    const mk = (t, l) => ({ type: t, lvl: l, cd: 0, anim: 1, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 });
-    demoRig.slots.forEach((s) => { s.part = null; s.open = true; });
-    START_OPEN.forEach((i, k) => {
-      const st = def.start[k];
-      if (!st) return;
-      const [t, l] = Array.isArray(st) ? st : [st, 1];
-      demoRig.slots[i].part = mk(t, l);
-    });
-    let found = [];
-    try { found = JSON.parse(localStorage.getItem('sitin_evos') || '[]').filter((t) => PARTS[t] && !PARTS[t].field); } catch (e) { /* none */ }
-    const fill = found.map((t) => [t, 3]).concat(['cannon', 'shield', 'mortar', 'zapper', 'laser', 'repair', 'flak', 'rocket'].map((t) => [t, 1]));
-    const order = [0, 4, 2, 6, 1, 5, 3, 7];
-    order.forEach((i) => { if (demoRig.slots[i].part || !fill.length) return; const [t, l] = fill.shift(); demoRig.slots[i].part = mk(t, l); });
-    demoRig.rig.maxHp = def.hp;
-    demoRig.rig.hp = def.hp;
-  }
   function renderSites() {
     const sv = loadSave();
     const keepX = $('site-list').scrollLeft;
     $('site-list').innerHTML = SITE_ORDER.map((id) => {
       const st = SITES[id];
       const got = sv.sites.includes(id);
-      const col = Object.assign({}, GFX_BASE, st[INK_STYLE ? 'ink' : 'bp']);
+      const col = Object.assign({}, GFX_BASE, st.ink);
       return `<button class="site-chip${got ? '' : ' locked'}${sv.site === id ? ' on' : ''}" data-site="${id}" ${got ? '' : 'disabled'}><i style="background:linear-gradient(135deg, ${col.groundL}, ${col.ground} 55%, ${col.rockD})"></i><b>${got ? st.name : '???'}</b><span>${got ? MEDALS.map((q) => ((sv.medals[id] || {})[q.id] ? q.ico : '<i class="medal-off">●</i>')).join('') : st.how}</span></button>`;
     }).join('');
     const sm = sv.medals[sv.site] || {};
@@ -8571,81 +6402,15 @@
     keepRow($('site-list'), keepX);
     applySite(sv.site);
   }
-  function renderMode() {
-    const sv = loadSave();
-    // (there is no separate mode any more: Easy is the first step of the difficulty row, see renderHazards)
-    const d = dailyInfo();
-    const db = sv.daily.best[d.key];
-    const wk = weeklyInfo();
-    const wb = sv.daily.best[wk.key];
-    $('weekly-sub').innerHTML = `${RIGS[wk.rig].name} · ${SITES[wk.site].name} · Hard · <b>${wk.mod.name}</b>${wb ? ` · this week's best ${wb.toLocaleString()}` : ''}`;
-    $('daily-sub').innerHTML = `${RIGS[d.rig].name} · ${SITES[d.site].name} · <b>${d.mod.name}</b>${db ? ` · today's best ${db.toLocaleString()}` : ''}${sv.daily.streak && (sv.daily.last === d.key || sv.daily.last === todayKey(new Date(Date.now() - 864e5))) ? ` · 🔥 ${sv.daily.streak}-day streak` : ''}`;
-  }
-  function renderKits() {
-    const sv = loadSave();
-    const pl = pilotLevel(sv.xp);
-    $('kit-list').innerHTML = KITS.map((k) => {
-      const got = pl.lvl >= k.lvl;
-      return `<button class="mode-chip kit-chip${sv.kit === k.id ? ' on' : ''}${got ? '' : ' locked'}" data-kit="${k.id}" ${got ? '' : 'disabled'} title="${got ? k.desc : `Reach pilot level ${k.lvl}`}">${got ? k.name : `🔒 Lv ${k.lvl}`}</button>`;
-    }).join('');
-    const cur = KITS.find((k) => k.id === sv.kit);
-    $('kit-desc').innerHTML = `<b>${cur.name}:</b> ${cur.desc}`;
-    const pt = PAINTS.find((q) => q.id === sv.paint) || PAINTS[0];
-    $('look-sum').textContent = `${pt.name} · ${cur.name}`;
-    $('kit-list').querySelectorAll('.kit-chip:not(.locked)').forEach((el) => {
-      el.onclick = () => { const s2 = loadSave(); s2.kit = el.dataset.kit; writeSave(s2); SFX('click'); renderKits(); };
-    });
-  }
-  function renderPaints() {
-    renderKits();
-    const sv = loadSave();
-    const pl = pilotLevel(sv.xp);
-    $('pilot-lv').textContent = `PILOT LV ${pl.lvl} · ${pl.rest} / ${pl.need} XP`;
-    $('paint-list').innerHTML = PAINTS.map((q) => {
-      const got = pl.lvl >= q.lvl;
-      const sw = q.a ? `background:linear-gradient(135deg, ${q.b} 0 50%, ${q.a} 50%);box-shadow: inset 0 0 0 3px ${q.stripe}` : 'background:linear-gradient(135deg,#C9CCC4 0 50%,#9A9D96 50%);box-shadow: inset 0 0 0 3px #E0AE35';
-      return `<button class="paint-chip${got ? '' : ' locked'}${sv.paint === q.id ? ' on' : ''}" data-paint="${q.id}" ${got ? '' : 'disabled'} title="${got ? q.name : `Reach pilot level ${q.lvl}`}"><i style="${sw}"></i><span>${got ? q.name : `Lv ${q.lvl}`}</span></button>`;
-    }).join('');
-    $('paint-list').querySelectorAll('.paint-chip:not(.locked)').forEach((el) => {
-      el.onclick = () => { const s = loadSave(); s.paint = el.dataset.paint; writeSave(s); SFX('click'); renderPaints(); demoRig.paint = PAINTS.find((q) => q.id === s.paint); };
-    });
-    demoRig.paint = PAINTS.find((q) => q.id === sv.paint);
-  }
   function renderHazards() {
     const sv = loadSave();
     // two difficulties: Normal to learn on, Challenge for the real test (open from the start)
     const top = HAZ.length - 1;
     $('hz-list').innerHTML = [[0, 'Normal'], [top, 'Challenge']].map(([k, nm]) => `<button class="hz-chip${k === top ? ' hard' : ''}${sv.hazard === k ? ' on' : ''}" data-hz="${k}">${nm}</button>`).join('');
-    $('hz-desc').innerHTML = sv.hazard ? `<b>Challenge:</b> ${HAZ[top].desc} <span class="hz-bonus">Scrap ×${(1 + top * 0.3).toFixed(1)}</span>`
-      : '<b>Normal:</b> the place to learn. Things overheat, so cool them off.';
+    $('hz-desc').innerHTML = sv.hazard ? `<b>Challenge:</b> ${HAZ[top].desc} `
+      : '<b>Normal:</b> the place to learn. Tap on the beat, spend your acorns well.';
     $('hz-list').querySelectorAll('.hz-chip').forEach((el) => {
-      el.onclick = () => { const s2 = loadSave(); s2.chill = false; s2.hazard = +el.dataset.hz; writeSave(s2); SFX('click'); renderHazards(); };
-    });
-    $('scrap-n').textContent = sv.scrap;
-  }
-  function renderWorkshop() {
-    const sv = loadSave();
-    $('ws-scrap').textContent = sv.scrap;
-    $('ws-list').innerHTML = WORKSHOP.map((w) => {
-      const lvl = sv.ws[w.id];
-      const max = lvl >= w.costs.length;
-      const cost = max ? 0 : w.costs[lvl];
-      return `<div class="ws-row"><div class="ws-info"><b>${w.name}</b><span>${w.per[0].toUpperCase() + w.per.slice(1)}</span><i>${'●'.repeat(lvl)}${'○'.repeat(w.costs.length - lvl)}</i></div>
-        <button class="btn small${max ? '' : ' primary'}" data-ws="${w.id}" ${max || sv.scrap < cost ? 'disabled' : ''}>${max ? 'MAX' : `Buy · ${cost}`}</button></div>`;
-    }).join('');
-    $('ws-list').querySelectorAll('[data-ws]').forEach((el) => {
-      el.onclick = () => {
-        const s = loadSave();
-        const w = WORKSHOP.find((q) => q.id === el.dataset.ws);
-        const lvl = s.ws[w.id];
-        if (lvl >= w.costs.length || s.scrap < w.costs[lvl]) return;
-        s.scrap -= w.costs[lvl];
-        s.ws[w.id]++;
-        writeSave(s);
-        SFX('buy');
-        renderWorkshop();
-        renderHazards();
-      };
+      el.onclick = () => { const s2 = loadSave(); s2.hazard = +el.dataset.hz; writeSave(s2); SFX('click'); renderHazards(); };
     });
   }
   function identHtml(id) {
@@ -8678,7 +6443,6 @@
       el.onclick = () => { const r2 = RIGS[el.dataset.rig]; SFX('click'); $('rig-blurb').innerHTML = `<b>🔒 ${r2.name}:</b> ${r2.blurb}${identHtml(el.dataset.rig)} <span class="unlock-how">To unlock: ${r2.how}.</span>`; };
     });
     keepRow($('rig-list'), keepX);
-    setDemoLoadout(cur);
   }
   const NEWS_VER = 'tc-2026-12-07';
   function renderNews() {
@@ -8734,19 +6498,14 @@
     const played = sv.rec.runs > 0 || sv.kills > 0;
     const show = (id, on) => { const el = $(id); if (el) el.classList.toggle('hidden', !on); };
     show('sec-rig', played || sv.rigs.length > 1);
-    show('sec-look', pilotLevel(sv.xp).lvl >= 2);
     show('sec-site', sv.sites.length > 1);
     show('hz-wrap', true);
     show('sec-records', played);
     show('sec-shelves', played);
-    show('btn-workshop', played || sv.scrap > 0);
-    document.querySelector('.challenge-row').classList.toggle('hidden', !played);
     $('title-best').classList.toggle('hidden', !played);
   }
-  let guideTries = 0;
   function renderGuide() {
     const sv = loadSave();
-    let missing = false;
     const met = Object.keys(GUIDE).filter((t) => sv.seen.includes(t));
     const el = $('enemy-guide');
     if (!met.length) { el.innerHTML = ''; return; }
@@ -8756,11 +6515,9 @@
     el.innerHTML = `<div class="how-k">PEOPLE YOU'VE MET · ${met.length} / ${all.length}</div><div class="guide-wall">${all.map((t) => {
       if (!met.includes(t)) return '<button class="gw" data-guide="?" aria-label="Not met yet">?</button>';
       let src = '';
-      try { src = DRAW.enemy[t] ? drawnPortrait(t) : spriteURL('enemy:' + (ENEMY_SPRITE[t] || t)) || ''; if (!src && t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
+      try { src = drawnPortrait(t); } catch (e) { /* no icon */ }
       return `<button class="gw met${t === newest ? ' on' : ''}${/^boss_/.test(t) ? ' boss' : ''}" data-guide="${t}" aria-label="${GUIDE[t][0]}">${src ? `<img src="${src}" alt="">` : '<i>📦</i>'}</button>`;
     }).join('')}</div><p class="feat-cap" id="guide-cap"><b>${GUIDE[newest][0]}</b> · ${GUIDE[newest][1]}</p>`;
-    // sprites bake lazily: try again shortly so the real pictures appear
-    if (missing && guideTries++ < 8) setTimeout(() => { if (!G) renderGuide(); }, 400);
   }
   function renderTitleMeta() {
     revealTitle();
@@ -8769,8 +6526,6 @@
     renderRecords();
     renderRigPicker();
     renderSites();
-    renderMode();
-    renderPaints();
     renderHazards();
     const svp = loadSave();
     const partIds = Object.keys(PARTS);
@@ -8806,7 +6561,7 @@
       G.hudPerks = pk;
       $('hud-perks').innerHTML = (G.twist ? '<span data-k="draw" class="chip" title="This run\'s twist, hot part and missing part">RUN</span>' : '') + (G.mix ? `<span data-k="mix" title="${G.mix.name}: ${G.mix.txt}">${G.mix.ico}</span>` : '') + G.perks.map((k) => `<span data-k="${k}" title="${PERKS[k].name}: ${PERKS[k].desc}">${PERKS[k].ico}</span>`).join('');
     }
-    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.daily ? ` · ${G.daily.weekly ? 'Weekly' : 'Daily'}: ${G.daily.mod.name}` : G.chill ? ' · Easy' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
+    $('hud-speed').textContent = `Enemy speed ${Math.round(spdMul(G.wave) * G.hz.spd * G.mods.spd * 100)}%${G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}${G.contract ? ` · 📜 ${CONTRACTS[G.contract].name}` : ''}`;
     const hp = G.rig.hp / G.rig.maxHp;
     $('hud-hull-fill').style.width = `${clamp(hp, 0, 1) * 100}%`;
     $('hud-hull-txt').textContent = `${Math.ceil(G.rig.hp)} / ${G.rig.maxHp}`;
@@ -8847,36 +6602,23 @@
     const out = [];
     if (!G || G.state !== 'playing') return out;
     (G.weak || []).forEach((w) => out.push({ o: w, kind: 'weak', x: w.e.x + w.ox, y: w.e.y + w.oy, r: w.e.d.r }));
-    (G.marks || []).forEach((m) => { if (m.hit && m.onDone && !m.fumbled) out.push({ o: m, kind: 'parry', x: m.line ? m.x2 : m.x, y: m.line ? m.y2 : m.y, r: m.r || 30 }); });
-    if (G.hold) out.push({ o: G.hold, kind: 'hold', x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r });
-    if (G.slash) { const [x1, y1, x2, y2] = slashEnds(); out.push({ o: G.slash, kind: 'slash', x: (x1 + x2) / 2, y: (y1 + y2) / 2, r: 20 }); }
-    if (G.roll) out.push({ o: G.roll, kind: 'roll', x: G.roll.x, y: G.roll.y, r: 34 });
-    if (G.echo && RT() >= G.echo.resp0 - G.echo.cnt) out.push({ o: G.echo, kind: 'echo', x: G.echo.x, y: G.echo.y, r: 34 });
-    (G.meteors || []).forEach((m) => { if (m.t < MET_FALL - 0.25) out.push({ o: m, kind: 'meteor', x: m.x, y: m.y, r: 30 }); });
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.spawnT < 0.4) return;
       if (e.shell) out.push({ o: e, kind: 'shell', x: e.x, y: e.y, r: e.d.r });
-      else if (e.d.bomb && Math.hypot(e.x, e.y) < HULL_R + 330) out.push({ o: e, kind: 'tick', x: e.x, y: e.y, r: e.d.r });
     });
     return out;
   }
-  // Keyboard mode = three things (user, PC build #8): SPACE hits the beat targets (gold spots, parries, holds, slashes,
-  // drum rolls: whichever is closest to its perfect moment; hold it for holds, mash it for drums), the NUMBER keys play
-  // tap sequences, and the MOUSE clicks everything else (meteors, shells, fuse ticks, pickups). E is Overdrive.
+  // Keyboard mode = three things (user, PC build #8): SPACE hits the gold targets (whichever is closest to its perfect
+  // moment), the NUMBER keys play tap sequences, and the MOUSE clicks everything else (hard hats, pickups).
   const RHYTHM_KEYS = [' '];
   let keysTaught = false;
   // how long (seconds) until a target's perfect moment: 0 = now. null = pressing now would only waste it.
   function keyWait(t, now) {
     const o = t.o;
     switch (t.kind) {
-      case 'roll': return -1; // mash
       case 'seq': return null; // number keys
-      case 'hold': return o.down ? null : 0.12;
-      case 'parry': { const u = 1 - o.life / o.max; return u < SK.parryOpen() ? null : Math.max(0, (SK.parryPerfect() - u) * o.max); }
       case 'weak': return Math.abs(SK.weakPerfect() * o.life - o.t);
-      case 'slash': return Math.abs(beatSigned(now));
-      case 'echo': { const n = o.notes.find((q) => !q.res); return n ? Math.abs(n.at - now) : null; }
-      case 'tick': case 'meteor': case 'shell': return null; // mouse
+      case 'shell': return null; // mouse
       default: return null;
     }
   }
@@ -8892,18 +6634,7 @@
     const o = t.o;
     if (t.kind === 'seq') hitSeq(o);
     else if (t.kind === 'weak') hitWeak(o);
-    else if (t.kind === 'parry') parry(o);
-    else if (t.kind === 'hold') { if (!o.down) holdPress(o); }
-    else if (t.kind === 'slash') { // a key press counts as a swipe straight across the line
-      const [x1, y1, x2, y2] = slashEnds();
-      const A = toScreen(x1, y1); const B = toScreen(x2, y2);
-      const mx = (A.x + B.x) / 2; const my = (A.y + B.y) / 2; const dx = B.x - A.x; const dy = B.y - A.y; const L = Math.hypot(dx, dy) || 1;
-      trySlash([{ x: mx - (dy / L) * 40, y: my + (dx / L) * 40 }, { x: mx + (dy / L) * 40, y: my - (dx / L) * 40 }]);
-    } else if (t.kind === 'roll') rollTap(o);
-    else if (t.kind === 'echo') hitEcho(o);
-    else if (t.kind === 'meteor') meteorImpact(o, true);
     else if (t.kind === 'shell') crackShell(o, true);
-    else if (t.kind === 'tick') popTick(o);
   }
   function rhythmKeyDown(ev, k) {
     if (!rhythmKeys || !G || G.state !== 'playing' || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
@@ -8918,19 +6649,14 @@
     if (t) keyHit(t, ev);
     return true;
   }
-  function rhythmKeyUp(ev, k) {
-    if (!rhythmKeys || !G || !G.hold || !G.hold.down || !RHYTHM_KEYS.includes(k)) return;
-    stampTap(ev); holdRelease(false);
-  }
   // one small tag over the target the next press will hit (world space, drawn after the rhythm layer)
   function drawKeyCaps() {
     if (!rhythmKeys || !G || G.state !== 'playing') return;
     let t = keyPick();
-    if (!t && G.hold && G.hold.down) t = { x: G.hold.e.x, y: G.hold.e.y, r: G.hold.e.d.r, kind: 'held' };
     if (!t) return;
-    if (!keysTaught) { keysTaught = true; teachOnce('sitin_keys2_taught', '<b>Space</b> on the beat · <b>1 2 3 4</b> for numbers · <b>click</b> the rest. <b>E</b> = Overdrive.'); }
+    if (!keysTaught) { keysTaught = true; teachOnce('sitin_keys2_taught', '<b>Space</b> on the beat · <b>1 2 3 4</b> for numbers · <b>click</b> the rest.'); }
     const k = Math.max(1.1, wtx() * 1.6);
-    const label = t.kind === 'held' ? 'LET GO ON THE BEAT' : t.kind === 'roll' ? 'MASH' : 'SPACE';
+    const label = 'SPACE';
     const bob = beatPulse();
     ctx.save();
     ctx.font = `800 ${Math.round(12 * k)}px 'Big Shoulders Stencil Display', sans-serif`;
@@ -9017,50 +6743,22 @@
       return;
     }
     if (G.state !== 'playing') return;
-    const od = odPos();
-    if (!window.STICK && Math.hypot((ev.rawX ?? ev.clientX) - od.x, (ev.rawY ?? ev.clientY) - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
     const sqn = seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
-    const ech = echoAtScreen(ev.clientX, ev.clientY);
-    if (ech) { hitEcho(ech); return; }
-    const hd = holdAtScreen(ev.clientX, ev.clientY);
-    if (hd) { holdPress(hd); swipe = null; return; }
-    const rl = rollAtScreen(ev.clientX, ev.clientY);
-    if (rl) { rollTap(rl); return; }
-    swipe = G.slash ? { pts: [{ x: ev.clientX, y: ev.clientY }] } : null;
     const pick = dropAtScreen(ev.clientX, ev.clientY);
     if (pick) { grabDrop(pick); return; }
     const wk = weakAtScreen(ev.clientX, ev.clientY);
     if (wk) { hitWeak(wk); return; }
-    const mt = meteorAtScreen(ev.clientX, ev.clientY);
-    if (mt) { meteorImpact(mt, true); return; }
     const shb = shellAtScreen(ev.clientX, ev.clientY);
     if (shb) { crackShell(shb, true); return; }
-    const tk = tickAtScreen(ev.clientX, ev.clientY);
-    if (tk) { popTick(tk); return; }
-    const mk = markAtScreen(ev.clientX, ev.clientY);
-    if (mk) { parry(mk); return; }
-    const sh = shotAtScreen(ev.clientX, ev.clientY);
-    if (sh) { swatShot(sh); return; }
-    const si = slotUnderScreen(ev.clientX, ev.clientY);
-    if (si >= 0 && ventReady(si) && ventAt(si)) return;
     const cl = clingerAtScreen(ev.clientX, ev.clientY);
     if (cl) { flickClinger(cl); return; }
-    if (si >= 0 && ventAt(si)) return;
     const c = viewCenter();
     const onTree = Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < (HULL_R + (G.tb ? 30 : 8)) * VS();
     if (onTree && treeTap()) return;
     if (onTree) repulse();
   }
-  let swipe = null; // pointer path while a slash line is up
-  window.addEventListener('pointermove', (ev) => {
-    if (!swipe || !G || !G.slash) return;
-    const sp = dioLive() ? window.DIO.unproject(ev.clientX, ev.clientY) : { x: ev.clientX, y: ev.clientY };
-    swipe.pts.push(sp);
-    stampTap(ev); // judge the slash when the finger actually crossed the line
-    if (trySlash(swipe.pts)) swipe = null;
-  });
-  const pointerEnd = (ev) => { stampTap(ev); if (G && G.hold && G.hold.down && G.state === 'playing') holdRelease(false); swipe = null; };
+  const pointerEnd = (ev) => { stampTap(ev); };
   window.addEventListener('pointerup', pointerEnd);
   window.addEventListener('pointercancel', pointerEnd);
   window.addEventListener('keydown', (ev) => {
@@ -9068,11 +6766,11 @@
     keys[k] = true;
     if (rhythmKeyDown(ev, k)) { ev.preventDefault(); return; }
     if ((k === 'p' || k === 'escape') && G) togglePause();
-    if ((k === 'e' || (k === ' ' && !rhythmKeys)) && G && G.state === 'playing') { ev.preventDefault(); activateOverdrive(); }
+    if ((k === 'e' || (k === ' ' && !rhythmKeys)) && G && G.state === 'playing') ev.preventDefault(); // (was Overdrive)
     if (k === 'r' && G && G.state === 'playing') repulse();
     if (k === 'enter' && G && (G.state === 'over' || G.state === 'won') && !$('endscreen').classList.contains('hidden')) { ev.preventDefault(); $('btn-again').click(); }
   });
-  window.addEventListener('keyup', (ev) => { const k = ev.key.toLowerCase(); keys[k] = false; rhythmKeyUp(ev, k); });
+  window.addEventListener('keyup', (ev) => { const k = ev.key.toLowerCase(); keys[k] = false; });
   window.addEventListener('blur', () => { Object.keys(keys).forEach((k) => { keys[k] = false; }); if (G && G.state === 'playing') togglePause(); });
   function pauseInfo() {
     const links = [];
@@ -9080,7 +6778,7 @@
     const rows = [
       ['Score', G.score.toLocaleString()],
       ['Wave', G.endless ? `${G.wave} (endless)` : `${G.wave} / ${WAVES}`],
-      ['Difficulty', G.daily ? `${G.daily.label} · ${G.daily.mod.name}` : G.chill ? 'Easy' : HAZ[G.hz.level].name],
+      ['Difficulty', HAZ[G.hz.level].name],
       ...(G.twist ? [['Twist', G.twist.name], ['Hot', PARTS[G.hot].name], ['Missing', PARTS[G.banned].name]] : []),
       ['Mods', G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(', ')],
       ['Perks', G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(', ')],
@@ -9103,8 +6801,6 @@
     if (!G) return;
     G.lastRT = null;
     if (G.seq) G.seq.notes.forEach((n) => { n.at += sh; });
-    if (G.echo) { const ec = G.echo; ec.call0 += sh; ec.resp0 += sh; ec.calls = ec.calls.map((c) => c + sh); ec.notes.forEach((n) => { n.at += sh; }); }
-    if (G.hold && G.hold.down) { G.hold.at0 += sh; G.hold.fullAt += sh; }
     if (G.weak) G.weak.forEach((w) => { if (w.at != null) { w.at += sh; w.t0 += sh; } });
     if (G.pauseRT) G.pauseRT += sh;
   }
@@ -9115,10 +6811,10 @@
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
-  // Share: a short spoiler-free summary (great for comparing Daily Digs)
+  // Share: a short spoiler-free summary
   function shareText() {
     const won = G.state === 'won';
-    const head = G.daily ? `Mitch's Miners · ${G.daily.label} ${G.daily.weekly ? `week of ${G.daily.key.slice(1)}` : G.daily.key} (${G.daily.mod.name})` : `Mitch's Miners · ${G.site.name}${G.chill ? ' · Easy' : G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
+    const head = `Mitch's Miners · ${G.site.name}${G.hz.level ? ` · ${HAZ[G.hz.level].name}` : ''}`;
     const n = Math.max(WAVES, G.wave);
     let row = '';
     for (let w = 1; w <= n; w++) {
@@ -9128,7 +6824,7 @@
       if (w === WAVES && n > WAVES) row += ' ∞ ';
     }
     const extra = [`Combo ×${G.bestCombo || 0}`, `Perfects ${G.reads || 0}`];
-    if (G.daily && !G.daily.weekly) { const sv = loadSave(); if (sv.daily.streak) extra.push(`🔥${sv.daily.streak}`); }
+    
     return `${head}\n${G.score.toLocaleString()} pts · ${won ? 'Victory!' : G.endless ? `Endless wave ${G.wave}` : `Wave ${G.wave}`}\n${row}\n${extra.join(' · ')}\nhttps://brothertonmitch-ots.github.io/mitch-miners/`;
   }
   // a 1200x630 result card: score, mode, wave strip and a snapshot of the rig from the game canvas
@@ -9137,7 +6833,7 @@
     c.width = 1200; c.height = 630;
     const g = c.getContext('2d');
     const bg = g.createLinearGradient(0, 0, 1200, 630);
-    bg.addColorStop(0, INK_STYLE ? '#3A2A22' : '#123665'); bg.addColorStop(1, INK_STYLE ? '#1E1A17' : '#0A2142');
+    bg.addColorStop(0, '#3A2A22'); bg.addColorStop(1, '#1E1A17');
     g.fillStyle = bg; g.fillRect(0, 0, 1200, 630);
     g.strokeStyle = 'rgba(234,242,255,0.06)'; g.lineWidth = 1;
     for (let x = 0; x < 1200; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 630); g.stroke(); }
@@ -9155,7 +6851,7 @@
     g.fillStyle = '#EAF2FF'; g.font = `700 34px ${F}`; g.fillText("MITCH'S MINERS", 60, 90);
     g.fillStyle = '#FFD66B'; g.font = `800 96px ${F}`; g.fillText('SALVAGE RIG', 56, 180);
     const won = G.state === 'won';
-    const mode = G.daily ? `${G.daily.label.toUpperCase()} · ${G.daily.mod.name.toUpperCase()}` : `${G.site.name.toUpperCase()}${G.chill ? ' · CHILL' : G.hz.level ? ` · ${HAZ[G.hz.level].name.toUpperCase()}` : ''}`;
+    const mode = `${G.site.name.toUpperCase()}${G.hz.level ? ` · ${HAZ[G.hz.level].name.toUpperCase()}` : ''}`;
     g.fillStyle = '#A8ECFF'; g.font = `700 30px ${F}`; g.fillText(mode, 60, 240);
     g.fillStyle = '#FFFFFF'; g.font = `800 120px ${F}`; g.fillText(G.score.toLocaleString(), 56, 370);
     g.fillStyle = won ? '#8FE3A8' : '#FF8A7A'; g.font = `700 40px ${F}`;
@@ -9192,7 +6888,6 @@
       setTimeout(() => { $('btn-share').textContent = 'Share'; }, 1800);
     } catch (e) { /* cancelled or blocked */ }
   };
-  $('btn-art').textContent = `Art: ${INK_STYLE ? 'Ink & Grit' : 'Blueprint'}`;
   // ---- Beat sync check: tap along to a click track; the median lateness becomes the player's own offset
   let syncTaps = null;
   const SYNC_N = 12;
@@ -9259,19 +6954,15 @@
     } catch (e) { /* no audio */ }
     syncSoundBtn();
   };
-  $('btn-art').onclick = () => { try { localStorage.setItem('sitin_art_style', INK_STYLE ? 'blueprint' : 'ink'); } catch (e) { /* stays */ } location.reload(); };
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
-  const sameChallenge = () => ({ daily: !!(G && G.daily && !G.daily.weekly), weekly: !!(G && G.daily && G.daily.weekly) });
-  $('btn-again').onclick = () => { SFX('click'); newGame(sameChallenge()); startWave(); };
-  $('btn-weekly').onclick = () => { unlockAudio(); SFX('click'); newGame({ weekly: true }); startWave(); };
+  $('btn-again').onclick = () => { SFX('click'); newGame(); startWave(); };
   $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
-  $('btn-daily').onclick = () => { unlockAudio(); SFX('click'); newGame({ daily: true }); startWave(); };
   // Back: return to the same cards (the pick is NOT used up)
   $('btn-skip').onclick = () => { if (!G || G.state !== 'placing') return; SFX('click'); G.placing = null; openReward(true); };
   // Skip on the card screen: pass on this pick for a little ore
   $('btn-pass').onclick = () => {
-    if (window.STICK && G && G.workshop) { SFX('click'); workshopDone(); return; }
-    if (window.STICK && G && G.stall) { SFX('click'); stallDone(); return; }
+    if (G && G.workshop) { SFX('click'); workshopDone(); return; }
+    if (G && G.stall) { SFX('click'); stallDone(); return; }
     if (!G || G.state !== 'reward' || G.tut) return;
     SFX('buy');
     gainOre(15);
@@ -9294,12 +6985,10 @@
     ev.stopPropagation();
     coach(`<b>${PERKS[k].ico} ${PERKS[k].name}</b>: ${PERKS[k].desc}`, 4);
   });
-  $('btn-restart').onclick = () => { SFX('click'); const same = sameChallenge(); hideCoach(); newGame(same); startWave(); };
+  $('btn-restart').onclick = () => { SFX('click'); hideCoach(); newGame(); startWave(); };
   $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
-  $('btn-workshop').onclick = () => { SFX('click'); renderWorkshop(); $('workshop').classList.remove('hidden'); };
-  $('btn-ws-close').onclick = () => { SFX('click'); $('workshop').classList.add('hidden'); renderTitleMeta(); };
-  $('btn-reroll').onclick = () => { if (window.STICK && G && G.stall) { stallRestock(); return; } if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
+  $('btn-reroll').onclick = () => { if (G && G.stall) { stallRestock(); return; } if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
 
   // ---- Loop -------------------------------------------------------------------------------------------------
   let last = performance.now();
@@ -9314,10 +7003,9 @@
     render();
     requestAnimationFrame(frame);
   }
-  try { window.MM.SVGs.preloadAll(); } catch (e) { /* sprites bake lazily */ }
   showUI();
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
 })();
