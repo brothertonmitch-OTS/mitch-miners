@@ -96,7 +96,7 @@ window.RIG_THEME = {
     boss_mascot: { name: 'Timber the Beaver', about: 'Boss. The company mascot. There is a man inside. He calls Interns.', tip: 'He calls Interns. Tap the tree to shoo him!' },
     boss_shareholders: { name: 'The Shareholders', about: 'Boss. They circle at a distance and fire projections.', tip: 'Projections incoming. Tap the gold targets.' },
     boss_mayor: { name: 'The Mayor', about: 'Boss. Turns up anywhere there is a ribbon to cut.', tip: 'He warps about. Tap the warnings!' },
-    boss_colossus: { name: 'The Permit', about: 'Final boss. A single sheet of paper. It keeps getting approved.', tip: 'Everything at once. Save your photosynthesis!' }
+    boss_colossus: { name: 'The Permit', about: 'Final boss. A single sheet of paper. It keeps getting approved.', tip: 'Everything at once. Keep the groove going.' }
   },
 
   parts: {
@@ -107,7 +107,7 @@ window.RIG_THEME = {
     zapper: { name: 'Gary', short: 'A squirrel who has agreed to nothing. Bites up to 3 nearby people at once.', card: 'Bites 3 nearby people.', evo: { name: "Gary's Cousins", short: 'Up to 8 people get bitten in a chain. Nobody asked the cousins either.' } },
     laser: { name: 'Magnifying Glass', short: 'Focuses the sun through a whole line of people. Slow but huge.', card: 'Sunbeam through a line.', evo: { name: 'Very Large Magnifying Glass', short: 'A huge beam that sweeps its whole cone.' } },
     flak: { name: 'Bag of Acorns', short: 'Throws a whole handful. Brutal up close.', card: 'A handful. Brutal up close.', evo: { name: 'Acorn Hail', short: '12 acorns a throw, and they knock people back.' } },
-    magnet: { name: 'Donation Jar', short: "Doesn't attack. Passers-by leave more acorns, so photosynthesis fills faster.", card: 'More acorns from everyone.', evo: { name: 'Crowdfunding Page', short: 'Even more acorns, acorns heal the bark, and photosynthesis lasts 30% longer.', card: 'More acorns. Acorns heal bark.' } },
+    magnet: { name: 'Donation Jar', short: "Doesn't attack. Passers-by leave more acorns for the stall.", card: 'More acorns from everyone.', evo: { name: 'Crowdfunding Page', short: 'Even more acorns, acorns heal the bark, and photosynthesis lasts 30% longer.', card: 'More acorns. Acorns heal bark.' } },
     frost: { name: 'Wind Chimes', short: 'Everyone in its cone slows down. They find them unbearable.', card: 'Slows everyone in its cone.', evo: { name: 'Out-of-Tune Chimes', short: 'People nearly stop. Frozen ones fall over onto their friends.', card: 'Near-freeze. Frozen ones topple.' } },
     drone: { name: 'Pigeon', short: 'A pigeon circles the tree and drops on people in any direction.', card: 'A pigeon circles and drops.', evo: { name: 'Three Pigeons', short: 'They have unionised. Every side is covered.' } },
     saw: { name: 'Bramble', short: 'A whirling bramble that shreds anyone close. Great against clingers.', card: 'Shreds anyone close.', evo: { name: 'Bramble Thicket', short: 'Twin brambles, and it flings thorny clumps at far people.', card: 'Twin brambles plus thorns.' } },
@@ -131,7 +131,7 @@ window.RIG_THEME = {
   rigs: {
     prospector: { name: 'Oak', blurb: 'The all-rounder. Hang lots of different things on it.' },
     bastion: { name: 'Baobab', blurb: 'Thick bark that heals between waves, and signs that hit back.' },
-    overclocker: { name: 'Bamboo', blurb: 'Photosynthesises fast. Thin bark.' },
+    overclocker: { name: 'Bamboo', blurb: 'Grows while you watch. Everything on it throws 15% faster. Thin bark.' },
     tinker: { name: 'Banyan', blurb: 'All branches. More choice, faster upgrades, pigeons and pamphlets.' },
     golden: { name: 'Ginkgo', blurb: 'The show-off. Starts with a squirrel-fed slingshot.' },
     navigator: { name: 'Redwood', blurb: 'Tall. Hits harder up front, and every PERFECT brings acorns.' },
@@ -193,7 +193,7 @@ window.RIG_THEME = {
     hound: { name: 'Collection Bucket', ico: '◆', desc: 'People drop 40% more acorns.' },
     drill: { name: 'Moral Victory', ico: '✚', desc: 'Every knock-out heals 1 bark.' },
     chain: { name: 'Dominoes', ico: '✸', desc: 'Knocked-out people fall on the people next to them.' },
-    capacitor: { name: 'Long Summer', ico: '☀', desc: 'Photosynthesis lasts 40% longer. +20 acorns each wave.' },
+    capacitor: { name: 'Long Summer', ico: '☀', desc: '+20 acorns at the start of every wave.' },
     linkage: { name: 'Good Neighbours', ico: '⛓', desc: 'Neighbour bonuses are doubled.' },
     lucky: { name: 'Lucky Acorn', ico: '✦', desc: '12% of hits do double damage.' },
     oracle: { name: 'Horoscope', ico: '☉', desc: 'Every PERFECT: +2 acorns, +100 score.' },

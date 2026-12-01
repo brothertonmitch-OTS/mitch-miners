@@ -315,6 +315,7 @@
   const isRig = (id) => !!(G && G.rigId === id);
   // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
   const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
+  if (window.STICK) { RIGS.overclocker.how = 'Clear wave 8'; IDENT.overclocker.plan = 'Stack fast throwers and keep the bark up.'; IDENT.overclocker.trait = ['Growth Spurt', 'Everything on it throws 15% faster.']; }
   const RIG_ORDER = ['prospector', 'sequoia', 'apple', 'cactus', 'xmas', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'storm', 'golden'];
   const DAILY_RIGS = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
@@ -472,6 +473,7 @@
     { id: 'score', ico: '💯', name: 'High Roller', desc: 'Score 50,000 in one run', ok: (r) => r.score >= 50000 },
     { id: 'pilot', ico: '🎖', name: 'Veteran', desc: 'Reach pilot level 10', ok: (r, sv) => pilotLevel(sv.xp).lvl >= 10 }
   ];
+  if (window.STICK) { const mi = FEATS.findIndex((f) => f.id === 'melt'); if (mi >= 0) FEATS.splice(mi, 1); } // Tree's Company: no Photosynthesis, so no full blooms to count
   // Contracts: an optional risk for the next wave, paid out if you clear it
   const CONTRACTS = {
     swarm: { name: 'Swarm Contract', risk: '2 extra packs', reward: '+1 part pick' },
@@ -921,7 +923,7 @@
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
       slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
-      od: { charge: wsNone.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
+      acorns: window.STICK ? 35 : 0, od: { charge: wsNone.ore * 10 + (mlv >= 4 ? 15 : 0) + (kit === 'ore' ? 25 : 0), active: 0, max: 1, tier: 0, rate: 1, dmg: 1, name: '', pulse: 0 }, slowT: 0, evolved: 0,
       dirSeed: daily ? (daily.seed ^ 0x2c1b3c6d) >>> 0 : Math.floor(Math.random() * 1e9),
       offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
     };
@@ -976,7 +978,7 @@
     if (hasPerk('gilded')) m *= 1 + 0.12 * parts.filter((q) => q.lvl >= 3).length;
     G.idDmg = m;
     let r = 1;
-    if (isRig('overclocker') && (odTier() >= 1 || G.od.active > 0)) r *= 1.15;
+    if (isRig('overclocker') && (window.STICK || odTier() >= 1 || G.od.active > 0)) r *= 1.15;
     if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
     if (G.surgeT > 0) r *= 1.4;
     G.idRate = r;
@@ -1189,7 +1191,7 @@
     startDrops();
     startSkill();
     rollEvent();
-    if (hasPerk('capacitor')) G.od.charge = Math.min(odT(3), G.od.charge + 20);
+    if (hasPerk('capacitor')) gainOre(20);
     G.state = 'playing';
     G.slots.forEach((s) => { if (s.part) s.part.cd = rand(0.2, 0.8); });
     G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
@@ -1268,7 +1270,7 @@
     G.contractsDone = (G.contractsDone || 0) + 1;
     if (loadSave().contractsDone + G.contractsDone >= 5) unlock('rig', 'contractor');
     if (c === 'swarm') G.bonusPick = Math.round(m);
-    if (c === 'bounty') { G.od.charge = Math.min(odT(3), G.od.charge + Math.round(30 * m)); addScore(500 * m); }
+    if (c === 'bounty') { gainOre(Math.round(30 * m)); addScore(500 * m); }
     if (c === 'rush') addScore(300 * m);
     if (c === 'clean') { G.rerolls += Math.round(m); addScore(800 * m); }
     addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
@@ -1419,7 +1421,7 @@
     if (hasPerk('bloodrush') && G.combo % 10 === 0 && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 8); addText(0, -HULL_R - 22, '+8', P.good, 13); }
     if (G.combo % 25 === 0) {
       const ore = Math.min(15, G.combo / 5);
-      G.od.charge = Math.min(odT(3), G.od.charge + ore);
+      gainOre(ore);
       addScore(G.combo * 4);
       addText(0, -HULL_R - 70, `×${G.combo}  +${ore} ore`, P.gold, 18);
       SFX('crit');
@@ -1460,10 +1462,10 @@
       G.enemies.forEach((o) => { if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 60 + o.d.r) hitEnemy(o, 14 + ST() * 2); });
     }
     addScore((e.d.boss ? 500 : e.elite ? 30 : 10) * (1 + Math.min(G.rigDef.comboCap || 50, G.combo) / 50) * (hasPerk('midas') ? 1.5 : 1));
-    if (hasPerk('midas') && e.elite) G.od.charge = Math.min(odT(3), G.od.charge + 10);
+    if (hasPerk('midas') && e.elite) gainOre(10);
     if (hasPerk('feedback') && G.od.active > 0) G.od.active = Math.min(G.od.max, G.od.active + 0.25);
     if (hasPerk('motherlode') && G.kills % 8 === 0) {
-      G.od.charge = Math.min(odT(3), G.od.charge + 8);
+      gainOre(8);
       addScore(150);
       addText(e.x, e.y - 24, '⛏ NUGGET +8 ore', P.gold, 14);
       sparks(e.x, e.y, 8, P.gold);
@@ -1485,7 +1487,7 @@
     if (e.d.crate) {
       const roll = Math.floor(Math.random() * 4);
       let msg;
-      if (roll === 0) { G.od.charge = Math.min(odT(3), G.od.charge + 25); msg = '+25 ore'; }
+      if (roll === 0) { gainOre(25); msg = '+25 ore'; }
       else if (roll === 1) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); msg = 'hull repaired 15%'; }
       else if (roll === 2) { G.rerolls++; msg = '+1 reroll'; }
       else { addScore(400); msg = '+400 score'; }
@@ -2558,7 +2560,8 @@
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (Math.hypot(s.x, s.y) <= SLOT_R + 6) {
         s.dead = true; dmgSrc = 'shot'; impactAt(angDiff(Math.atan2(s.y, s.x), G.rig.angle), s.dmg, true);
-        if (s.drain && G.od.charge > 0) { G.od.charge = Math.max(0, G.od.charge - s.drain); addText(s.x, s.y - 14, `-${s.drain} ore`, '#C77DFF', 13); }
+        if (s.drain && window.STICK && G.acorns > 0) { G.acorns = Math.max(0, G.acorns - s.drain); addText(s.x, s.y - 14, `-${s.drain} acorns`, '#C77DFF', 13); }
+        else if (s.drain && !window.STICK && G.od.charge > 0) { G.od.charge = Math.max(0, G.od.charge - s.drain); addText(s.x, s.y - 14, `-${s.drain} ore`, '#C77DFF', 13); }
       }
     });
     G.eshots = G.eshots.filter((s) => !s.dead && Math.hypot(s.x, s.y) < spawnR + 200);
@@ -2575,6 +2578,11 @@
   }
   // ---- Ore & Overdrive ------------------------------------------------------------------------------------
   function odT(k) { return Math.round(OD_TIERS[k] * ((G && G.rigDef && G.rigDef.odMul) || 1)); }
+  // Tree's Company: no Photosynthesis. Acorns go in a wallet (G.acorns) and are spent at the stall between waves.
+  function gainOre(n) {
+    if (window.STICK) { G.acorns = (G.acorns || 0) + Math.max(0, Math.round(n)); G.acornPop = 1; return; }
+    G.od.charge = Math.min(odT(3), G.od.charge + n);
+  }
   function odTier() { let t = 0; for (let k = 1; k <= 3; k++) if (G.od.charge >= odT(k)) t = k; return t; }
   const hasSiphon = () => G.slots.some((s) => s.part && s.part.type === 'magnet' && s.part.lvl >= 3);
   // ---- Salvage drops: glowing pickups pop up during waves, tap them before they fade for a bonus.
@@ -2661,7 +2669,7 @@
       if (sh.left === 0 && !G.drops.some((d) => d.coin)) {
         sh.done = true;
         if (sh.caught >= SHOWER_N) {
-          G.od.charge = Math.min(odT(3), G.od.charge + odT(1));
+          gainOre(odT(1));
           addScore(1500);
           banner('PERFECT SHOWER!', 'good');
           G.zoomPunch = 0.05;
@@ -2702,7 +2710,7 @@
     sparks(d.x, d.y, 12, d.coin ? P.gold : DROPS[d.type].col);
     if (d.coin) {
       G.shower.caught++;
-      G.od.charge = Math.min(odT(3), G.od.charge + 2);
+      gainOre(2);
       addScore(60 * k);
       addText(d.x, d.y - 22, `+${G.shower.caught}`, P.gold, 16);
       SFX('pickup');
@@ -2714,11 +2722,11 @@
     const grabEffect = (type, d, w) => {
     if (type === 'surge') G.surgeT = 5;
     else if (type === 'repair') G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.12);
-    else if (type === 'ore') G.od.charge = Math.min(odT(3), G.od.charge + 12);
+    else if (type === 'ore') gainOre(12);
     else if (type === 'slowmo') G.slowT = Math.max(G.slowT, 2.2);
     else if (type === 'barrier') G.barrier = 4;
     else if (type === 'coolant') G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 4; } });
-    else if (type === 'cache') { G.od.charge = Math.min(odT(3), G.od.charge + 20); addScore(1000); }
+    else if (type === 'cache') { gainOre(20); addScore(1000); }
     else if (type === 'chain') {
       let last = { x: d.x, y: d.y };
       const hitSet = new Set();
@@ -2734,7 +2742,7 @@
       }
       SFX('zap');
     } else if (type === 'vault') {
-      G.od.charge = Math.min(odT(3), G.od.charge + 15);
+      gainOre(15);
       const bonus = ['surge', 'strike', 'freeze', 'repair', 'barrier'][Math.floor(Math.random() * 5)];
       addText(d.x, d.y - 44, `+ ${DROPS[bonus].name}`, DROPS[bonus].col, 15);
       grabEffect(bonus, d, w);
@@ -2864,7 +2872,7 @@
     if (hasMod('funnel') && n > 0) n += 1;
     if (G.fever > 0) n *= 2;
     const before = odTier();
-    G.od.charge = Math.min(odT(3), G.od.charge + n);
+    gainOre(n);
     if (odTier() > before) SFX('ultReady');
     if (label) addText(x, y - 24, label, col || P.gold, 16);
   }
@@ -3862,7 +3870,7 @@
     G.shake = Math.max(G.shake, tapped ? 7 : 4);
     SFX(tapped ? 'crit' : 'hit');
     if (tapped) {
-      G.od.charge = Math.min(odT(3), G.od.charge + 3);
+      gainOre(3);
       addScore(50);
       addText(m.x, m.y - 30, 'SMASH! +3 ore', P.gold, 17);
       G.hitStop = Math.max(G.hitStop || 0, 0.05);
@@ -4073,7 +4081,7 @@
     const om = (G.site.oreMul || 1) * G.mods.ore;
     if (om !== 1) n = Math.floor(n * om + (Math.random() < (n * om) % 1 ? 1 : 0));
     let bonus = 0;
-    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += (s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5) * (specVal('magnet', 'magnet2') ? 2 : 1); });
+    G.slots.forEach((s) => { if (s.part && s.part.type === 'magnet') bonus += (window.STICK ? (s.part.lvl >= 3 ? 0.6 : s.part.lvl * 0.2) * (specVal('magnet', 'magnet2') ? 1.5 : 1) : (s.part.lvl >= 3 ? 1.5 : s.part.lvl * 0.5) * (specVal('magnet', 'magnet2') ? 2 : 1)); }); // Tree's Company: acorns are money now, so the jar pays less
     n += Math.floor(bonus) + (Math.random() < bonus % 1 ? 1 : 0);
     for (let k = 0; k < n; k++) {
       const a = rand(0, TAU);
@@ -4100,8 +4108,9 @@
   let odTaught = false;
   try { odTaught = localStorage.getItem('sitin_od_taught') === '1'; } catch (e) { /* show tip */ }
   function collectOre() {
+    if (window.STICK) { gainOre(1); if (hasSiphon()) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 0.6); if (oreSfxT <= 0) { SFX('pickup'); oreSfxT = 0.05; } return; }
     const before = odTier();
-    G.od.charge = Math.min(odT(3), G.od.charge + 1);
+    gainOre(1);
     if (hasSiphon()) G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 0.6);
     G.od.pulse = 0.2;
     if (oreSfxT <= 0) { SFX('pickup'); oreSfxT = 0.05; }
@@ -4117,6 +4126,7 @@
     }
   }
   function activateOverdrive() {
+    if (window.STICK) return false; // Tree's Company has no Photosynthesis
     if (!G || G.state !== 'playing' || G.od.active > 0) return false;
     const tier = odTier();
     if (!tier) { SFX('click'); return false; }
@@ -4486,6 +4496,7 @@
     G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * Math.max(0.05, (G.rigDef.heal || 0.35) + G.hz.heal + G.ws.patch * 0.04));
     if (G.wave >= 2) unlock('bp', 'flak');
     if (G.wave >= 6) unlock('rig', 'bastion');
+    if (window.STICK && G.wave >= 8) unlock('rig', 'overclocker'); // Tree's Company: Bamboo (no Photosynthesis to unlock it with)
     if (G.wave >= 6) unlock('site', 'frost');
     if (G.wave >= 10) unlock('site', 'gold');
     if (G.wave >= 10) unlock('bp', 'rocket');
@@ -4554,9 +4565,10 @@
   }
   function openPerks() {
     $('reward-contract').classList.add('hidden');
+    $('reward').classList.remove('stall');
     G.state = 'reward';
     const R = G.rng || Math.random;
-    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k) && (!PERKS[k].rig || PERKS[k].rig === G.rigId));
+    const pool = Object.keys(PERKS).filter((k) => !G.perks.includes(k) && (!PERKS[k].rig || PERKS[k].rig === G.rigId) && !(window.STICK && ['feedback', 'surge'].includes(k)));
     const offer = [];
     // one rig-only perk leads the hand while there are any left
     const own = pool.filter((k) => PERKS[k].rig);
@@ -4768,8 +4780,137 @@
     G.heldToasts = [];
     q.forEach((h, i) => setTimeout(() => toast(h), 500 + i * 2200));
   }
+  // ---- Tree's Company: THE STALL. Instead of free picks, acorns buy things between waves. Prices grow with the wave
+  // (so does income), stock is limited, and whatever you buy hangs itself on the best branch.
+  const stallUnit = () => (16 + 15 * G.wave) * (1 + 0.03 * ((G.hz && G.hz.level) || 0)); // Challenge (level 5) prices are 15% higher
+  function stallLevel(k) { // the level of the copy a purchase would upgrade (0 = it would be new)
+    const d = PARTS[k];
+    if (!d) return 0;
+    const list = d.field ? G.field : G.slots.filter((s2) => s2.part).map((s2) => s2.part);
+    return list.filter((p) => p.type === k && p.lvl < 3).reduce((m, p) => Math.max(m, p.lvl), 0);
+  }
+  function stallPrice(k) {
+    const u = stallUnit();
+    if (isMod(k)) return Math.round(u * 0.9);
+    const lv = stallLevel(k);
+    return Math.round(u * (lv === 2 ? 1.25 : lv === 1 ? 0.8 : 1));
+  }
+  function stallRoom(k) { // can it be bought right now? (a new thing needs a free branch or field spot)
+    if (isMod(k)) return !hasMod(k.slice(4));
+    const d = PARTS[k];
+    if (stallLevel(k)) return true;
+    return d.field ? G.field.length < fieldCap() : G.slots.some((s2) => s2.open && !s2.part);
+  }
+  const restockPrice = () => (G.rerolls > 0 ? 0 : Math.round(stallUnit() * 0.3) + 4 * (G.stall ? G.stall.restocks : 0));
+  function newStall(restocks) {
+    const items = [];
+    for (let k = 0; k < 3 && items.length < 5; k++) offerFor(G.wave).forEach((x) => { if (items.length < 5 && !items.includes(x) && !(isMod(x) && items.some(isMod))) items.push(x); });
+    G.stall = { items: items.map((k) => ({ k, sold: false })), restocks: restocks || 0, dealt: false };
+  }
+  function openStall(keep) {
+    if (!keep || !G.stall) newStall();
+    G.offer = G.stall.items.map((it) => it.k);
+    openRewardCards(true);
+    const deal = !G.stall.dealt; G.stall.dealt = true;
+    $('reward').classList.add('stall');
+    $('reward-title').innerHTML = `The stall <span class="purse-n">${G.acorns || 0} acorns</span>`;
+    const rp = restockPrice();
+    $('btn-reroll').classList.remove('hidden');
+    $('btn-reroll').textContent = rp ? `Restock · ${rp}` : `Restock (free ×${G.rerolls})`;
+    $('btn-reroll').classList.toggle('poor', rp > (G.acorns || 0));
+    $('btn-pass').classList.remove('hidden');
+    $('btn-pass').textContent = 'Next wave →';
+    $('reward-cards').querySelectorAll('.reward-card').forEach((el) => {
+      const it = G.stall.items[+el.dataset.i];
+      if (!deal) el.classList.remove('dealt');
+      const pr = stallPrice(it.k);
+      const room = stallRoom(it.k);
+      el.insertAdjacentHTML('beforeend', `<span class="price">${it.sold ? 'SOLD' : room ? `${pr} acorns` : 'no room'}</span>`);
+      el.classList.toggle('sold', it.sold);
+      el.classList.toggle('poor', !it.sold && (pr > (G.acorns || 0) || !room));
+      el.onclick = () => buyStall(+el.dataset.i);
+    });
+  }
+  function buyStall(i) {
+    if (!G || G.state !== 'reward' || !G.stall) return false;
+    const it = G.stall.items[i];
+    if (!it || it.sold) return false;
+    const pr = stallPrice(it.k);
+    if (pr > (G.acorns || 0) || !stallRoom(it.k)) { SFX('click'); const el = $('reward-cards').querySelector(`[data-i="${i}"]`); if (el) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); } return false; }
+    let ok = true;
+    G.stallBuy = true;
+    try {
+      if (isMod(it.k)) {
+        const id = it.k.slice(4);
+        G.modsHave.push(id);
+        if (MODS[id].apply) MODS[id].apply(G);
+        banner(`${MODS[id].ico} ${MODS[id].name}`, 'good');
+      } else ok = autoPlace(it.k);
+    } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
+    if (!ok) return false;
+    G.acorns -= pr;
+    it.sold = true;
+    G.bought = (G.bought || 0) + 1;
+    SFX('buy');
+    openStall(true);
+    return true;
+  }
+  // hang a bought thing on the best branch: an upgrade goes on the copy you own; a new one goes where it links the most
+  function autoPlace(k) {
+    G.placing = k;
+    const d = PARTS[k];
+    if (d.field) {
+      const own = G.field.filter((f) => f.type === k && f.lvl < 3).sort((a, b) => b.lvl - a.lvl)[0];
+      if (own) return fieldPlace(own.x, own.y) !== false;
+      if (G.field.length >= fieldCap()) return false;
+      const push = G.plan && G.plan.pushes && G.plan.pushes[0];
+      const a0 = push ? push.dir.ang : Math.random() * TAU;
+      for (let t = 0; t < 16; t++) {
+        const a = a0 + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * 0.35; const r = 240 + (t % 3) * 30;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (G.field.some((f) => Math.hypot(f.x - x, f.y - y) < 80)) continue;
+        const ft = fieldTarget(x, y);
+        if (ft && ft.act === 'add') { fieldPlace(x, y); return true; }
+      }
+      return false;
+    }
+    let idx = -1; let score = -1;
+    for (let i = 0; i < G.slots.length; i++) {
+      const act = placeAction(i);
+      if (!act || act === 'replace') continue;
+      let sc = act === 'upgrade' ? 100 + G.slots[i].part.lvl : 10;
+      if (act === 'add') nb(i).forEach((j) => { const q = G.slots[j] && G.slots[j].part; if (q && linkOf(k, q.type)) sc += 5; });
+      if (sc > score) { score = sc; idx = i; }
+    }
+    if (idx < 0) return false;
+    placeAt(idx);
+    return true;
+  }
+  function stallDone() {
+    if (!G || G.state !== 'reward' || !G.stall) return;
+    G.stall = null;
+    G.picksLeft = 0;
+    hideCoach();
+    G.state = 'placing-done';
+    showUI();
+    startWave();
+  }
+  function stallRestock() {
+    if (!G || G.state !== 'reward' || !G.stall) return;
+    const rp = restockPrice();
+    if (rp > (G.acorns || 0)) { SFX('click'); return; }
+    if (G.rerolls > 0) G.rerolls--; else G.acorns -= rp;
+    SFX('click');
+    newStall(G.stall.restocks + 1);
+    openStall(true);
+  }
   function openReward(keep) {
+    if (window.STICK && !G.tut) return openStall(keep);
+    openRewardCards(keep);
+  }
+  function openRewardCards(keep) {
     G.state = 'reward';
+    $('reward').classList.remove('stall');
     flushToasts();
     if (!keep || !G.offer) G.offer = offerFor(G.wave);
     $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · +1 level' : '');
@@ -4936,6 +5077,7 @@
     return true;
   }
   function finishPlacement(evolved) {
+    if (G.stallBuy) return; // bought at the stall: the stall stays open
     G.placing = null;
     G.picksLeft = Math.max(0, (G.picksLeft || 1) - 1);
     G.state = 'placing-done';
@@ -6846,7 +6988,28 @@
   }
   function odPos() { const r = W < 640 ? 46 : 52; return { x: r + 24, y: H - r - 38, r }; }
   // the Overdrive button: three gauge segments; spending empties all of them
+  // Tree's Company: a small acorn purse in the corner instead of the Photosynthesis button
+  function drawPurse() {
+    const K = window.STICK;
+    const x = 22, y = H - 30;
+    const pop = 1 + (G.acornPop || 0) * 0.25;
+    G.acornPop = Math.max(0, (G.acornPop || 0) - 1 / 15);
+    ctx.save();
+    ctx.translate(x + 12, y); ctx.scale(pop, pop);
+    K.pen(ctx, 1.6, K.INK);
+    K.oval(ctx, 0, 2, 7, 8, 0, '#C98A4B');
+    ctx.fillStyle = '#8A5A3B'; ctx.beginPath(); ctx.ellipse(0, -5, 8.5, 4.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    K.ln(ctx, 0, -9, 1.5, -13, 0.3);
+    ctx.restore();
+    ctx.save();
+    ctx.font = "600 17px 'Shantell Sans', 'Comic Sans MS', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
+    const t = `${G.acorns || 0}`;
+    ctx.strokeText(t, x + 28, y + 1); ctx.fillStyle = K.INK; ctx.fillText(t, x + 28, y + 1);
+    ctx.restore();
+  }
   function drawOverdrive() {
+    if (window.STICK) { if (G.state === 'playing') drawPurse(); return; }
     if (G.state !== 'playing') return;
     const o = odPos();
     const od = G.od;
@@ -8316,7 +8479,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-04';
+  const NEWS_VER = 'tc-2026-12-05';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8326,7 +8489,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>A moment to enjoy it:</b> when a wave clears, the drum circle plays you out before the cards come up.</li><li><b>The drummers play harder</b> the more PERFECTs you string together, and the tree breathes on the beat.</li><li><b>People have things to say</b> as they fall over. Not much.</li></ul>`;
+      <ul><li><b>The stall.</b> Acorns are money now. Between waves you buy things at a stall, and they hang themselves on the best branch. You can't afford everything.</li><li><b>No more Photosynthesis.</b> The round button is gone. Your acorns are in the corner.</li><li><b>Bamboo</b> now throws 15% faster all the time. It unlocks when you clear wave 8.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -8654,7 +8817,7 @@
     }
     if (G.state !== 'playing') return;
     const od = odPos();
-    if (Math.hypot((ev.rawX ?? ev.clientX) - od.x, (ev.rawY ?? ev.clientY) - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
+    if (!window.STICK && Math.hypot((ev.rawX ?? ev.clientX) - od.x, (ev.rawY ?? ev.clientY) - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
     const sqn = seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
     const ech = echoAtScreen(ev.clientX, ev.clientY);
@@ -8906,9 +9069,10 @@
   $('btn-skip').onclick = () => { if (!G || G.state !== 'placing') return; SFX('click'); G.placing = null; openReward(true); };
   // Skip on the card screen: pass on this pick for a little ore
   $('btn-pass').onclick = () => {
+    if (window.STICK && G && G.stall) { SFX('click'); stallDone(); return; }
     if (!G || G.state !== 'reward' || G.tut) return;
     SFX('buy');
-    G.od.charge = Math.min(odT(3), G.od.charge + 15);
+    gainOre(15);
     addText(0, -HULL_R - 40, '+15 ORE', P.gold, 18);
     finishPlacement(false);
   };
@@ -8933,7 +9097,7 @@
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-workshop').onclick = () => { SFX('click'); renderWorkshop(); $('workshop').classList.remove('hidden'); };
   $('btn-ws-close').onclick = () => { SFX('click'); $('workshop').classList.add('hidden'); renderTitleMeta(); };
-  $('btn-reroll').onclick = () => { if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
+  $('btn-reroll').onclick = () => { if (window.STICK && G && G.stall) { stallRestock(); return; } if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
 
   // ---- Loop -------------------------------------------------------------------------------------------------
   let last = performance.now();
@@ -8953,5 +9117,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, stallPrice, stallRoom, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();

@@ -27,3 +27,33 @@ h1.logo span { color: #3F7A3A; }
 
 /* the art-style switch is a Salvage Rig leftover: Tree's Company is always paper and ink */
 #btn-art { display: none !important; }
+
+/* Tree's Company: the stall (acorns buy things between waves) */
+.reward-card { position: relative; }
+.reward-card .price { position: absolute; right: 8px; bottom: 6px; font: 600 13px 'Shantell Sans', 'Comic Sans MS', sans-serif; color: #23264D;
+  background: #FFF6D8; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; padding: 1px 8px; white-space: nowrap; transform: rotate(-3deg); box-shadow: 1px 1px 0 rgba(35,38,77,0.35); }
+.reward-card.poor { opacity: 0.6; }
+.reward-card.poor .price { color: #D9483B; border-color: #D9483B; }
+.reward-card.sold { opacity: 0.4; pointer-events: none; }
+.reward-card.sold .price { background: #fff; color: #D9483B; border-color: #D9483B; transform: rotate(-8deg) scale(1.15); }
+.reward-card.nope { animation: stall-nope 0.3s; }
+@keyframes stall-nope { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.purse-n { font: 600 0.8em 'Shantell Sans', 'Comic Sans MS', sans-serif; margin-left: 8px; padding: 0 8px; border: 1.5px solid #23264D; border-radius: 10px; background: #FFF6D8; white-space: nowrap; }
+#btn-reroll.poor { opacity: 0.5; }
+.reward-cards .reward-card { padding-bottom: 28px; }
+#reward.stall .reward-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+#reward.stall .reward-title { margin-bottom: 4px; }
+@media (max-width: 640px) {
+  #reward.stall .reward-panel { padding: 12px 12px 10px; }
+  #reward.stall .reward-btns { display: flex; gap: 8px; width: 100%; margin-bottom: 8px; }
+  #reward.stall .reward-btns .btn { flex: 1; }
+  #reward.stall .reward-cards { grid-template-columns: 1fr 1fr; gap: 10px 8px; }
+  #reward.stall .reward-cards .reward-card { flex-direction: column; text-align: center; gap: 4px; padding: 12px 6px 30px; }
+  #reward.stall .reward-card .ico { width: 40px; height: 40px; }
+  #reward.stall .reward-card .nm { font-size: 0.95rem; line-height: 1.15; }
+  #reward.stall .reward-card .ds { font-size: 0.74rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #reward.stall .reward-card .link { display: none; }
+  #reward.stall .reward-card .price { right: 50%; transform: translateX(50%) rotate(-3deg); }
+  #reward.stall .reward-card.sold .price { transform: translateX(50%) rotate(-8deg) scale(1.15); }
+  #reward.stall .reward-card:last-child:nth-child(odd) { grid-column: span 2; }
+}
