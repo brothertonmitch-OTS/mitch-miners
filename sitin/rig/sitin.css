@@ -60,3 +60,34 @@ h1.logo span { color: #3F7A3A; }
 /* fork and event cards: no price, and the whole trade-off must be readable */
 #reward.stall .reward-card.fork { padding-bottom: 12px; }
 #reward.stall .reward-card.fork .ds { display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+/* ---- Tree's Company: notebook-style menus. Big panels are taped notebook pages: ruled lines, a red margin, two
+   strips of tape. The break screens turn over like a page (.turn, added by pageTurn() in rig.js). */
+.reward-panel.panel, .title-card.panel, #endscreen .card.panel, .card.panel.small-card {
+  position: relative; background-color: #FFFEF8;
+  background-image: linear-gradient(90deg, transparent 26px, rgba(217,72,59,0.28) 26px, rgba(217,72,59,0.28) 27.5px, transparent 27.5px),
+    repeating-linear-gradient(180deg, transparent 0 25px, rgba(80,120,200,0.13) 25px 26.5px);
+  background-size: auto; border: 2px solid #23264D; border-radius: 4px 7px 5px 6px; box-shadow: 4px 5px 0 rgba(35,38,77,0.18);
+}
+.reward-panel.panel { padding-left: 34px !important; }
+.reward-panel.panel::before, .reward-panel.panel::after, .title-card.panel::before, .title-card.panel::after,
+#endscreen .card.panel::before, #endscreen .card.panel::after {
+  content: ''; position: absolute; top: -9px; width: 64px; height: 20px; background: rgba(233,196,106,0.55);
+  border-left: 1px dashed rgba(35,38,77,0.18); border-right: 1px dashed rgba(35,38,77,0.18); pointer-events: none; z-index: 2;
+}
+.reward-panel.panel::before, .title-card.panel::before, #endscreen .card.panel::before { left: 18px; transform: rotate(-6deg); }
+.reward-panel.panel::after, .title-card.panel::after, #endscreen .card.panel::after { right: 18px; transform: rotate(5deg); }
+.reward-panel.turn { animation: page-turn 0.42s cubic-bezier(.2,.7,.3,1) both; transform-origin: 0 50%; }
+@keyframes page-turn { from { transform: perspective(1200px) rotateY(-75deg); opacity: 0.2; } 60% { opacity: 1; } to { transform: perspective(1200px) rotateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .reward-panel.turn { animation: none; } }
+@media (max-width: 640px) { .reward-panel.panel { padding-left: 28px !important; } .reward-panel.panel, .title-card.panel { background-image: linear-gradient(90deg, transparent 20px, rgba(217,72,59,0.28) 20px, rgba(217,72,59,0.28) 21.5px, transparent 21.5px), repeating-linear-gradient(180deg, transparent 0 25px, rgba(80,120,200,0.13) 25px 26.5px); } }
+@media (max-width: 640px) {
+  .reward-panel.panel { padding-left: 20px !important; padding-right: 10px !important; }
+  .reward-panel.panel, .title-card.panel { background-image: linear-gradient(90deg, transparent 12px, rgba(217,72,59,0.28) 12px, rgba(217,72,59,0.28) 13.5px, transparent 13.5px), repeating-linear-gradient(180deg, transparent 0 25px, rgba(80,120,200,0.13) 25px 26.5px); }
+  #reward.stall .reward-btns .btn { padding: 6px 8px; white-space: nowrap; font-size: 0.95rem; }
+  #reward.stall .reward-card .ico { width: 34px; height: 34px; }
+  #reward.stall .reward-cards .reward-card { padding: 11px 6px 28px; }
+  #reward.stall .reward-card .ds { -webkit-line-clamp: 1; }
+  #reward.stall .reward-card.fork .ds { -webkit-line-clamp: unset; }
+  #reward.stall .reward-title { font-size: 1.3rem; }
+}

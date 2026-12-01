@@ -4232,7 +4232,7 @@
     }
   }
   function smoke(x, y, n) {
-    for (let k = 0; k < n; k++) G.fx.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: rand(-20, 20), vy: rand(-30, -5), life: rand(0.5, 1), max: 1, col: INK_STYLE ? '#5C534B' : '#9FB8D8', size: rand(6, 12), kind: 'smoke' });
+    for (let k = 0; k < n; k++) G.fx.push({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: rand(-20, 20), vy: rand(-30, -5), life: rand(0.5, 1), max: 1, col: window.STICK ? '#D8D4C8' : INK_STYLE ? '#5C534B' : '#9FB8D8', size: rand(6, 12), kind: 'smoke' });
   }
   function boom(x, y, r) {
     G.rings.push({ x, y, r: 6, maxR: r, life: 0.35, max: 0.35, col: P.gold });
@@ -4244,7 +4244,7 @@
   }
   function fire(x, y, size) { G.fx.push({ x, y, vx: rand(-40, 40), vy: rand(-60, 10), life: rand(0.3, 0.55), max: 0.55, kind: 'fire', size }); }
   function decal(x, y, r, kind) {
-    G.decals.push({ x, y, r, kind, rot: rand(0, TAU), life: 20, max: 20 });
+    G.decals.push({ x, y, r, kind, rot: rand(0, TAU), life: window.STICK ? 6 : 20, max: window.STICK ? 6 : 20 });
     if (G.decals.length > 80) G.decals.shift();
   }
   function muzzle(x, y, a) {
@@ -4380,7 +4380,7 @@
         G.goblinAt = null;
         const gb = spawnEnemy('loot_goblin', rand(0, TAU));
         gb.tdir = Math.random() < 0.5 ? -1 : 1;
-        banner('LOOT GOBLIN!', 'good');
+        banner(window.STICK ? 'ACORN THIEF!' : 'LOOT GOBLIN!', 'good');
         SFX('ultReady');
       }
       G.pulseCd = Math.max(0, G.pulseCd - dt);
@@ -4823,6 +4823,7 @@
     G.offer = G.stall.items.map((it) => it.k);
     openRewardCards(true);
     const deal = !G.stall.dealt; G.stall.dealt = true;
+    if (deal) pageTurn();
     $('reward').classList.add('stall');
     $('reward-title').innerHTML = `The stall <span class="purse-n">${G.acorns || 0} acorns</span>`;
     const rp = restockPrice();
@@ -4948,8 +4949,11 @@
     G.stallBuy = true;
     try { autoPlace(k); } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
   }
+  // the break screens turn over like a notebook page (CSS .turn in sitin.css)
+  function pageTurn() { if (G && G.noTurn) { G.noTurn = false; return; } const el = document.querySelector('#reward .reward-panel'); if (!el) return; el.classList.remove('turn'); void el.offsetWidth; el.classList.add('turn'); }
   function choiceScreen(kicker, title, cards, pick, note) {
     G.state = 'reward';
+    pageTurn();
     $('reward').classList.add('stall');
     $('reward-contract').classList.add('hidden');
     $('reward-kicker').innerHTML = kicker;
@@ -5030,6 +5034,7 @@
     refreshMix(true);
     addText(w.x, w.y - 20, `SOLD +${n}`, P.gold, 15);
     SFX('buy');
+    G.noTurn = true; // selling doesn't turn the page
     openWorkshop();
     return true;
   }
@@ -5569,6 +5574,43 @@
   // rubble on its rim, cracks radiating out, rock outcrops and ore crystals.
   let groundCache = null;
   // Sit-In: a sheet of paper with doodles for whichever place the tree is in
+  // Tree's Company: the afternoon wears on (the light warms wave by wave) and some runs get a breeze or a drizzle.
+  // Screen space, drawn over the page; nothing here is tappable. Not on the 3 A.M. site.
+  let sky = []; let skyT = 0;
+  function drawSky() {
+    if (!window.STICK || !G || G.siteId === 'shaft' || G.state === 'title') return;
+    if (G.weather === undefined) G.weather = ['clear', 'clear', 'breeze', 'breeze', 'drizzle'][Math.floor(Math.random() * 5)];
+    const u = clamp((G.wave - 1) / Math.max(1, WAVES - 1), 0, 1);
+    if (u > 0.02) { // late-afternoon light
+      ctx.save(); ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgba(255,${Math.round(214 - 40 * u)},${Math.round(170 - 60 * u)},${(0.05 + 0.2 * u).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H); ctx.restore();
+    }
+    const dt = clamp(G.t - skyT, 0, 0.1); skyT = G.t;
+    const want = G.weather === 'breeze' ? 7 : G.weather === 'drizzle' ? (W < 640 ? 34 : 60) : 0;
+    while (sky.length < want) sky.push({ x: Math.random() * W, y: Math.random() * H, s: 0.7 + Math.random() * 0.6, ph: Math.random() * TAU });
+    if (sky.length > want) sky.length = want;
+    if (!want) return;
+    ctx.save();
+    sky.forEach((q) => {
+      if (G.weather === 'breeze') {
+        q.x += (60 + 40 * q.s) * dt; q.y += Math.sin(G.t * 1.7 + q.ph) * 22 * dt + 8 * dt; q.ph += dt;
+        if (q.x > W + 20) { q.x = -20; q.y = Math.random() * H; }
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.sin(G.t * 3 + q.ph) * 0.9); ctx.globalAlpha = 0.6;
+        const L = 8 * q.s; // a pointed green leaf with a vein, so it never looks like an acorn
+        ctx.fillStyle = q.s > 1 ? '#BFD99F' : '#9CC27A'; ctx.strokeStyle = 'rgba(35,38,77,0.7)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(0, -L * 0.55, L, 0); ctx.quadraticCurveTo(0, L * 0.55, -L, 0); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-L * 0.8, 0); ctx.lineTo(L * 0.8, 0); ctx.stroke();
+        ctx.restore();
+      } else {
+        q.x -= 70 * dt; q.y += 420 * q.s * dt;
+        if (q.y > H + 10) { q.y = -10; q.x = Math.random() * (W + 60); }
+        ctx.strokeStyle = 'rgba(59,127,184,0.28)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - 3, q.y + 10 * q.s); ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
   function paperGround(g, R, rnd, site) {
     const K = window.STICK;
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -5605,6 +5647,21 @@
       g.setLineDash([24, 18]); g.beginPath(); g.arc(0, 0, 520, 0, TAU); g.stroke(); g.setLineDash([]);
       g.save(); g.translate(R * 0.55, R * 0.35); g.strokeRect(-14, -30, 28, 40); g.beginPath(); g.arc(-8, 12, 5, 0, TAU); g.stroke(); g.restore();
       g.fillStyle = 'rgba(35,38,77,0.07)'; g.font = "700 44px 'Shantell Sans', sans-serif"; g.textAlign = 'center'; g.fillText('NO TURNING', -R * 0.45, -R * 0.55);
+    }
+    // Tree's Company: bigger doodles out towards the edges, so each place reads as somewhere
+    {
+      const ink = 'rgba(35,38,77,0.26)';
+      const spots = (n, r0) => { const out = []; for (let k = 0; k < n; k++) { const a = (k / n) * TAU + rnd() * 0.6; const r = r0 + rnd() * (R * 0.85 - r0); out.push([Math.cos(a) * r, Math.sin(a) * r, 0.9 + rnd() * 0.4]); } return out; };
+      const house = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(-40, -30, 80, 56); g.beginPath(); g.moveTo(-48, -28); g.lineTo(0, -64); g.lineTo(48, -28); g.stroke(); g.strokeRect(-10, 4, 20, 22); g.strokeRect(-32, -18, 16, 14); g.strokeRect(16, -18, 16, 14); g.restore(); };
+      const car = (x, y, k, rot) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.strokeStyle = ink; g.lineWidth = 2.5; g.beginPath(); if (g.roundRect) g.roundRect(-34, -16, 68, 32, 8); else g.rect(-34, -16, 68, 32); g.stroke(); g.strokeRect(-14, -12, 26, 24); g.restore(); };
+      const cart = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(-26, -14, 52, 28); g.beginPath(); g.moveTo(-26, -14); g.lineTo(-18, -34); g.lineTo(22, -34); g.lineTo(26, -14); g.stroke(); g.beginPath(); g.arc(-16, 16, 6, 0, TAU); g.arc(16, 16, 6, 0, TAU); g.stroke(); g.restore(); };
+      const hut = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(-36, -24, 72, 48); g.beginPath(); g.moveTo(-44, -22); g.lineTo(44, -22); g.lineTo(30, -40); g.lineTo(-30, -40); g.closePath(); g.stroke(); g.fillStyle = ink; g.font = "600 13px 'Shantell Sans', sans-serif"; g.textAlign = 'center'; g.fillText('i', 0, 6); g.restore(); };
+      const castle = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = ink; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-44, 24); g.lineTo(-44, -20); for (let q = 0; q < 4; q++) { g.lineTo(-44 + q * 22 + 6, -20); g.lineTo(-44 + q * 22 + 6, -30); g.lineTo(-44 + q * 22 + 16, -30); g.lineTo(-44 + q * 22 + 16, -20); } g.lineTo(44, -20); g.lineTo(44, 24); g.closePath(); g.stroke(); g.beginPath(); g.arc(0, 24, 14, Math.PI, 0); g.stroke(); g.restore(); };
+      if (id === 'frost') spots(3, 520).forEach(([x, y, k]) => cart(x, y, k));
+      else if (id === 'magma') spots(6, 460).forEach(([x, y, k], q) => car(x, y, k, q % 2 ? Math.PI / 2 : 0));
+      else if (id === 'crystal') spots(2, 520).forEach(([x, y, k]) => hut(x, y, k));
+      else if (id === 'gold') spots(2, 520).forEach(([x, y, k]) => castle(x, y, k));
+      else if (id !== 'shaft') spots(5, 520).forEach(([x, y, k]) => house(x, y, k));
     }
     // grass tufts and little scribbles everywhere (kept away from the tree, where people crowd)
     g.strokeStyle = 'rgba(63,122,58,0.35)'; g.lineWidth = 1.6;
@@ -5840,7 +5897,11 @@
       ctx.translate(d.x, d.y);
       ctx.rotate(d.rot);
       ctx.globalAlpha = a * (d.kind === 'scorch' ? 0.55 : 0.4);
-      if (d.kind === 'scorch') {
+      if (window.STICK) { // Tree's Company: a few quick pencil marks, not a burn (the paper stays clean)
+        ctx.globalAlpha = a * 0.22;
+        ctx.strokeStyle = '#23264D'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        for (let k = 0; k < 5; k++) { const aa = k * 1.26; ctx.beginPath(); ctx.moveTo(Math.cos(aa) * d.r * 0.35, Math.sin(aa) * d.r * 0.35); ctx.lineTo(Math.cos(aa + 0.15) * d.r * 0.7, Math.sin(aa + 0.15) * d.r * 0.7); ctx.stroke(); }
+      } else if (d.kind === 'scorch') {
         const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, d.r);
         sg.addColorStop(0, INK_STYLE ? 'rgba(30,22,16,0.9)' : 'rgba(5,15,32,0.85)');
         sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -5960,7 +6021,7 @@
       const r = Math.min(st.range, 230);
       const g = ctx.createRadialGradient(pos.x, pos.y, 10, pos.x, pos.y, r);
       const cc = p.type === 'frost' ? 'rgba(168,236,255,' : P.cone;
-      g.addColorStop(0, `${cc}${(p.type === 'frost' ? 0.22 : 0.14) + p.fireT * 0.3})`);
+      g.addColorStop(0, `${cc}${((p.type === 'frost' ? 0.22 : 0.14) + p.fireT * 0.3) * (window.STICK ? 0.6 : 1)})`);
       g.addColorStop(1, `${cc}0)`);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
@@ -5969,7 +6030,7 @@
       ctx.fillStyle = g;
       ctx.fill();
       ctx.save();
-      ctx.strokeStyle = p.type === 'frost' ? 'rgba(168,236,255,0.55)' : (INK_STYLE ? 'rgba(30,26,23,0.35)' : 'rgba(234,242,255,0.4)');
+      ctx.strokeStyle = p.type === 'frost' ? 'rgba(168,236,255,0.55)' : window.STICK ? 'rgba(35,38,77,0.14)' : (INK_STYLE ? 'rgba(30,26,23,0.35)' : 'rgba(234,242,255,0.4)');
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 6]);
       ctx.stroke();
@@ -7211,6 +7272,7 @@
     ctx.save();
     ctx.translate(pos.x, pos.y);
     if (!s.open) {
+      if (window.STICK && G.state === 'playing') { ctx.restore(); return; } // Tree's Company: locks only between waves
       ctx.globalAlpha = 0.6;
       ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fillStyle = GFX.metalDD; ctx.fill();
       ctx.strokeStyle = P.soft; ctx.lineWidth = 1.5; ctx.stroke();
@@ -7314,7 +7376,7 @@
   }
   function drawEnemies() {
     // phones zoom the world way out, so enemy art is drawn up to 30% bigger there (hit sizes don't change)
-    const vk = clamp(0.5 / VS(), 1, 1.3);
+    const vk = window.STICK ? clamp(0.62 / VS(), 1, 1.45) : clamp(0.5 / VS(), 1, 1.3); // Tree's Company: people read bigger on phones
     if (window.STICK) drawFlops(vk);
     if (G.wreck) { // a dark smoky glow under the dying boss
       const w = G.wreck.e; const u = G.wreck.t / G.wreck.dur;
@@ -7732,7 +7794,7 @@
     G.texts.forEach((t) => {
       ctx.globalAlpha = clamp((t.life / t.max) * 2, 0, 1);
       const k = t.dmg ? Math.sqrt(wtx()) : wtx();
-      ctx.font = t.hand ? `600 ${Math.round((t.size + 2) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
+      ctx.font = t.hand ? `600 ${Math.round((t.size + 2) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : window.STICK ? `700 ${Math.round((t.size + 1) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
       ctx.lineWidth = 4 * k; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
       if (t.hand) { // long captions shrink to fit a phone screen
         const m = ctx.getTransform(); const px = ctx.measureText(t.text).width * Math.hypot(m.a, m.b); const lim = ctx.canvas.width * 0.88;
@@ -7927,14 +7989,14 @@
     const k = G.combo;
     const pop = 1 + G.comboPop * 0.25;
     const fade = Math.min(1, G.comboT / 0.4);
-    const col = k >= 50 ? '#FF6A4A' : k >= 25 ? '#FF9A3C' : '#FFD66B';
+    const col = window.STICK ? (k >= 50 ? '#D9483B' : k >= 25 ? '#C9741F' : '#D9A21F') : k >= 50 ? '#FF6A4A' : k >= 25 ? '#FF9A3C' : '#FFD66B';
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.translate(x, y);
     ctx.scale(pop, pop);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `800 ${k >= 25 ? 34 : 28}px 'Big Shoulders Stencil Display', sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
+    ctx.font = window.STICK ? `700 ${k >= 25 ? 26 : 22}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `800 ${k >= 25 ? 34 : 28}px 'Big Shoulders Stencil Display', sans-serif`;
+    ctx.lineWidth = 6; ctx.strokeStyle = window.STICK ? P.outline : INK_STYLE ? 'rgba(30,26,23,0.85)' : 'rgba(6,20,44,0.85)';
     ctx.strokeText(`×${k} COMBO`, 0, 0);
     ctx.fillStyle = col; ctx.fillText(`×${k} COMBO`, 0, 0);
     // timer bar: keep killing before it runs out
@@ -8234,6 +8296,7 @@
     drawDarkness();
     drawMotes();
     drawLighting();
+    drawSky();
     drawEventMood();
     drawRhFlash();
     drawEdgeArrows();
@@ -8617,7 +8680,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-06';
+  const NEWS_VER = 'tc-2026-12-07';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8627,7 +8690,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Where to?</b> After each wave, pick a signpost: the stall, a tough crowd (cheaper stall, more elites), a bake sale (mend bark), something odd, or the workshop (sell things back).</li><li><b>The stall.</b> Acorns are money now. Things hang themselves on the best branch.</li><li><b>No more Photosynthesis.</b> Your acorns are in the corner.</li></ul>`;
+      <ul><li><b>A notebook.</b> The breaks between waves are taped pages that turn over.</li><li><b>Easier to see:</b> bigger people on phones, lighter marks on the paper, and no locks around the tree mid-wave.</li><li><b>The afternoon goes on.</b> The light gets warmer wave by wave. Some days there's a breeze, or a drizzle. Each place has more drawn in it.</li><li><b>Where to?</b> After each wave: the stall, a tough crowd, a bake sale, something odd, or the workshop.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
