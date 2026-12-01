@@ -395,7 +395,7 @@
     { name: 'Thin Ranks', desc: 'One extra pack every wave, but each enemy is 25% weaker.', fx: { packs: 1, hp: 0.75 } },
     { name: 'Reinforced', desc: '+30% hull, but 15% less ore.', fx: { hull: 1.3, ore: 0.85 } },
     // event seasons: one wave event turns up far more often
-    { name: 'Meteor Season', desc: '☄ Meteor Showers come often.', fx: { ev: 'meteor' } },
+    ...(window.STICK ? [] : [{ name: 'Meteor Season', desc: '☄ Meteor Showers come often.', fx: { ev: 'meteor' } }]), // no falling-branch taps in Tree's Company
     { name: 'Gold Fever', desc: '✦ Gold Veins come often.', fx: { ev: 'gold' } },
     { name: 'Land of Giants', desc: '⬣ Giant waves come often.', fx: { ev: 'giants' } },
     { name: 'Drum Season', desc: '♫ Rhythm Rushes come often.', fx: { ev: 'rush' } }
@@ -521,6 +521,8 @@
   };
   const hasPerk = (id) => !!(G && G.perks && G.perks.includes(id));
   // MODS: one-off upgrades that turn up in part hands (about half of them). Each can be taken once per run.
+  // Tree's Company: mods for things that are gone (overheating, swatting, slash lines, hold targets) are never offered
+  const CUT_MODS = ['cool', 'swatter', 'edge', 'drillbit'];
   const MODS = {
     cool: { name: 'Coolant Lines', ico: '❄', desc: 'Guns heat up 35% slower.' },
     hollow: { name: 'Hollow Points', ico: '◎', desc: 'Gold targets hit 50% harder.' },
@@ -1161,7 +1163,7 @@
     const R = G.rng || Math.random;
     const season = G.twist && G.twist.fx.ev;
     if (R() >= (hasMod('map') ? 0.66 : 0.33) + (season ? 0.27 : 0) && !G.forceEv) return;
-    const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent);
+    const keys = Object.keys(WAVE_EVENTS).filter((k) => k !== G.lastEvent && !(window.STICK && k === 'meteor')); // Tree's Company: no falling branches to tap (user, build #3)
     const pick = season && R() < 0.75 ? season : keys[Math.floor(R() * keys.length)];
     G.event = G.lastEvent = G.forceEv || pick;
     if (G.event === 'swarm') G.plan.pushes.forEach((p) => { p.types = p.types.concat(['scrap_mite', 'scrap_mite', 'scrap_mite']); });
@@ -1387,6 +1389,7 @@
     hitEnemy(e, e.hp + 999);
   }
   function tickAtScreen(sx, sy) {
+    if (window.STICK) return null; // Tree's Company: no popping ticks (user, build #3)
     let best = null; let bd = Infinity;
     G.enemies.forEach((e) => {
       if (!e.d.bomb || e.hp <= 0 || e.spawnT < 0.4) return;
@@ -2768,14 +2771,17 @@
   //     venting in the gold zone is PERFECT (a burst of fire rate). Chill mode has no heat.
   // Skill (not kills) is now the main way to charge Overdrive.
   const SK = {
-    weakEvery: () => (G.chill ? rand(3.2, 4.6) : rand(1.8, 3.0)) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
+    weakEvery: () => (G.chill ? rand(2.8, 4.0) : rand(1.5, 2.5)) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
     feverNeed: () => (G.chill ? 6 : 8) - (hasMod('fevchip') ? 2 : 0) - (isRig('conductor') ? 3 : 0),
     feverLen: 7,
     weakLife: () => (G.chill ? 2.3 : Math.max(1.2, 1.7 - ST() * 0.03)),
     parryOpen: () => (G.chill ? 0.25 : 0.4), // fraction of the warning after which a tap parries
     parryPerfect: () => (G.chill ? 0.62 : 0.75) - (hasPerk('longsight') ? 0.1 : 0) - (hasMod('fork') ? 0.05 : 0),
     weakPerfect: () => (hasPerk('longsight') ? 0.5 : 0.62) - (hasMod('fork') ? 0.06 : 0),
-    heatOn: () => !G.chill && !G.tut,
+    heatOn: () => false, // Tree's Company: nothing overheats any more (user, build #3). Tap the tree on the beat instead.
+    treeEvery: () => (G.chill ? rand(10, 14) : rand(7, 10)), // gap between tree-beat rings
+    treeLead: () => (G.chill ? 1.9 : 1.5), // about how long the ring takes to close
+    boostLen: (perfect) => (perfect ? 5 : 3), // seconds everything throws faster
     ventSweet: 0.55
   };
   const HEATLESS = ['magnet', 'booster', 'repair', 'shield', 'grav', 'reso', 'metro'];
@@ -2786,6 +2792,63 @@
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
     G.slots.forEach((s) => { if (s.part) { s.part.heat = 0; s.part.hot = false; s.part.ventT = 0; } });
+    G.tb = null; G.tbT = 5; G.boostT = 0;
+  }
+  // TREE BEAT: now and then the tree glows with a closing gold ring. Tap the tree when the rings meet (on the beat)
+  // and every thing in it throws faster for a few seconds. A tap at any other time is the usual shoo.
+  function updateTreeBeat(dt) {
+    G.boostT = Math.max(0, (G.boostT || 0) - dt);
+    if (G.tb) {
+      if (RT() > G.tb.at + RH.ok()) { G.tb = null; G.tbT = SK.treeEvery(); } // missed: no penalty, it comes round again
+      return;
+    }
+    G.tbT = (G.tbT === undefined ? 5 : G.tbT) - dt;
+    if (G.tbT > 0 || G.seq || G.state !== 'playing' || !G.slots.some((s) => s.part)) return;
+    const at = beatAt(SK.treeLead());
+    G.tb = { t0: RT(), at };
+    teachOnce('sitin_treebeat_taught', '<b>Tree glowing? Tap the tree</b> when the rings meet.');
+  }
+  // a tap on the tree: judged against the ring if one is closing, otherwise null (the caller shoos)
+  function treeTap() {
+    const tb = G.tb;
+    if (!tb) return false;
+    const off = tapT() - tb.at;
+    if (off < -RH.ok()) return false; // far too early: treat it as a shoo, the ring stays
+    learnTiming(off);
+    const perfect = Math.abs(off) <= weakWin();
+    rhGrade(perfect);
+    G.tb = null; G.tbT = SK.treeEvery();
+    G.boostT = Math.max(G.boostT || 0, SK.boostLen(perfect));
+    G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: perfect ? 190 : 140, life: 0.4, max: 0.4, col: P.gold });
+    sparks(0, 0, perfect ? 18 : 10, P.gold);
+    addScore(perfect ? 150 : 70);
+    skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT! THROWING FASTER' : off < 0 ? 'EARLY, BUT FASTER' : 'LATE, BUT FASTER', P.gold);
+    if (perfect) { G.hitStop = Math.max(G.hitStop || 0, 0.05); perfectTap(0, 0); } else feverMiss();
+    SFX(perfect ? 'crit' : 'deploy');
+    return true;
+  }
+  function drawTreeBeat() {
+    if (!G || !G.slots || G.state !== 'playing') return;
+    const k = wtx();
+    const r0 = HULL_R + 10;
+    if (G.boostT > 0) { // boosted: a gold halo that breathes with the beat
+      const a = Math.min(1, G.boostT / 0.6);
+      ctx.save(); ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = P.gold; ctx.lineWidth = 5 * k; ctx.setLineDash([10 * k, 8 * k]); ctx.lineDashOffset = -G.t * 60;
+      ctx.beginPath(); ctx.arc(0, 0, r0 + 6 + beatPulse() * 6, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    const tb = G.tb;
+    if (!tb) return;
+    const now = RT();
+    const u = clamp((now - tb.t0) / Math.max(0.3, tb.at - tb.t0), 0, 1);
+    const hot = Math.abs(now - tb.at) <= weakWin();
+    const ro = r0 * (1 + 1.3 * (1 - u));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter'; glow(0, 0, r0 * 2, '255,214,107', hot ? 0.55 : 0.3); ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = GFX.ink; ctx.lineWidth = 8 * k; ctx.beginPath(); ctx.arc(0, 0, r0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = hot ? RW : P.gold; ctx.lineWidth = 4 * k; ctx.beginPath(); ctx.arc(0, 0, r0, 0, TAU); ctx.stroke();
+    if (!hot) { ctx.lineWidth = 3.5 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(0, 0, ro, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+    tapCue(0, 0, r0, P.gold, hot, true);
   }
   function skillOre(n, x, y, label, col) {
     if (hasMod('funnel') && n > 0) n += 1;
@@ -2845,11 +2908,12 @@
         }
       }
     }
-    if (!G.parryTold && G.marks.some((m) => m.hit && m.onDone)) {
+    if (false && !G.parryTold && G.marks.some((m) => m.hit && m.onDone)) { // parry is off (user, build #3)
       G.parryTold = true;
       teachOnce('sitin_parry_taught', '<b>Tap the circle</b> just before it lands.');
     }
-    // heat
+    updateTreeBeat(dt);
+    // heat (off in Tree's Company: SK.heatOn is false)
     const heatOn = SK.heatOn();
     G.slots.forEach((s) => {
       const p = s.part;
@@ -2871,7 +2935,7 @@
     });
   }
   // fire-rate factor from heat (used where parts count down their cooldown)
-  const heatRate = (p) => (p.hot ? 0.4 : 1) * (p.ventT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
+  const heatRate = (p) => (p.hot ? 0.4 : 1) * (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
   function weakAtScreen(sx, sy) {
     let best = null;
     let bd = Infinity;
@@ -2898,6 +2962,7 @@
   }
   // SWAT: tap an enemy shot in flight to pop it
   function shotAtScreen(sx, sy) {
+    if (window.STICK) return null; // Tree's Company: no swatting (user, build #3)
     let best = null;
     let bd = Infinity;
     G.eshots.forEach((s) => {
@@ -3205,7 +3270,7 @@
   // ---- Rhythm specials: tap sequences, hold targets, slash lines ------------------------------------------
   // One at a time, every 5-8s. All of them judge against the beat clock (game seconds).
   const RH = {
-    every: () => (G.chill ? rand(9, 13) : G.hz && G.hz.level ? rand(5, 8) : rand(7, 11)), // Normal leaves room to breathe between specials
+    every: () => (G.chill ? rand(8, 11) : G.hz && G.hz.level ? rand(4.5, 7) : rand(6, 9)), // Normal leaves room to breathe between specials
     win: () => (G.chill ? 0.2 : 0.14) * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
@@ -3280,15 +3345,13 @@
     G.rhT = (G.rhT === undefined ? 6 : G.rhT) - dt;
     if (G.rhT <= 0 && !specialBusy()) {
       G.rhT = RH.every() * (G.event === 'rush' ? 0.5 : 1);
-      const kinds = ['seq'];
-      if (G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
-      if (slashPick()) kinds.push('slash');
-      kinds.push('roll');
+      const kinds = ['seq']; // Tree's Company: 1-2-3-4 only (user, build #3: the other specials made the screen hard to read)
+      if (false && G.enemies.some((e) => e.hp > 0 && !e.under && e.spawnT > 0.5 && (e.maxHp >= 90 || e.d.boss) && Math.hypot(e.x, e.y) < viewR * 0.8)) kinds.push('hold');
+      if (false && slashPick()) kinds.push('slash');
       // the player's favourites (holds, drum rolls, slashes) come up twice as often as tap sequences.
       // Echo is off: too much going on to hear a call and answer it (user, PC build #8). startEcho still works.
       if (kinds.includes('hold')) kinds.push('hold');
       if (kinds.includes('slash')) kinds.push('slash');
-      kinds.push('roll');
       const k = pick(kinds);
       if (k === 'seq') startSeq();
       else if (k === 'echo') startEcho();
@@ -3834,6 +3897,7 @@
     });
   }
   function markAtScreen(sx, sy) {
+    if (window.STICK) return null; // Tree's Company: no parrying (user, build #3)
     let best = null;
     let bd = Infinity;
     G.marks.forEach((m) => {
@@ -3941,7 +4005,7 @@
     });
     // parry windows on warnings: a white ring when a tap will block, gold when it will be PERFECT
     G.marks.forEach((m) => {
-      if (!m.hit || !m.onDone) return;
+      if (!m.hit || !m.onDone || window.STICK) return; // Tree's Company: no parry windows
       const u = 1 - m.life / m.max;
       const mx = m.line ? m.x2 : m.x;
       const my = m.line ? m.y2 : m.y;
@@ -3958,7 +4022,7 @@
         if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
       }
       ctx.restore();
-      if (u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : RW, u >= SK.parryPerfect(), true);
+      if (!window.STICK && u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : RW, u >= SK.parryPerfect(), true);
     });
   }
   // heat gauge around each weapon (drawn in slot space by drawSlot)
@@ -4653,7 +4717,7 @@
       if (fl.length) out[out.length - 1] = rp(fl);
     }
     // about half the hands (not on the very first pick) swap one card for a MOD
-    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k) && (!MODS[k].need || MODS[k].need(G)));
+    const modPool = Object.keys(MODS).filter((k) => !(G.modsHave || []).includes(k) && (!MODS[k].need || MODS[k].need(G)) && !(window.STICK && CUT_MODS.includes(k)));
     if (!G.tut && G.wave >= 2 && modPool.length && out.length >= 2 && R() < 0.5) {
       // never replaces a brand-new part or the Trapper's field card
       const slots = out.map((k, i) => i).filter((i) => i > 0 && PARTS[out[i]].unlock !== w && !(isRig('trapper') && PARTS[out[i]].field));
@@ -5837,7 +5901,7 @@
     G.slots.forEach((s, i) => drawSlot(i));
   }
   function drawRig() {
-    if (window.STICK) { drawTree(); return; }
+    if (window.STICK) { drawTree(); if (G && G.tb !== undefined) drawTreeBeat(); return; }
     const rig = G.rig;
     const t = G.t;
     // contact shadow under the whole platform
@@ -7085,7 +7149,7 @@
     ctx.closePath(); ctx.fill();
     ctx.restore();
     if (G.state === 'playing' && !(G.hitStop > 0) && Math.random() < 0.25 + near * 0.4) G.fx.push({ x: fx, y: fy, vx: rand(-60, 60), vy: rand(-90, -10), life: 0.2, max: 0.25, col: '#FFC860', size: 2, kind: 'spark' });
-    if (G.state === 'playing' && near > 0.15) tapCue(e.x, e.y, size * 0.45, '#FF9A4A', near > 0.5, near > 0.4);
+    if (!window.STICK && G.state === 'playing' && near > 0.15) tapCue(e.x, e.y, size * 0.45, '#FF9A4A', near > 0.5, near > 0.4);
   }
   // Shellback armour: a faceted crystal dome over the shell, with a tap ripple
   function drawShell(e, size) {
@@ -8173,7 +8237,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-02';
+  const NEWS_VER = 'tc-2026-12-03';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8183,7 +8247,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Challenge is fairer</b> now that every run starts equal. Still hard.</li><li><b>New names</b> for every perk, mod and run twist, and bigger drawings on the cards.</li><li><b>Bosses</b> now arrive on an index card.</li></ul>`;
+      <ul><li><b>Nothing overheats.</b> No more tapping each thing to cool it off.</li><li><b>Tree glowing?</b> Tap the tree when the rings meet and everything throws faster for a few seconds.</li><li><b>Less to read:</b> 1-2-3-4 is the only special now, gold targets turn up more, and the warning circles, falling branches, fireworks and swatting are gone.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -8508,7 +8572,9 @@
     if (cl) { flickClinger(cl); return; }
     if (si >= 0 && ventAt(si)) return;
     const c = viewCenter();
-    if (Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < (HULL_R + 8) * VS()) repulse();
+    const onTree = Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < (HULL_R + (G.tb ? 30 : 8)) * VS();
+    if (onTree && treeTap()) return;
+    if (onTree) repulse();
   });
   let swipe = null; // pointer path while a slash line is up
   window.addEventListener('pointermove', (ev) => {
@@ -8775,5 +8841,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();

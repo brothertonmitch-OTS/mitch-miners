@@ -47,7 +47,7 @@ window.RIG_THEME = {
     brood_egg: { name: 'Orientation Packet', about: 'Hatches into three Interns unless you deal with it.' },
     boss_excavator: { name: 'The Foreman', about: 'Boss. His chainsaw is too big for him. Calls Interns.', tip: 'He saws the bark. Tap the tree to shoo him!' },
     boss_dreadnought: { name: 'The Harvester', about: 'Boss. A forestry machine. The driver seems sad about it. Drops log barrages.', tip: 'Log barrages. Be quick!' },
-    boss_pyroclast: { name: 'The CEO', about: 'Boss. Arrives by helicopter for a listening session. Fires fans of talking points.', tip: 'Talking points incoming. Swat them!' },
+    boss_pyroclast: { name: 'The CEO', about: 'Boss. Arrives by helicopter for a listening session. Fires fans of talking points.', tip: 'Talking points incoming. Keep your things busy.' },
     boss_quantum: { name: 'The Consultant', about: 'Boss. Appears wherever he is least useful and points two laser pointers.', tip: 'He warps about. Tap the warnings!' },
     boss_brood: { name: 'Head of Onboarding', about: 'Boss. Circles at a distance handing out orientation packets.', tip: 'Deal with the packets!' },
     boss_worm: { name: 'The Stump Grinder', about: 'Boss. Goes underground, comes up on another side and charges.', tip: 'It goes under, then charges. Watch the red line!' },
@@ -55,7 +55,7 @@ window.RIG_THEME = {
     boss_phalanx: { name: 'Legal', about: 'Boss. Carries an injunction big enough to hide behind.', tip: 'Hit him when the injunction swings away!' },
     boss_bulldozer: { name: 'Brenda', about: 'Boss. A bulldozer. Someone has painted her name on. Charges in straight lines.', tip: 'She charges. Watch the red line and turn!' },
     boss_mascot: { name: 'Timber the Beaver', about: 'Boss. The company mascot. There is a man inside. He calls Interns.', tip: 'He calls Interns. Tap the tree to shoo him!' },
-    boss_shareholders: { name: 'The Shareholders', about: 'Boss. They circle at a distance and fire projections.', tip: 'Projections incoming. Swat them!' },
+    boss_shareholders: { name: 'The Shareholders', about: 'Boss. They circle at a distance and fire projections.', tip: 'Projections incoming. Tap the gold targets.' },
     boss_mayor: { name: 'The Mayor', about: 'Boss. Turns up anywhere there is a ribbon to cut.', tip: 'He warps about. Tap the warnings!' },
     boss_colossus: { name: 'The Permit', about: 'Final boss. A single sheet of paper. It keeps getting approved.', tip: 'Everything at once. Save your photosynthesis!' }
   },
