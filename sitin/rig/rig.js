@@ -6687,6 +6687,7 @@
     const od = G.od;
     const tier = odTier();
     ctx.save();
+    if (G.odGhost && !tier) ctx.globalAlpha = 0.3; // an enemy is behind the button: let it show through
     ctx.translate(o.x, o.y);
     if (tier && !(od.active > 0)) {
       ctx.save();
@@ -7666,6 +7667,24 @@
     drawBossIntro();
     drawOverdrive();
     drawFever();
+    ghostHud();
+  }
+  // Tree's Company: anything in a corner (stats, pause, banners, the photosynthesis button) fades to see-through
+  // while an enemy is behind it, and lets taps through to the game, so nothing is ever hidden on a small phone
+  let ghostEls = null;
+  function ghostHud() {
+    if (!ghostEls) ghostEls = ['.hud-left', '.hud-right', '#hud-banner', '#coach', '#toast'].map((q) => document.querySelector(q)).filter(Boolean);
+    const play = G && G.state === 'playing';
+    const pts = play ? G.enemies.filter((e) => e.hp > 0 && !e.under).map((e) => { const q = toScreen(e.x, e.y); return [q.x, q.y, e.d.r * VS() + 10]; }) : [];
+    ghostEls.forEach((el) => {
+      let hit = false;
+      if (pts.length && !el.classList.contains('hidden')) {
+        const r = el.getBoundingClientRect();
+        if (r.width) hit = pts.some(([x, y, rr]) => x > r.left - rr && x < r.right + rr && y > r.top - rr && y < r.bottom + rr);
+      }
+      el.classList.toggle('hud-ghost', hit);
+    });
+    if (play) { const o = odPos(); G.odGhost = pts.some(([x, y, rr]) => Math.hypot(x - o.x, y - o.y) < o.r + rr + 6); }
   }
   // behind the title card: a rig (with evolved parts) turning and test-firing
   let titleRigAt = -1;
@@ -8293,7 +8312,7 @@
     }
     if (G.state !== 'playing') return;
     const od = odPos();
-    if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10) { activateOverdrive(); return; }
+    if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
     const sqn = seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
     const ech = echoAtScreen(ev.clientX, ev.clientY);

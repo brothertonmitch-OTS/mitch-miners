@@ -4,3 +4,11 @@ h1.logo { font-weight: 700; letter-spacing: 0; transform: rotate(-2deg); }
 h1.logo span { color: #3F7A3A; }
 /* No permanent upgrades in Tree's Company: no Workshop, no starting kits, no paint (the tree isn't painted), no scrap */
 #btn-workshop, #workshop, #sec-look, #end-scrap { display: none !important; }
+/* See-through corners: fade anything an enemy walks behind, and let taps through to the game */
+.hud-ghost { opacity: 0.22 !important; pointer-events: none !important; transition: opacity 0.15s; }
+.hud-ghost * { pointer-events: none !important; }
+/* Phones: a smaller stats box, so it covers less of the play area */
+@media (max-width: 520px) {
+  #hud .hud-left { transform: scale(0.74); transform-origin: 0 0; }
+  #hud .hud-right { transform: scale(0.85); transform-origin: 100% 0; }
+}
