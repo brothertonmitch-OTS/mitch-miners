@@ -724,6 +724,7 @@
   // Tree's Company: "3D page" test (rig/diorama.js, three.js; only loaded when switched on in settings).
   // The world is still drawn in 2D, into off-screen canvases that the 3D scene lays on a desk and stands up.
   let dioW = null, dioT = null, dioR = null; // the page, the rhythm layer on top of it, the raised canopy
+  const DIO_LIFT = () => 105 * Math.tan((window.DIO && (innerHeight > innerWidth * 1.3 ? window.DIO.tiltTall : window.DIO.tilt)) || 0.6);
   const dioLive = () => !!(window.SITIN_3D && window.DIO && window.DIO.ready && G && G.state !== 'title');
   function dioCanvas(c) {
     if (!c) c = document.createElement('canvas');
@@ -3884,7 +3885,7 @@
   const restockPrice = () => (G.rerolls > 0 ? 0 : Math.round(stallUnit() * 0.3) + 4 * (G.stall ? G.stall.restocks : 0));
   function newStall(restocks) {
     const items = [];
-    const cap = 5 + (G.stallExtra || 0);
+    const cap = 5 + (G.stallExtra || 0) + (G.mods.cards || 0) + Math.max(0, ((G.rigDef && G.rigDef.cards) || 3) - 3); // Browsing, Window Shopping, Big Lunch and the Banyan add stock
     for (let k = 0; k < 4 && items.length < cap; k++) offerFor(G.wave).forEach((x) => { if (items.length < cap && !items.includes(x) && !(isMod(x) && items.some(isMod))) items.push(x); });
     G.stall = { items: items.map((k) => ({ k, sold: false })), restocks: restocks || 0, dealt: false };
   }
@@ -5073,7 +5074,7 @@
     if (!G.rockets || !G.rockets.length) return;
     G.rockets.forEach((r) => {
       ctx.save();
-      ctx.translate(r.x, r.y);
+      ctx.translate(r.x, r.y + (dioLive() ? -DIO_LIFT() * Math.max(0, 1 - Math.hypot(r.x, r.y) / 320) : 0));
       ctx.rotate(r.a);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(-9, 0, 11, '255,170,70', 0.85); ctx.restore();
       ctx.beginPath(); ctx.rect(-7, -2.4, 11, 4.8); ctx.fillStyle = GFX.metalL; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.2; ctx.stroke();
@@ -5683,44 +5684,50 @@
       ctx.beginPath(); ctx.arc(x, y - h, 6.5, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.beginPath(); ctx.arc(x - 2, y - h - 2, 2, 0, TAU); ctx.fillStyle = P.gold; ctx.fill();
     });
-    // glowing layer: tracers, beams, zaps, flashes, fire, sparks
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    G.shots.forEach((s) => {
-      if (s.disc) return;
-      const sp = Math.hypot(s.vx, s.vy);
-      const tx = s.x - (s.vx / sp) * 22;
-      const ty = s.y - (s.vy / sp) * 22;
-      ctx.strokeStyle = 'rgba(255,190,80,0.35)'; ctx.lineWidth = s.r * 2.4;
-      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx, ty); ctx.stroke();
-      ctx.strokeStyle = '#FFF6D8'; ctx.lineWidth = s.r * 0.8;
-      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx * 0.4 + s.x * 0.6, ty * 0.4 + s.y * 0.6); ctx.stroke();
-    });
-    G.beams.forEach((b) => {
-      const a = b.life / b.max;
-      const flick = 0.85 + Math.random() * 0.15;
-      [[b.w * 2.6, 0.18], [b.w * 1.3, 0.45], [b.w * 0.45, 0.95]].forEach(([w, al], k) => {
-        ctx.strokeStyle = k === 2 ? `rgba(255,255,255,${al * a})` : (b.enemy ? `rgba(255,110,90,${al * a * flick})` : `rgba(255,214,110,${al * a * flick})`);
-        ctx.lineWidth = w;
-        ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+    // Tree's Company: shots, beams and bites in ink (glowing streaks vanish on white paper). On the 3D page they're
+    // lifted near the tree, so they leave from the raised branches instead of from under the canopy.
+    {
+      const lift = (x, y) => (dioLive() ? -DIO_LIFT() * Math.max(0, 1 - Math.hypot(x, y) / 320) : 0);
+      ctx.save(); ctx.lineCap = 'round';
+      G.shots.forEach((s) => {
+        if (s.disc) return;
+        const sp = Math.hypot(s.vx, s.vy) || 1;
+        const hx = s.x, hy = s.y + lift(s.x, s.y);
+        const tx = s.x - (s.vx / sp) * 20, ty = s.y - (s.vy / sp) * 20; const tly = ty + lift(tx, ty);
+        ctx.strokeStyle = 'rgba(35,38,77,0.22)'; ctx.lineWidth = Math.max(1.5, s.r * 0.9);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, tly); ctx.stroke();
+        const r = Math.max(3.2, s.r * 1.05);
+        ctx.fillStyle = '#B9814A'; ctx.strokeStyle = '#23264D'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(hx, hy, r, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7A5634'; ctx.beginPath(); ctx.arc(hx - (s.vx / sp) * r * 0.5, hy - (s.vy / sp) * r * 0.5, r * 0.55, 0, TAU); ctx.fill();
       });
-    });
-    G.zaps.forEach((z) => {
-      const a = z.life / z.max;
-      [[z.w * 3.2, 0.25], [z.w, 0.95]].forEach(([w, al]) => {
-        ctx.strokeStyle = z.col === P.good ? `rgba(143,227,168,${al * a})` : `rgba(168,236,255,${al * a})`;
-        ctx.lineWidth = w;
+      G.beams.forEach((b) => {
+        const a = b.life / b.max;
+        const y1 = b.y1 + lift(b.x1, b.y1);
+        ctx.strokeStyle = b.enemy ? `rgba(217,72,59,${0.22 * a})` : `rgba(217,162,31,${0.3 * a})`; ctx.lineWidth = b.w * 2;
+        ctx.beginPath(); ctx.moveTo(b.x1, y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+        ctx.strokeStyle = b.enemy ? `rgba(217,72,59,${0.9 * a})` : `rgba(201,140,20,${0.9 * a})`; ctx.lineWidth = Math.max(2, b.w * 0.4);
+        ctx.beginPath(); ctx.moveTo(b.x1, y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      });
+      G.zaps.forEach((z) => {
+        const a = z.life / z.max;
+        ctx.strokeStyle = z.col === P.good ? `rgba(63,122,58,${0.85 * a})` : `rgba(59,127,184,${0.85 * a})`; ctx.lineWidth = Math.max(1.6, z.w * 0.8);
         ctx.beginPath();
         z.pts.forEach((p, k) => {
-          if (k === 0) { ctx.moveTo(p.x, p.y); return; }
-          const q = z.pts[k - 1];
-          if (z.jag) for (let j = 1; j < 5; j++) { const t = j / 5; ctx.lineTo(q.x + (p.x - q.x) * t + rand(-9, 9), q.y + (p.y - q.y) * t + rand(-9, 9)); }
-          ctx.lineTo(p.x, p.y);
+          const py = p.y + (k === 0 ? lift(p.x, p.y) : 0);
+          if (k === 0) { ctx.moveTo(p.x, py); return; }
+          const q = z.pts[k - 1]; const qy = q.y + (k === 1 ? lift(q.x, q.y) : 0);
+          if (z.jag) for (let j = 1; j < 5; j++) { const t = j / 5; ctx.lineTo(q.x + (p.x - q.x) * t + rand(-7, 7), qy + (py - qy) * t + rand(-7, 7)); }
+          ctx.lineTo(p.x, py);
         });
         ctx.stroke();
       });
-    });
+      ctx.restore();
+    }
+    // glowing layer: flashes, fire, sparks
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
     G.fx.forEach((f) => {
       const a = clamp(f.life / f.max, 0, 1);
       if (f.kind === 'flash') {
@@ -6204,7 +6211,7 @@
     ghostHud();
     if (live) { // test readout, so the phone's frame rate can be reported back
       ctx.save(); ctx.font = "600 12px 'Shantell Sans', sans-serif"; ctx.fillStyle = 'rgba(35,38,77,0.7)'; ctx.textAlign = 'left';
-      ctx.fillText(`3D page test · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore();
+      if (/[?&]fps=1/.test(location.search)) ctx.fillText(`3D · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore(); // ?fps=1 shows the frame rate
     }
   }
   // Tree's Company: anything in a corner (stats, pause, banners) fades to see-through
@@ -6444,7 +6451,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-07';
+  const NEWS_VER = 'tc-2026-12-08';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6454,7 +6461,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>A notebook.</b> The breaks between waves are taped pages that turn over.</li><li><b>Easier to see:</b> bigger people on phones, lighter marks on the paper, and no locks around the tree mid-wave.</li><li><b>The afternoon goes on.</b> The light gets warmer wave by wave. Some days there's a breeze, or a drizzle. Each place has more drawn in it.</li><li><b>Where to?</b> After each wave: the stall, a tough crowd, a bake sale, something odd, or the workshop.</li></ul>`;
+      <ul><li><b>3D is the default now.</b> The page sits on a desk under a lamp. If your phone struggles, it goes flat by itself for that visit.</li><li><b>You can see the acorns flying.</b> Shots, beams and Gary's bites are drawn in ink, and in 3D they leave from the branches.</li><li><b>Flatter camera</b> on phones, so people at the top of the page aren't tiny.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -6993,9 +7000,23 @@
   // ---- Loop -------------------------------------------------------------------------------------------------
   let last = performance.now();
   const MIN_FRAME = 1000 / 61; // cap at ~60 fps: 120 Hz phones were drawing twice as often for no gain (and running hot)
+  // 3D page watchdog: over the first few hundred frames of play, if most frames take longer than 1/40 s, this phone
+  // can't keep up with the 3D page, so the game quietly goes flat for the rest of this visit.
+  const dioWatch = { n: 0, slow: 0, done: false };
+  function watchDio(ms) {
+    if (dioWatch.done || !window.SITIN_3D || !dioLive() || G.state !== 'playing' || document.visibilityState !== 'visible' || ms > 250) return;
+    dioWatch.n++; if (ms > 1000 / 40) dioWatch.slow++;
+    if (dioWatch.n < 300) return;
+    dioWatch.done = true;
+    if (dioWatch.slow / dioWatch.n < 0.5) return;
+    window.SITIN_3D = false; // this session only (Low Power Mode caps iPhones at 30 fps, so try 3D again next time)
+    try { $('btn-3d').textContent = '3D page: Off'; } catch (e) { /* fine */ }
+    coach('This phone was working hard on the <b>3D page</b>, so it\'s flat for now. It will try 3D again next time.', 6);
+  }
   function frame(now) {
     if (now - last < MIN_FRAME - 1.5) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, (now - last) / 1000);
+    if (G) watchDio(now - last);
     last = now;
     if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {
       update(dt);

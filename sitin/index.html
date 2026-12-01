@@ -18,7 +18,7 @@
       var f = /[?&]fx=([01])/.exec(location.search); // ?fx=0: 3D page without the focus blur and glow (to compare speed)
       try { if (f) localStorage.setItem('sitin_3dfx', f[1]); } catch (e) {}
       var m = /[?&]3d=([01])/.exec(location.search);
-      try { if (m) localStorage.setItem('sitin_diorama', m[1]); window.SITIN_3D = localStorage.getItem('sitin_diorama') === '1'; } catch (e) { window.SITIN_3D = false; }
+      try { if (m) localStorage.setItem('sitin_diorama', m[1]); window.SITIN_3D = localStorage.getItem('sitin_diorama') !== '0'; } catch (e) { window.SITIN_3D = false; } // on unless switched off (or the phone couldn't keep up)
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -151,7 +151,7 @@
         <button id="btn-fx" class="btn small">Effects: Full</button>
         <button id="btn-sync" class="btn small">Beat sync: auto</button>
         <button id="btn-input" class="btn small">Rhythm: Tap</button>
-        <button id="btn-3d" class="btn small">3D page (test): Off</button>
+        <button id="btn-3d" class="btn small">3D page: On</button>
         <button id="btn-install" class="btn small hidden">⬇ Install app</button>
         <a class="foot-link" href="../">Back to Salvage Rig</a>
       </div>
@@ -210,9 +210,9 @@
   <script>
     (function () {
       var b = document.getElementById('btn-3d');
-      b.textContent = '3D page (test): ' + (window.SITIN_3D ? 'On' : 'Off');
+      b.textContent = '3D page: ' + (window.SITIN_3D ? 'On' : 'Off');
       b.onclick = function () { try { localStorage.setItem('sitin_diorama', window.SITIN_3D ? '0' : '1'); } catch (e) {} location.reload(); };
-      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=2'; document.body.appendChild(s); }
+      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=3'; s.onload = function () { if (window.DIO) { window.DIO.tilt = 32 * Math.PI / 180; window.DIO.tiltTall = 22 * Math.PI / 180; } }; document.body.appendChild(s); } // tilt: a little flatter than before, so far-away people stay readable
     })();
   </script>
   <script>
