@@ -1,0 +1,307 @@
+// Salvage Rig music: a small library of generated tracks with a precise beat clock.
+// Notes are scheduled ahead on the AudioContext clock (not setInterval), so the game can line its
+// PERFECT moments up with the beat. Plays through the shared mixer in js/audio.js (getMusicBus),
+// so the music volume/mute settings still apply. The beat clock keeps running with music muted.
+(function () {
+  'use strict';
+  const MIN = [0, 2, 3, 5, 7, 8, 10]; // natural minor
+  const DOR = [0, 2, 3, 5, 7, 9, 10]; // dorian
+  const MAJ = [0, 2, 4, 5, 7, 9, 11];
+  const PEN = [0, 3, 5, 7, 10, 12, 15]; // minor pentatonic (7 entries so degrees wrap the same way)
+  // Track format:
+  //   key: MIDI root, scale, prog: chord root per bar (scale degree), 4 bars loop
+  //   drums: 16-step strings per voice (x = hit, o = soft hit)
+  //   bass: 16 tokens per bar: a scale step above the chord root, 'o' = root an octave up, '.' = rest
+  //   lead: 64 tokens (4 bars) of scale degrees from the key (may be negative or above 7), '.' = rest
+  //   leadB: optional second phrase (played every other loop)
+  //   '~' in a lead holds the note before it for another 16th (so hooks can sing)
+  const T = (o) => o;
+  const TRACKS = [
+    T({ id: 'pop', name: 'Pickaxe Pop', bpm: 120, key: 60, scale: MAJ, prog: [0, 4, 5, 3],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '....x.......x...' },
+      bass: '0 . 0 o . 0 0 . 0 . 0 o . 0 4 .', bassWave: 'square',
+      arp: true,
+      lead: '4 . 4 . 5 . 4 . 2 ~ ~ . 0 . 2 . 4 ~ ~ . . . . . 2 . 1 . 0 ~ ~ . 4 . 4 . 5 . 4 . 7 ~ ~ . 6 . 5 . 4 ~ ~ ~ ~ ~ . . . . . . . . . .',
+      leadB: '7 . 7 . 9 . 7 . 6 ~ 4 . 6 ~ 7 . 4 ~ ~ ~ . . 2 . 4 . 5 . 4 . 2 . 7 . 7 . 9 . 11 . 9 ~ 7 . 6 ~ 7 . 9 ~ ~ ~ 7 ~ ~ ~ . . . . . . . .',
+      leadWave: 'square' }),
+    T({ id: 'swing', name: 'Lantern Swing', bpm: 96, key: 57, scale: DOR, prog: [0, 3, 0, 4],
+      drums: { k: 'x.....x...x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . 0 . 4 o . 0 . . 0 . 3 4 .', bassWave: 'square',
+      lead: '0 . 2 3 . 4 . . 7 . 4 . . 3 2 . 0 ~ ~ . . . . . . . 0 . 2 . 3 . 4 . 3 2 . 0 . . -2 . 0 . . 2 3 . 2 ~ ~ ~ ~ . . . . . . . . . . .',
+      leadB: '7 . 7 6 . 4 . . 7 . 9 . . 7 6 . 4 ~ ~ . . . . . 3 . 4 . 6 . 7 . 9 . 7 6 . 4 . . 3 . 4 . . 2 0 . 0 ~ ~ ~ ~ ~ . . . . . . . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'geyser', name: 'Geyser Bounce', bpm: 132, key: 55, scale: MIN, prog: [0, 5, 3, 6],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', c: '....x.......x...' },
+      bass: '0 0 o 0 0 0 o 0 0 0 o 0 0 0 o 0', bassWave: 'sawtooth',
+      lead: '7 . 7 . 0 . 7 . 6 . 4 . 3 . 4 . 7 . 7 . 0 . 7 . 9 ~ ~ . 8 . 7 . 7 . 7 . 0 . 7 . 6 . 4 . 3 . 2 . 0 ~ ~ ~ . . . . 4 . 3 . 2 . 1 .',
+      leadB: '11 ~ ~ . 10 . 9 . 10 ~ ~ . 9 . 7 . 9 ~ ~ . 8 . 7 . 8 ~ ~ . 7 . 5 . 7 ~ 8 . 9 ~ 10 . 11 . 12 . 11 . 10 . 11 ~ ~ ~ ~ ~ ~ ~ . . . . . . . .',
+      leadWave: 'sawtooth' }),
+    T({ id: 'starlit', name: 'Starlit Shaft', bpm: 100, key: 54, scale: PEN, prog: [0, 0, 2, 1],
+      drums: { k: 'x.......x.x.....', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . . . 0 . 2 . 0 . . . 0 . 1 .', bassWave: 'triangle',
+      arp: true, pad: true,
+      lead: '2 . 3 . 4 ~ 3 . 2 . 1 . 2 ~ ~ . 1 . 0 . 1 ~ ~ . . . . . . . . . 2 . 3 . 4 ~ 5 . 6 ~ 5 . 4 ~ ~ . 3 ~ ~ ~ ~ ~ ~ . . . . . . . . .',
+      leadB: '5 . 5 . 6 ~ 5 . 4 . 3 . 4 ~ ~ . 3 . 2 . 1 ~ ~ . 0 . 1 . 2 . . . 5 . 5 . 6 ~ 7 . 8 ~ 7 . 6 ~ ~ . 5 ~ ~ ~ ~ ~ ~ ~ . . . . . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'neon', name: 'Neon Drill', bpm: 110, key: 57, scale: MIN, prog: [0, 5, 2, 6],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 0 o 0 0 0 o 0 0 0 o 0 0 0 o 0', bassWave: 'sawtooth',
+      arp: true,
+      lead: '4 . . 2 0 . 1 2 . . . . . . . . 5 . . 4 2 . . . . . . . . . . . 6 . 4 . 2 . 3 4 . . . . . . . . 3 . 1 . -1 . 1 . . . . . . . . .',
+      leadB: '7 . . 6 4 . 5 6 . . . . . . . . 8 . 7 . 5 . 4 . . . . . . . . . 6 . 7 . 8 . 9 . 8 . 7 . 6 . 4 . 3 . 4 . 3 . 1 . . . 0 . . .',
+      leadWave: 'sawtooth' }),
+    T({ id: 'rush', name: 'Ore Rush', bpm: 128, key: 62, scale: MAJ, prog: [0, 4, 5, 3],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . 0 o . 0 4 . 0 . 0 o . 0 4 .', bassWave: 'square',
+      lead: '7 . 9 . 11 . 9 7 . . 4 . 7 . . . 8 . 7 . 6 . 4 . 6 . . . . . . . 7 . 9 . 10 . 11 . 12 . 11 . 9 . 7 . 6 . 7 . 8 . 6 . 4 . 2 . . . . .',
+      leadB: '11 . 11 9 . 7 9 . 11 . . . 7 . . . 10 . 10 8 . 6 8 . 10 . . . . . . . 12 . 11 . 9 . 7 . 8 . 9 . 11 . . . 9 . 7 . 6 . 4 . 7 . . . . . . .',
+      leadWave: 'square' }),
+    T({ id: 'core', name: 'Deep Core', bpm: 124, key: 50, scale: MIN, prog: [0, 0, 5, 4],
+      drums: { k: 'x...x...x...x...', s: '........x.......', h: '..x...x...x...xo', c: '....x.......x...' },
+      bass: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 1', bassWave: 'sawtooth',
+      lead: '. . . . 7 . . . . . 6 . 7 . . . . . . . . . . . 9 . 8 . 7 . . . . . . . 7 . . . . . 6 . 4 . . . . . . . . . . . 3 . 4 . 2 . . .',
+      leadWave: 'triangle', pad: true }),
+    T({ id: 'funk', name: 'Rust Funk', bpm: 104, key: 52, scale: DOR, prog: [0, 3, 0, 4],
+      drums: { k: 'x.....x...x.....', s: '....x.......x..o', h: 'xxxxxxxxxxxxxxxx', c: '' },
+      bass: '0 . . 0 . . o . . 0 . 4 . 3 1 .', bassWave: 'square',
+      lead: '4 . 4 . . 6 . 7 . . . . . . . . 7 . 6 . 4 . 3 . 4 . . . . . . . 4 . 4 . . 6 . 7 . . 9 . 8 . 7 . 6 . 7 . 6 . 4 . 3 . 4 . . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'crystal', name: 'Crystal Run', bpm: 87, key: 54, scale: MIN, prog: [0, 5, 3, 4],
+      drums: { k: 'x.........x.....', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', c: '' },
+      bass: '0 . . . . . . 0 . . 0 . . . . .', bassWave: 'sine',
+      arp: true, pad: true,
+      lead: '7 . . . 9 . . . 10 . . . 9 . 7 . 5 . . . 7 . . . 4 . . . . . . . 7 . . . 9 . . . 10 . . . 12 . 11 . 10 . . . 9 . . . 7 . . . . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'magma', name: 'Magma Groove', bpm: 116, key: 52, scale: PEN, prog: [0, 0, 2, 1],
+      drums: { k: 'x..x..x...x..x..', s: '....x.......x...', h: '..x...x...x...x.', c: '', t: '..............xx' },
+      bass: '0 . 0 1 . 0 2 . 0 . 0 1 . 3 2 1', bassWave: 'sawtooth',
+      lead: '0 . 1 . 2 . 1 0 . . . . . . . . 2 . 3 . 4 . 3 2 . . 1 . 0 . . . 4 . 4 3 . 2 . 1 . . 2 . 3 . 4 . 5 . 4 . 3 . 2 . 1 . 0 . . . . .',
+      leadWave: 'square' })
+  ];
+  const BOSS = [
+    T({ id: 'anthem', name: 'Iron Anthem', bpm: 140, key: 52, scale: MIN, prog: [0, 0, 5, 6], boss: true,
+      drums: { k: 'x.x.x...x.x.x...', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
+      bass: '0 0 0 0 0 0 0 0 1 1 1 1 0 0 o 0', bassWave: 'sawtooth',
+      lead: '0 . 0 . 7 . 0 . 6 . 0 . 4 . 3 . 0 . 0 . 7 . 0 . 8 ~ 7 . 6 . 4 . 0 . 0 . 7 . 0 . 6 . 0 . 9 . 8 . 7 ~ ~ ~ 6 ~ ~ ~ 4 ~ ~ ~ 3 ~ 2 .',
+      leadB: '7 ~ 7 . 9 . 10 . 9 ~ 7 . 6 . 7 . 4 ~ ~ ~ 3 . 4 . 6 ~ ~ ~ 7 . . . 7 ~ 7 . 9 . 10 . 12 ~ 11 . 10 . 9 . 10 ~ ~ ~ ~ ~ ~ ~ 7 . . . . . . .',
+      leadWave: 'square' }),
+    T({ id: 'colossus', name: 'Colossus', bpm: 132, key: 50, scale: MIN, prog: [0, 0, 5, 6], boss: true,
+      drums: { k: 'x...x...x...x.x.', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
+      bass: '0 0 o 0 0 0 o 0 1 1 o 1 0 0 o 0', bassWave: 'sawtooth',
+      lead: '7 . 7 . 8 . 7 . 5 . 4 . 3 . 4 . 7 . 7 . 8 . 9 . 10 . . . . . . . 10 . 9 . 8 . 7 . 8 . 7 . 5 . 4 . 3 . 4 . 5 . 4 . 3 . 2 . 0 . . .',
+      leadWave: 'square' }),
+    T({ id: 'alarm', name: 'Warp Alarm', bpm: 138, key: 53, scale: MIN, prog: [0, 6, 5, 4], boss: true,
+      drums: { k: 'x...x...x...x...', s: '....x.......x.x.', h: '.x.x.x.x.x.x.x.x', c: '' },
+      bass: '0 . 0 0 . 0 0 . 0 . 0 0 . o 0 .', bassWave: 'sawtooth',
+      lead: '11 . . . 10 . . . 11 . . . 10 . . . 9 . 8 . 7 . 8 . 9 . . . . . . . 11 . . . 10 . . . 12 . . . 11 . . . 10 . 9 . 8 . 7 . 8 . . . . . . .',
+      leadWave: 'sawtooth' })
+  ];
+  const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map((x) => (x === '.' ? null : x === 'o' || x === '~' ? x : Number(x))); while (a.length < n) a.push(null); return a; };
+  [...TRACKS, ...BOSS].forEach((t) => { t.bassP = parse(t.bass, 16); t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null; });
+
+  const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const deg = (t, d) => { const n = t.scale.length; const o = Math.floor(d / n); return t.scale[((d % n) + n) % n] + 12 * o; };
+
+  let bus = null; // { ctx, out }
+  let noiseBuf = null;
+  let cur = null;
+  let t0 = 0; // clock time of beat 0
+  let step = 0; // next 16th step to schedule
+  let nextT = 0; // clock time of that step
+  let timer = null;
+  let fever = false;
+  let perf0 = performance.now() / 1000;
+  let lastId = null;
+
+  // a little louder than the shared mixer's default, so the music carries over the pickup jingles
+  const BOOST = 1.6;
+  let boostNode = null;
+  function outNode() {
+    if (!boostNode || boostNode.context !== bus.ctx) { boostNode = bus.ctx.createGain(); boostNode.gain.value = BOOST; boostNode.connect(bus.out); }
+    return boostNode;
+  }
+  function getBus() {
+    if (bus) return bus;
+    try { bus = window.MM && MM.Audio && MM.Audio.getMusicBus && MM.Audio.getMusicBus(); } catch (e) { bus = null; }
+    return bus;
+  }
+  // the clock: AudioContext time when we have one, otherwise wall time
+  let useCtx = false; // chosen when a track starts, so the clock never jumps mid-track
+  function now() { return useCtx ? bus.ctx.currentTime : performance.now() / 1000 - perf0; }
+  const stepLen = () => 60 / (cur ? cur.bpm : 120) / 4;
+  const audible = () => { const b = getBus(); return useCtx && b && b.ctx.state === 'running' && MM.Audio.isMusicEnabled() && MM.Audio.getMusicVolume() > 0.001; };
+
+  function tone(f, type, t, dur, vol, det, slideTo) {
+    const c = bus.ctx;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const fl = c.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (det) o.detune.setValueAtTime(det, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+    fl.type = 'lowpass'; fl.frequency.value = type === 'sawtooth' ? (fever ? 2800 : 1900) : 3000;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    if (dur > 0.4) g.gain.linearRampToValueAtTime(vol * 0.7, t + dur * 0.55); // long held notes sing, then fade
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl); fl.connect(g); g.connect(outNode());
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  function noise(t, dur, vol, freq, q) {
+    const c = bus.ctx;
+    if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(outNode());
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+  function kick(t, v) {
+    const c = bus.ctx; const o = c.createOscillator(); const g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g); g.connect(outNode()); o.start(t); o.stop(t + 0.16);
+  }
+
+  function playStep(s, t) {
+    const tr = cur;
+    if (tr.calib) { // sync check: a plain click track, accent on the first beat of each bar
+      if (s % 4 === 0) { kick(t, s % 16 === 0 ? 1 : 0.75); tone(s % 16 === 0 ? 1760 : 1320, 'square', t, 0.035, 0.1); }
+      return;
+    }
+    const i16 = s % 16;
+    const bar = Math.floor(s / 16) % 4;
+    const loop = Math.floor(s / 64);
+    const root = tr.key + deg(tr, tr.prog[bar]);
+    const d = tr.drums;
+    const at = (str) => str && str[i16] && str[i16] !== '.' ? (str[i16] === 'o' ? 0.55 : 1) : 0;
+    let v;
+    if ((v = at(d.k))) kick(t, 0.55 * v);
+    if ((v = at(d.s))) { noise(t, 0.1, 0.24 * v, 1800, 0.85); tone(210, 'triangle', t, 0.06, 0.12 * v, 0, 110); }
+    if ((v = at(d.c))) noise(t, 0.12, 0.2 * v, 1200, 1.4);
+    if ((v = at(d.h)) || (fever && i16 % 2 === 1)) noise(t, 0.035, 0.09 * (v || 0.7), 6800, 2.2);
+    if ((v = at(d.t))) tone(midiHz(tr.key - 12 + (i16 % 2 ? 0 : 5)), 'sine', t, 0.18, 0.3 * v, 0, midiHz(tr.key - 24));
+    const sl = stepLen();
+    const b = tr.bassP[i16];
+    if (b !== null) {
+      const m = b === 'o' ? root : root - 12 + deg(tr, tr.prog[bar] + b) - deg(tr, tr.prog[bar]);
+      tone(midiHz(b === 'o' ? m : m), tr.bassWave, t, sl * 1.4, tr.bassWave === 'sine' ? 0.4 : 0.22);
+    }
+    if (tr.arp && i16 % 2 === 0) {
+      const ch = [0, 2, 4, 7][(i16 / 2) % 4];
+      tone(midiHz(tr.key + 12 + deg(tr, tr.prog[bar] + ch)), 'triangle', t, sl * 1.3, 0.1);
+    }
+    if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, tr.prog[bar] + k)), 'triangle', t, sl * 15, 0.06));
+    const phrase = tr.leadBP && loop % 2 === 1 ? tr.leadBP : tr.leadP;
+    const l = phrase[s % 64];
+    if (typeof l === 'number') {
+      let hold = 0;
+      while (hold < 15 && phrase[(s + 1 + hold) % 64] === '~') hold++;
+      const len = sl * (1.8 + hold);
+      const f = midiHz(tr.key + 12 + deg(tr, l));
+      tone(f, tr.leadWave, t, len, tr.leadWave === 'square' ? 0.12 : 0.15, 5);
+      tone(f, 'triangle', t, len, 0.08, -5);
+      if (fever) tone(f * 2, 'triangle', t, sl * 1.2, 0.05);
+    }
+  }
+  function tick() {
+    if (!cur) return;
+    // the track started while audio was asleep (phones before a touch, after a call or app switch): it was running on
+    // wall time and silent. As soon as audio wakes, move to the audio clock on the same beat grid, and tell the game
+    // how far every clock time moved so live rhythm targets stay on the beat.
+    if (!useCtx && getBus() && bus.ctx.state === 'running') {
+      const wall = now();
+      useCtx = true;
+      const shift = bus.ctx.currentTime - wall;
+      t0 += shift; nextT += shift;
+      try { if (window.RigMusic.onClockShift) window.RigMusic.onClockShift(shift); } catch (e) { /* game hook optional */ }
+    }
+    const n = now();
+    if (nextT < n - 0.25) { // fell behind (tab hidden): jump ahead on the same grid
+      const skip = Math.ceil((n - nextT) / stepLen());
+      step += skip; nextT += skip * stepLen();
+    }
+    const play = audible();
+    while (nextT < n + 0.12) {
+      if (play) { try { playStep(step, Math.max(nextT, getBus().ctx.currentTime)); } catch (e) { /* audio hiccup */ } }
+      step++;
+      nextT += stepLen();
+    }
+  }
+  const CALIB = { id: 'calib', name: 'Sync check', bpm: 100, calib: true };
+  function start(kind) {
+    const pool = kind === 'boss' ? BOSS : TRACKS;
+    const opts = pool.filter((t) => t.id !== lastId);
+    const tr = kind === 'calib' ? CALIB : opts[Math.floor(Math.random() * opts.length)];
+    if (!tr.calib) lastId = tr.id;
+    getBus();
+    try { MM.Audio.setMusicMode('external'); } catch (e) { /* fine */ }
+    cur = tr;
+    useCtx = !!(bus && bus.ctx.state === 'running');
+    const n = now();
+    t0 = n + 0.05; step = 0; nextT = t0;
+    if (!timer) timer = setInterval(tick, 25);
+    tick();
+    return tr;
+  }
+  // PERFECT taps: a bright note in the song's key and current chord, climbing up the chord with the streak
+  function chime(n) {
+    if (!cur || !cur.prog || !audible()) return;
+    const t = getBus().ctx.currentTime + 0.004;
+    const bar = Math.floor(Math.max(0, now() - t0) / stepLen() / 16) % 4;
+    const up = [0, 2, 4, 7, 9, 11, 14][Math.max(0, n) % 7];
+    const f = midiHz(cur.key + 24 + deg(cur, cur.prog[bar] + up));
+    tone(f, 'triangle', t, 0.55, 0.14);
+    tone(f * 2, 'sine', t, 0.28, 0.05);
+  }
+  // Echo special: a woodblock "call" note at an exact clock time (on the grid, so it lands with the song). hi = the higher block.
+  function block(t, hi) {
+    if (!cur || !cur.prog || !audible()) return;
+    const at = Math.max(t, getBus().ctx.currentTime + 0.002);
+    const f = midiHz(cur.key + (hi ? 31 : 24));
+    tone(f, 'triangle', at, 0.09, 0.2);
+    tone(f * 2.6, 'sine', at, 0.04, 0.07);
+    noise(at, 0.02, 0.06, 3200, 2);
+  }
+  // a snare pickup on the next four 16ths: the "here it comes" cue when a rhythm special starts
+  function fill() {
+    if (!cur || !audible()) return;
+    const sl = stepLen();
+    const k = Math.ceil((now() - t0) / sl + 0.05);
+    for (let i = 0; i < 4; i++) noise(t0 + (k + i) * sl, 0.07, 0.1 + i * 0.05, 2000 + i * 300, 0.9);
+  }
+  function stop(mode) {
+    cur = null;
+    fever = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    try { MM.Audio.setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
+  }
+  // seconds (real time) until the first beat at least `lead` seconds from now
+  function toBeat(lead, every) {
+    const bl = 60 / (cur ? cur.bpm : 120) * (every || 1);
+    const n = now() + (lead || 0);
+    const k = Math.ceil((n - t0) / bl);
+    return t0 + k * bl - now();
+  }
+  function phase() { return phaseAt(now()); }
+  // beat phase (0 = on the beat) at any clock time
+  function phaseAt(t) { const bl = 60 / (cur ? cur.bpm : 120); const p = ((t - t0) / bl) % 1; return p < 0 ? p + 1 : p; }
+  // how long after its clock time a sound actually reaches the ears (what the device reports; 0 when silent)
+  function latency() {
+    const b = getBus();
+    if (!audible() || !b) return 0;
+    const c = b.ctx;
+    return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
+  }
+  window.RigMusic = {
+    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block,
+    now: () => now(),
+    beatLen: () => 60 / (cur ? cur.bpm : 120),
+    playing: () => !!cur,
+    track: () => (cur ? cur.name : ''),
+    setFever: (on) => { fever = !!on; },
+    TRACKS, BOSS
+  };
+})();

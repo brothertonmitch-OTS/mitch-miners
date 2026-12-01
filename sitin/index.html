@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Sit-In</title>
+    <meta name="theme-color" content="#FBFAF4" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sit-In" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <script>
+    // Art style switch (Blueprint default, Ink & Grit optional), shared with the classic game
+    (function () {
+      var s = 'ink'; // Sit-In always uses the light 'ink' base, recoloured to paper and navy
+      window.MM_ART_STYLE = s;
+      document.documentElement.classList.add('art-' + s);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@500;600;700;800&family=Shantell+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rig/rig.css" />
+  <link rel="stylesheet" href="rig/sitin.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-left panel">
+      <div class="hud-wave" id="hud-wave">WAVE 1</div>
+      <div class="hud-score" id="hud-score">0</div>
+      <div class="hud-hull" id="hud-hull"><i id="hud-hull-fill"></i><span id="hud-hull-txt">HULL</span></div>
+      <div class="hud-bar"><div id="hud-wave-fill"></div><div id="hud-ticks"></div></div>
+      <div class="hud-speed" id="hud-speed"></div>
+      <div class="hud-perks" id="hud-perks"></div>
+    </div>
+    <div class="hud-right">
+      <button id="btn-pause" class="btn small" aria-label="Pause">II</button>
+    </div>
+    <div id="hud-banner" class="banner hidden"></div>
+  </div>
+
+  <!-- Unlock toast -->
+  <div id="toast" class="toast panel hidden"></div>
+
+  <!-- Coach tip (guided first run) -->
+  <div id="coach" class="coach hidden"></div>
+
+  <!-- Reward: pick 1 of 3 parts -->
+  <div id="reward" class="hidden">
+    <div class="reward-panel panel">
+      <div class="kicker" id="reward-kicker">WAVE 1 CLEARED</div>
+      <div class="reward-head"><div class="reward-title" id="reward-title">Pick a new part</div><span class="reward-btns"><button id="btn-reroll" class="btn small hidden">Reroll</button><button id="btn-pass" class="btn small ghost hidden">Skip +15 ore</button></span></div>
+      <div id="reward-cards" class="reward-cards"></div>
+      <div id="reward-contract" class="reward-contract hidden"></div>
+      <div class="reward-next" id="reward-next"></div>
+    </div>
+  </div>
+
+  <!-- Place: tap a glowing slot -->
+  <div id="place" class="hidden">
+    <div class="place-bar panel">
+      <div class="place-ico" id="place-ico"></div>
+      <div class="place-text">
+        <b id="place-name">Cannon</b>
+        <span id="place-help">Tap a glowing slot.</span>
+      </div>
+      <button id="btn-skip" class="btn small">← Back</button>
+    </div>
+  </div>
+
+  <!-- Title -->
+  <div id="title" class="title-screen">
+    <div class="title-card panel">
+      <canvas id="title-emblem" aria-hidden="true"></canvas>
+      <div class="kicker">MITCH'S MINERS</div>
+      <h1 class="logo">SALVAGE<br /><span>RIG</span></h1>
+      <div id="news" class="news hidden"></div>
+      <details id="how" class="how-box">
+        <summary>How to play</summary>
+        <div class="features">
+          <div class="feature"><img data-icon="cannon:1" alt="" /><div><b>It aims and shoots</b><span>You tap the targets.</span></div></div>
+          <div class="feature"><img data-icon="mortar:1" alt="" /><div><b>Add parts</b><span>Pick a card, tap a slot.</span></div></div>
+          <div class="feature"><img data-icon="cannon:3" alt="" /><div><b>Stack to evolve</b><span>Third copy evolves.</span></div></div>
+          <details class="how-more">
+            <summary>More tips</summary>
+            <div class="features">
+              <div class="feature"><img data-icon="laser:3" alt="" /><div><b>Gold target</b><span>Tap when the rings meet.</span></div></div>
+              <div class="feature"><img data-icon="shield:3" alt="" /><div><b>Warning circle</b><span>Tap just before it lands.</span></div></div>
+              <div class="feature"><img data-icon="flame:2" alt="" /><div><b>Arrow on a gun</b><span>Tap to vent.</span></div></div>
+              <div class="feature"><img data-icon="shield:2" alt="" /><div><b>Clingers</b><span>Tap the rig or flick them.</span></div></div>
+              <div class="feature"><img data-icon="frost:2" alt="" /><div><b>Shells, bombs &amp; meteors</b><span>Tap a crystal shell, a Fuse Tick or a meteor ring.</span></div></div>
+              <div class="feature"><img data-icon="cannon:2" alt="" /><div><b>On the beat</b><span>Numbers: tap. Ring: hold. Line: swipe. Drum: tap fast.</span></div></div>
+              <div class="feature"><img data-icon="flame:3" alt="" /><div><b>Fever</b><span>PERFECTs in a row.</span></div></div>
+              <div class="feature"><img data-icon="ore" alt="" /><div><b>Overdrive</b><span>Ore fills the round button.</span></div></div>
+              <div class="feature"><img data-icon="zapper:2" alt="" /><div><b>Neighbours</b><span>Some parts boost the next one.</span></div></div>
+            </div>
+          </details>
+          <div id="enemy-guide"></div>
+        </div>
+      </details>
+
+      <section id="sec-rig" class="t-sec">
+      <div class="kicker">RIG</div>
+      <div id="rig-list" class="rig-list"></div>
+      <p id="rig-blurb" class="rig-blurb"></p>
+      </section>
+
+      <section id="sec-look" class="t-sec">
+      <details class="how-box look-box"><summary>Paint &amp; kit · <span id="look-sum"></span></summary>
+      <div class="kicker">PAINT · <span id="pilot-lv">PILOT LV 1</span></div>
+      <div id="paint-list" class="paint-list"></div>
+
+      <div class="kicker">STARTING KIT</div>
+      <div id="kit-list" class="kit-list"></div>
+      <p id="kit-desc" class="rig-blurb"></p>
+      </details>
+      </section>
+
+      <section id="sec-site" class="t-sec">
+      <div class="kicker">DIG SITE</div>
+      <div id="site-list" class="site-list"></div>
+      <p id="site-desc" class="rig-blurb"></p>
+      </section>
+
+      <div id="mode-list" class="hidden"></div>
+      <p id="mode-desc" class="hidden"></p>
+
+      <div id="hz-wrap">
+        <div class="kicker">DIFFICULTY</div>
+        <div id="hz-list" class="hz-list"></div>
+        <p id="hz-desc" class="rig-blurb"></p>
+      </div>
+
+      <div class="start-dock">
+      <div class="title-row">
+        <button id="btn-start" class="btn primary start">▶ Start run</button>
+        <button id="btn-workshop" class="btn" title="Spend scrap on permanent upgrades">Workshop · <span id="scrap-n">0</span>⛭</button>
+        <div class="best" id="title-best"></div>
+      </div>
+      <div class="challenge-row">
+        <button id="btn-daily" class="daily-btn"><span class="daily-k">★ DAILY DIG</span><span id="daily-sub" class="daily-sub"></span></button>
+        <button id="btn-weekly" class="daily-btn weekly"><span class="daily-k">☠ WEEKLY GAUNTLET</span><span id="weekly-sub" class="daily-sub"></span></button>
+      </div>
+      </div>
+
+      <section id="sec-records" class="t-sec">
+      <details class="how-box"><summary>Records</summary><div id="records" class="records"></div></details>
+      </section>
+
+      <section id="sec-shelves" class="t-sec">
+      <details class="how-box"><summary>Collection</summary>
+      <div class="evo-shelf">
+        <div class="kicker">PARTS · <span id="bp-count">-</span></div>
+        <div id="bp-list" class="evo-list"></div>
+      </div>
+      <div class="evo-shelf">
+        <div class="kicker">EVOLUTIONS FOUND · <span id="evo-count">-</span></div>
+        <div id="evo-list" class="evo-list"></div>
+      </div>
+      </details>
+      </section>
+      <div class="title-row settings">
+        <button id="btn-art" class="btn small"></button>
+        <button id="btn-sound" class="btn small">Sound: On</button>
+        <button id="btn-fx" class="btn small">Effects: Full</button>
+        <button id="btn-sync" class="btn small">Beat sync: auto</button>
+        <button id="btn-input" class="btn small">Rhythm: Tap</button>
+        <button id="btn-install" class="btn small hidden">⬇ Install app</button>
+        <a class="foot-link" href="classic.html">Play Mitch's Miners Classic</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Beat sync check -->
+  <div id="sync" class="overlay hidden">
+    <div class="card panel sync-card">
+      <div class="kicker">BEAT SYNC</div>
+      <h1>Tap with the click</h1>
+      <button id="sync-pad" class="sync-pad" aria-label="Tap on every click"></button>
+      <div id="sync-dots" class="sync-dots"></div>
+      <p id="sync-out" class="lead"></p>
+      <div class="title-actions"><button id="btn-sync-done" class="btn primary">Done</button><button id="btn-sync-reset" class="btn small ghost">Reset</button></div>
+    </div>
+  </div>
+  <!-- End / pause -->
+  <div id="endscreen" class="overlay hidden">
+    <div id="confetti" class="confetti" aria-hidden="true"></div>
+    <div class="card panel">
+      <div class="kicker" id="end-kicker">RUN OVER</div>
+      <h1 id="end-title">RIG DESTROYED</h1>
+      <div id="end-score" class="end-score"></div>
+      <div id="end-xp" class="end-xp"></div>
+      <div class="stats" id="end-stats"></div>
+      <div id="end-scrap" class="end-scrap"></div>
+      <div id="end-unlocks" class="end-unlocks"></div>
+      <div id="end-goals" class="end-goals"></div>
+      <div class="title-actions">
+        <button id="btn-again" class="btn primary big">▶ Dig again</button>
+        <button id="btn-endless" class="btn big endless hidden">∞ Keep digging</button>
+        <button id="btn-menu" class="btn">Change rig</button>
+        <button id="btn-share" class="btn">Share</button>
+      </div>
+    </div>
+  </div>
+  <div id="workshop" class="overlay hidden">
+    <div class="card panel">
+      <div class="kicker">WORKSHOP</div>
+      <h1>UPGRADES</h1>
+      <p class="lead">Scrap: <b id="ws-scrap">0</b> · permanent</p>
+      <div id="ws-list" class="ws-list"></div>
+      <div class="title-actions"><button id="btn-ws-close" class="btn primary big">Done</button></div>
+    </div>
+  </div>
+  <button id="btn-menu-mid" class="btn small hidden" aria-label="Menu">II</button>
+  <div id="pause" class="overlay hidden">
+    <div class="card panel small-card">
+      <h1>PAUSED</h1>
+      <div id="pause-info" class="pause-info"></div>
+      <details class="how-box pause-how"><summary>How to play</summary><div id="pause-how"></div></details>
+      <div class="title-actions">
+        <button id="btn-resume" class="btn primary big">Resume</button>
+        <button id="btn-restart" class="btn">↻ Restart</button>
+        <button id="btn-quit" class="btn">Quit run</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/art/kit.js"></script>
+  <script src="js/art/tools.js"></script>
+  <script src="js/art/enemies.js"></script>
+  <script src="js/art/icons.js"></script>
+  <script src="js/art/world.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="rig/music.js"></script>
+  <script src="rig/themes/sitin.js"></script>
+  <script src="rig/stick.js"></script>
+  <script src="rig/rig.js"></script>
+  <script>
+    // installable app: offline cache + "Install app" button when the browser offers it
+    // Sit-In has no service worker of its own (it lives under the main game's site)
+    var installEvt = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; document.getElementById('btn-install').classList.remove('hidden'); });
+    document.getElementById('btn-install').onclick = function () { if (!installEvt) return; installEvt.prompt(); installEvt = null; this.classList.add('hidden'); };
+  </script>
+</body>
+</html>

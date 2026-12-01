@@ -1,0 +1,4 @@
+/* Sit-In: everything in the hand-drawn felt-tip look */
+:root { --fh: 'Shantell Sans', 'Comic Sans MS', sans-serif; --fb: 'Shantell Sans', system-ui, sans-serif; }
+h1.logo { font-weight: 700; letter-spacing: 0; transform: rotate(-2deg); }
+h1.logo span { color: #3F7A3A; }
