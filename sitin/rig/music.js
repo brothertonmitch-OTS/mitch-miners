@@ -338,6 +338,27 @@
     bongo(h, 0, 0.22); kick(h, 0.5);
     return true;
   }
+  // Tree's Company: the battle plays along. Automatic sounds (the tree's shots, Gary's bites, knock-outs) are snapped
+  // to the next 16th of the song and drawn from its current chord; at most one of each kind per 16th, so a busy
+  // fight becomes a little arpeggio instead of a pile of noise. Returns false when the music can't be heard
+  // (the game then plays its ordinary sound instead).
+  const tickLast = {};
+  let pluckN = 0;
+  function tick(kind) {
+    if (!cur || !cur.prog || !audible()) return false;
+    const sl = stepLen();
+    const k = Math.ceil((now() - t0) / sl + 0.02);
+    if (tickLast[kind] === k) return true;
+    tickLast[kind] = k;
+    const at = Math.max(t0 + k * sl, getBus().ctx.currentTime + 0.002);
+    const bar = Math.floor(Math.max(0, k) / 16) % 4;
+    const root = cur.prog[bar];
+    if (kind === 'pluck') { pluckN = (pluckN + 1) % 4; tone(midiHz(cur.key + 24 + deg(cur, root + [0, 2, 4, 7][pluckN])), 'triangle', at, 0.13, 0.045); }
+    else if (kind === 'block') { const f = midiHz(cur.key + 19 + deg(cur, root + (k % 2 ? 4 : 0))); tone(f, 'triangle', at, 0.07, 0.07); noise(at, 0.02, 0.04, 3000, 2); }
+    else if (kind === 'thud') bongo(at, k % 4 === 2 ? 1 : 0, 0.13);
+    else if (kind === 'tap') noise(at, 0.03, 0.05, 2400, 1.2);
+    return true;
+  }
   function stop(mode) {
     cur = null;
     fever = false;
@@ -362,7 +383,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block, cheer,
+    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block, cheer, tick,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,

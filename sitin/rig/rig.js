@@ -18,7 +18,10 @@
   try { window.MM.Audio.setSfxMix(0.5); } catch (e) { /* older audio.js */ }
   const sfxLast = {};
   const SFX_GAP = 0.085;
+  // automatic sounds that play along with the song instead (see RigMusic.tick); the player's own taps stay instant
+  const ON_BEAT = { shoot: 'pluck', shotgun: 'pluck', railgun: 'pluck', cryo: 'pluck', zap: 'block', explode: 'thud', hit: 'tap' };
   const SFX = (name, ...args) => {
+    if (ON_BEAT[name]) { try { if (window.RigMusic.tick(ON_BEAT[name])) return; } catch (e) { /* plain sound */ } }
     const t = performance.now() / 1000;
     if (sfxLast[name] && t - sfxLast[name] < SFX_GAP) return;
     sfxLast[name] = t;
@@ -913,7 +916,7 @@
   const warnLead = () => Math.max(1.1, 2.4 - ST() * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
   // PERFECTS: every PERFECT tap (gold target, tree beat, 1-2-3-4) counts. Navigator and some perks build on them.
   function perfectTap(x, y) {
-    if (G) G.lastPerfect = G.t;
+    if (G) { G.lastPerfect = G.t; G.zoomPunch = Math.max(G.zoomPunch || 0, 0.018 + Math.min(4, G.fstreak || 0) * 0.004); } // bigger as the streak grows
     if (G && G.rigDef && G.rigDef === RIGS.apple && G.state === 'playing') { // Windfall: an apple drops on the nearest person
       let best = null; let bd = 1e9;
       G.enemies.forEach((e) => { if (e.hp <= 0 || e.d.crate || e.d.egg || e.under) return; const dd = Math.hypot(e.x, e.y); if (dd < bd) { bd = dd; best = e; } });
@@ -1053,9 +1056,11 @@
     if (G.contract) startContract();
     // Tree's Company fork effects for this wave
     G.forkDone = false; G.stallDisc = 1; G.stallExtra = 0;
+    if (G.toughAdd) G.mods.elite -= G.toughAdd; if (G.fastAdd) G.mods.spd /= G.fastAdd; // never stack (normally undone at the wave clear)
     G.toughAdd = 0; G.fastAdd = 0; G.oddNow = !!G.oddBeat; G.oddBeat = false;
     if (G.toughNext) { G.toughNext = false; G.toughAdd = 0.3; G.mods.elite += 0.3; setTimeout(() => { if (G && G.state === 'playing') banner('TOUGH CROWD', 'danger'); }, 900); }
     if (G.fastNext) { G.fastNext = false; G.fastAdd = 1.15; G.mods.spd *= 1.15; }
+    if (G.slowNext) { G.slowNext = false; G.fastAdd = (G.fastAdd || 1) * 0.9; G.mods.spd *= 0.9; }
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     startDrops();
@@ -3869,9 +3874,9 @@
     const list = d.field ? G.field : G.slots.filter((s2) => s2.part).map((s2) => s2.part);
     return list.filter((p) => p.type === k && p.lvl < 3).reduce((m, p) => Math.max(m, p.lvl), 0);
   }
-  function stallPrice(k) {
+  function stallPrice(k, it) {
     const u = stallUnit();
-    const disc = G.stallDisc || 1;
+    const disc = (G.stallDisc || 1) * (it && it.special ? 0.6 : 1);
     if (isMod(k)) return Math.round(u * 0.9 * disc);
     const lv = stallLevel(k);
     return Math.round(u * (lv === 2 ? 1.25 : lv === 1 ? 0.8 : 1) * disc);
@@ -3887,7 +3892,9 @@
     const items = [];
     const cap = 5 + (G.stallExtra || 0) + (G.mods.cards || 0) + Math.max(0, ((G.rigDef && G.rigDef.cards) || 3) - 3); // Browsing, Window Shopping, Big Lunch and the Banyan add stock
     for (let k = 0; k < 4 && items.length < cap; k++) offerFor(G.wave).forEach((x) => { if (items.length < cap && !items.includes(x) && !(isMod(x) && items.some(isMod))) items.push(x); });
-    G.stall = { items: items.map((k) => ({ k, sold: false })), restocks: restocks || 0, dealt: false };
+    const pick = items.map((k, i) => i).filter((i) => !isMod(items[i]));
+    const sp = pick.length && Math.random() < 0.6 ? pick[Math.floor(Math.random() * pick.length)] : -1; // most stalls have a special
+    G.stall = { items: items.map((k, i) => ({ k, sold: false, special: i === sp })), restocks: restocks || 0, dealt: false };
   }
   function openStall(keep) {
     if (!keep || !G.stall) newStall();
@@ -3895,6 +3902,7 @@
     openRewardCards(true);
     const deal = !G.stall.dealt; G.stall.dealt = true;
     if (deal) pageTurn();
+    if (deal) setTimeout(() => { if (G && G.stall) teachOnce('sitin_stall_taught', '<b>Tap a thing to buy it.</b> It hangs itself on the tree. Acorns you don\'t spend are kept.'); }, 500);
     $('reward').classList.add('stall');
     $('reward-title').innerHTML = `The stall <span class="purse-n">${G.acorns || 0} acorns</span>`;
     const rp = restockPrice();
@@ -3906,8 +3914,9 @@
     $('reward-cards').querySelectorAll('.reward-card').forEach((el) => {
       const it = G.stall.items[+el.dataset.i];
       if (!deal) el.classList.remove('dealt');
-      const pr = stallPrice(it.k);
+      const pr = stallPrice(it.k, it);
       const room = stallRoom(it.k);
+      if (it.special && !it.sold) el.insertAdjacentHTML('afterbegin', '<span class="tag special">TODAY ONLY</span>');
       el.insertAdjacentHTML('beforeend', `<span class="price">${it.sold ? 'SOLD' : room ? `${pr} acorns` : 'no room'}</span>`);
       el.classList.toggle('sold', it.sold);
       el.classList.toggle('poor', !it.sold && (pr > (G.acorns || 0) || !room));
@@ -3918,7 +3927,7 @@
     if (!G || G.state !== 'reward' || !G.stall) return false;
     const it = G.stall.items[i];
     if (!it || it.sold) return false;
-    const pr = stallPrice(it.k);
+    const pr = stallPrice(it.k, it);
     if (pr > (G.acorns || 0) || !stallRoom(it.k)) { SFX('click'); const el = $('reward-cards').querySelector(`[data-i="${i}"]`); if (el) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); } return false; }
     let ok = true;
     G.stallBuy = true;
@@ -4008,6 +4017,24 @@
     { q: 'A man asks if you’ve considered a smaller tree.', a: [
       { name: 'Consider it', desc: '-10% max bark. +2.5 stalls’ worth of acorns.', fx: () => { G.rig.maxHp = Math.round(G.rig.maxHp * 0.9); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); gainOre(Math.round(stallUnit() * 2.5)); } },
       { name: 'Don’t', desc: '+10% bark.', fx: () => heal(0.1) }] },
+    { q: 'A neighbour asks if the drumming could be a bit quieter.', a: [
+      { name: 'Play quieter', desc: 'Next wave, people are 10% slower. They lean in to listen.', fx: () => { G.slowNext = true; } },
+      { name: 'Play louder', desc: '+1 stall\u2019s worth of acorns in the tip jar. Next wave is 15% faster.', fx: () => { gainOre(Math.round(stallUnit())); G.fastNext = true; } }] },
+    { q: 'A man from the logging company asks to use your toilet.', a: [
+      { name: 'Let him', desc: 'He tips: +1.5 stalls\u2019 worth of acorns. He leaves the door open. Next wave brings more elites.', fx: () => { gainOre(Math.round(stallUnit() * 1.5)); G.toughNext = true; } },
+      { name: 'It\u2019s a tree', desc: '+10% bark. He goes away.', fx: () => heal(0.1) }] },
+    { q: 'A child asks what you\u2019re doing up there.', a: [
+      { name: 'Explain everything', desc: 'A random thing goes up a level. The child is inspired.', fx: () => levelRandom() },
+      { name: 'Say \u201creading\u201d', desc: 'A free restock at the next stall.', fx: () => { G.rerolls++; } }] },
+    { q: 'It starts to rain a little.', a: [
+      { name: 'Put up the tarp', desc: '+20% bark.', fx: () => heal(0.2) },
+      { name: 'Sell it as artisanal', desc: '+1.2 stalls\u2019 worth of acorns.', fx: () => gainOre(Math.round(stallUnit() * 1.2)) }] },
+    { q: 'Gary has brought a friend. The friend is also called Gary.', a: [
+      { name: 'Welcome Gary', desc: 'If you have Gary, he goes up a level. If not, +1 stall\u2019s worth of acorns.', fx: () => { const g = G.slots.find((s2) => s2.part && s2.part.type === 'zapper' && s2.part.lvl < 3); if (g) { G.stallBuy = true; try { autoPlace('zapper'); } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; } } else gainOre(Math.round(stallUnit())); } },
+      { name: 'One Gary is plenty', desc: 'A free restock at the next stall.', fx: () => { G.rerolls++; } }] },
+    { q: 'A surveyor offers to re-measure the tree. He says it will only take a moment.', a: [
+      { name: 'Let him measure', desc: '+12% max bark. It\u2019s officially bigger. Next wave brings more elites.', fx: () => { G.rig.maxHp = Math.round(G.rig.maxHp * 1.12); heal(0.12); G.toughNext = true; } },
+      { name: 'Decline', desc: '+15% bark. He measures from a distance anyway.', fx: () => heal(0.15) }] },
     { q: 'The drum circle would like to try something in 7/8.', a: [
       { name: 'Let them', desc: 'Next wave, every PERFECT pays 1 more acorn. People find it hard to walk to.', fx: () => { G.oddBeat = true; } },
       { name: 'Ask for 4/4', desc: '+1 stall’s worth of acorns from the tip jar.', fx: () => gainOre(Math.round(stallUnit())) }] }
@@ -4046,6 +4073,7 @@
       G.fork = ['stall'].concat(two);
     }
     const pct = Math.round((G.rig.hp / G.rig.maxHp) * 100);
+    setTimeout(() => { if (G && G.fork) teachOnce('sitin_fork_taught', '<b>Where to?</b> Pick how this break goes. The stall is always one of them.'); }, 500);
     choiceScreen(`WAVE ${G.wave} CLEARED${gradeHtml()}`, `Where to? <span class="purse-n">${G.acorns || 0} acorns</span>`,
       G.fork.map((k) => Object.assign({}, FORKS[k], { tag: k === 'bake' && pct < 60 ? 'BARK ' + pct + '%' : '' })), (i) => forkPick(G.fork[i]),
       bossNext ? '<span class="boss-dir">BOSS NEXT</span>' : '');
@@ -6451,7 +6479,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-08';
+  const NEWS_VER = 'tc-2026-12-09';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6461,7 +6489,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>3D is the default now.</b> The page sits on a desk under a lamp. If your phone struggles, it goes flat by itself for that visit.</li><li><b>You can see the acorns flying.</b> Shots, beams and Gary's bites are drawn in ink, and in 3D they leave from the branches.</li><li><b>Flatter camera</b> on phones, so people at the top of the page aren't tiny.</li></ul>`;
+      <ul><li><b>The fight plays along.</b> The tree's throws, Gary's bites and knock-outs now land on the beat, in the song's key.</li><li><b>Today only:</b> most stalls have one thing at 40% off.</li><li><b>Six more odd things happen</b> between waves. One involves a toilet.</li><li><b>3D is the default.</b> It goes flat by itself if your phone struggles.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {

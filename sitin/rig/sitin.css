@@ -86,3 +86,6 @@ h1.logo span { color: #3F7A3A; }
   #reward.stall .reward-card.fork .ds { -webkit-line-clamp: unset; }
   #reward.stall .reward-title { font-size: 1.3rem; }
 }
+
+/* the stall's special of the day (40% off) */
+.reward-card .tag.special { left: 8px; right: auto; background: #D9483B; color: #FFFFFF; transform: rotate(-4deg); z-index: 3; }
