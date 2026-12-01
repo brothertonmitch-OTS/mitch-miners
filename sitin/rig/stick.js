@@ -52,7 +52,9 @@
   }
   function dot(ctx, x, y, r, col) { ctx.fillStyle = col || INK; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
   function txt(ctx, s, x, y, px, col, rot) {
-    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
+    ctx.save(); ctx.translate(x, y);
+    var m = ctx.getTransform(); if (m.a * m.d - m.b * m.c < 0) ctx.scale(-1, 1); // never draw words mirrored when someone faces left
+    if (rot) ctx.rotate(rot);
     ctx.font = '600 ' + px + "px 'Shantell Sans', 'Comic Sans MS', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = col || INK; ctx.fillText(s, 0, 0); ctx.restore();
   }
@@ -507,6 +509,102 @@
     ctx.restore();
   };
 
+  // ---- Tree's Company additions ----
+  E.mower = function (ctx, e, i) { // Lawn Mower Guy: mowing in zigzags, nowhere near any grass that needs it
+    var u = i.size / 50; var ph = W(e);
+    ctx.save(); pen(ctx, 1.5 * u);
+    box(ctx, 6 * u, 10 * u, 16 * u, 8 * u, '#D9483B'); circ(ctx, 10 * u, 19 * u, 2.6 * u, '#5A5F7E'); circ(ctx, 19 * u, 19 * u, 2.6 * u, '#5A5F7E');
+    ln(ctx, 7 * u, 10 * u, -2 * u, -4 * u, 0.2);
+    if (Math.floor(i.t * 8) % 2) { pen(ctx, 1 * u, '#3F7A3A'); for (var k = 0; k < 3; k++) ln(ctx, 22 * u, (12 + k * 2) * u, (27 + k * 2) * u, (8 + k * 3) * u, 0.5); }
+    ctx.restore();
+    figure(ctx, { u: u * 0.9, walk: ph * 1.8, amp: 1, lean: 0.35, mood: moodOf(e, 'flat'), t: i.t, seed: e.id, flash: i.flash, hat: cap('#6FA84F'), armR: [0.35, -0.2], armL: [0.45, -0.1] });
+  };
+  E.rival = function (ctx, e, i) { // Rival Protester: here for a different cause, throws leaflets about it
+    var u = i.size / 50; var a = atkPhase(e); var thrown = e.atkT !== undefined && e.atkT > 2.2;
+    var f = figure(ctx, { u: u, walk: W(e) * 1.2, amp: moving(e) ? 0.8 : 0, mood: moodOf(e, 'angry'), t: i.t, seed: e.id, flash: i.flash, hat: beanie('#8E5BC4'),
+      armL: [-1.4, -1.6], armR: thrown ? [-0.5, -0.3] : [Math.PI / 2 - 0.2 + a * 1.4, Math.PI / 2 - 0.4 + a * 1.6] });
+    ctx.save(); pen(ctx, 1.3 * u); ln(ctx, f.hand2.x, f.hand2.y, f.hand2.x, f.hand2.y - 14 * u, 0.1);
+    box(ctx, f.hand2.x - 11 * u, f.hand2.y - 26 * u, 22 * u, 12 * u, '#FFFFFF');
+    txt(ctx, 'SAVE THE', f.hand2.x, f.hand2.y - 22.5 * u, Math.max(4, 3.6 * u)); txt(ctx, 'CAR PARK', f.hand2.x, f.hand2.y - 18 * u, Math.max(4, 3.6 * u), RED);
+    if (!thrown) box(ctx, f.hand.x - 1 * u, f.hand.y - 2 * u, 5 * u, 4 * u, '#F4D35E');
+    ctx.restore();
+  };
+  E.juggler = function (ctx, e, i) { // Chainsaw Juggler: a team-building exercise that got out of hand
+    var u = i.size / 52; var wind = e.state === 'windup'; var dash = e.state === 'dash';
+    var f = figure(ctx, { u: u, walk: W(e) * (dash ? 2.4 : 1.3), amp: dash ? 1.4 : 0.8, lean: dash ? 0.6 : 0, mood: moodOf(e, dash ? 'shock' : 'grin'), t: i.t, seed: e.id, flash: i.flash, tie: '#4A7BD1', hair: sideParting,
+      armR: [-1.0 + Math.sin(i.t * 8) * 0.4, -1.6], armL: [-2.1 - Math.sin(i.t * 8) * 0.4, -1.5] });
+    ctx.save(); pen(ctx, 1.1 * u);
+    for (var k = 0; k < 3; k++) {
+      var a = i.t * (wind ? 14 : 6) + k * TAU / 3; var cx = f.head.x + Math.cos(a) * 12 * u; var cy = f.head.y - 14 * u + Math.sin(a) * 6 * u;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a * 2); box(ctx, -3 * u, -2 * u, 5 * u, 4 * u, '#E07A3F'); box(ctx, 2 * u, -1 * u, 7 * u, 2 * u, '#DDE3EA'); ctx.restore();
+    }
+    if (dash) speedLines(ctx, -10 * u, 0, 4, 12, u);
+    ctx.restore();
+  };
+  E.boss_bulldozer = function (ctx, e, i) { // Brenda, a bulldozer. Someone has painted her name on.
+    var u = i.size / 64; var wind = e.state === 'windup'; var dash = e.state === 'dash'; var sh = wind ? Math.sin(i.t * 50) * 1.4 * u : 0;
+    ctx.save(); ctx.translate(sh, 0); pen(ctx, 1.8 * u);
+    ctx.beginPath(); ctx.rect(-26 * u, 8 * u, 44 * u, 12 * u); ctx.fillStyle = '#5A5F7E'; ctx.fill(); ctx.stroke();
+    for (var k = 0; k < 6; k++) circ(ctx, -21 * u + k * 7.5 * u, 14 * u, 2.2 * u, PAPER);
+    box(ctx, -22 * u, -8 * u, 34 * u, 16 * u, i.flash ? '#FFE3DE' : '#F2C14E');
+    box(ctx, -18 * u, -26 * u, 16 * u, 18 * u, '#F2C14E'); box(ctx, -15 * u, -23 * u, 10 * u, 9 * u, '#CFE6F5');
+    circ(ctx, -10 * u, -18 * u, 3.4 * u, PAPER); hardHat()(ctx, { x: -10 * u, y: -18 * u, r: 3.4 * u }, u * 0.5); face(ctx, -10 * u, -18 * u, 3.4 * u, e.enraged ? 'angry' : 'smug', i.t, e.id);
+    // the blade
+    ctx.beginPath(); ctx.moveTo(16 * u, -14 * u); ctx.quadraticCurveTo(28 * u, 0, 18 * u, 20 * u); ctx.lineTo(24 * u, 20 * u); ctx.quadraticCurveTo(34 * u, 0, 22 * u, -14 * u); ctx.closePath(); ctx.fillStyle = '#B0B7C3'; ctx.fill(); ctx.stroke();
+    ln(ctx, 12 * u, 0, 19 * u, 2 * u, 0.1);
+    txt(ctx, 'BRENDA', -6 * u, 1 * u, Math.max(7, 6 * u), '#7A5236');
+    if (dash) speedLines(ctx, -30 * u, 0, 5, 16, u);
+    if (wind) puff(ctx, -22 * u, -30 * u + Math.sin(i.t * 20) * 2 * u, 4 * u, 0.7);
+    ctx.restore();
+  };
+  E.boss_mascot = function (ctx, e, i) { // Timber the Beaver, the company mascot. There is a man inside.
+    var u = i.size / 62; var dance = Math.sin(i.t * 6 + e.id);
+    ctx.save(); pen(ctx, 1.8 * u); ctx.rotate(dance * 0.08);
+    // tail
+    ctx.save(); ctx.rotate(Math.sin(i.t * 4) * 0.2); oval(ctx, -20 * u, 14 * u, 12 * u, 5 * u, -0.4, '#6B4A2E'); for (var k = -2; k <= 2; k++) ln(ctx, (-24 + k * 3) * u, 11 * u, (-22 + k * 3) * u, 17 * u, 0); ctx.restore();
+    // legs
+    var sw = moving(e) ? Math.sin(W(e)) * 0.4 : 0;
+    limb(ctx, -5 * u, 18 * u, Math.PI / 2 + sw, 6 * u, Math.PI / 2 + sw, 6 * u); limb(ctx, 6 * u, 18 * u, Math.PI / 2 - sw, 6 * u, Math.PI / 2 - sw, 6 * u);
+    oval(ctx, 0, 6 * u, 15 * u, 16 * u, 0, i.flash ? '#FFE3DE' : '#A87545');
+    oval(ctx, 2 * u, 9 * u, 9 * u, 10 * u, 0, '#E9C9A0');
+    // arms waving
+    limb(ctx, 12 * u, 0, -0.6 + dance * 0.5, 9 * u, -1.2 + dance * 0.6, 7 * u); limb(ctx, -12 * u, 0, Math.PI + 0.6 - dance * 0.5, 9 * u, Math.PI + 1.0, 7 * u);
+    // the costume head, with a real face in the mouth hole
+    circ(ctx, 2 * u, -18 * u, 13 * u, '#A87545'); circ(ctx, -8 * u, -29 * u, 3.5 * u, '#A87545'); circ(ctx, 12 * u, -29 * u, 3.5 * u, '#A87545');
+    dot(ctx, -3 * u, -22 * u, 2.4 * u); dot(ctx, 8 * u, -22 * u, 2.4 * u); dot(ctx, -2.4 * u, -22.6 * u, 0.8 * u, '#FFFFFF'); dot(ctx, 8.6 * u, -22.6 * u, 0.8 * u, '#FFFFFF');
+    box(ctx, 0, -14 * u, 3 * u, 4 * u, '#FFFFFF'); box(ctx, 3 * u, -14 * u, 3 * u, 4 * u, '#FFFFFF');
+    oval(ctx, 3 * u, -8 * u, 5 * u, 3.4 * u, 0, PAPER); face(ctx, 2 * u, -8.4 * u, 3 * u, e.enraged ? 'angry' : 'sad', i.t, e.id);
+    txt(ctx, 'Timber!', 2 * u, 8 * u, Math.max(6, 5 * u), '#3F7A3A');
+    ctx.restore();
+  };
+  E.boss_shareholders = function (ctx, e, i) { // The Shareholders: they circle, and fire projections
+    var u = i.size / 66;
+    [-20, 0, 20].forEach(function (x, k) {
+      ctx.save(); ctx.translate(x * u, (k === 1 ? -4 : 3) * u);
+      var f = figure(ctx, { u: u * 0.78, walk: W(e) + k * 2, amp: moving(e) ? 0.6 : 0, bean: 12, body: ['#2E3354', '#3A3F6B', '#2E3354'][k], tie: [GOLD, RED, '#4A7BD1'][k], mood: moodOf(e, e.enraged ? 'angry' : k === 1 ? 'smug' : 'flat'), t: i.t, seed: e.id + k, flash: i.flash, hair: k === 2 ? null : sideParting,
+        armR: k === 1 ? [-1.2, -1.5] : [0.8, 0.6] });
+      ctx.save(); pen(ctx, 1.1 * u); if (k !== 1) box(ctx, f.hand.x - 2 * u, f.hand.y, 9 * u, 7 * u, '#7A5236'); else { pen(ctx, 1.6 * u, '#3F7A3A'); ctx.beginPath(); ctx.moveTo(f.hand.x - 4 * u, f.hand.y - 2 * u); ctx.lineTo(f.hand.x, f.hand.y - 6 * u); ctx.lineTo(f.hand.x + 3 * u, f.hand.y - 3 * u); ctx.lineTo(f.hand.x + 8 * u, f.hand.y - 12 * u); ctx.stroke(); } ctx.restore();
+      ctx.restore();
+    });
+    txt(ctx, 'Q' + (1 + Math.floor(i.t / 3) % 4) + ' looks strong', 0, -30 * u, Math.max(7, 5 * u), '#3F7A3A');
+  };
+  E.boss_mayor = function (ctx, e, i) { // The Mayor: turns up anywhere there's a ribbon to cut
+    var u = i.size / 62; var aim = atkPhase(e); var snip = Math.abs(Math.sin(i.t * 4));
+    if (e.blinking || e.blinkT > 0) puff(ctx, 0, 0, 10 * u, 0.7);
+    var f = figure(ctx, { u: u, walk: W(e), amp: moving(e) ? 0.6 : 0, bean: 14, body: '#2E3354', mood: moodOf(e, e.enraged ? 'angry' : 'grin'), t: i.t, seed: e.id, flash: i.flash,
+      hat: function (c, h) { c.save(); pen(c, 1.3 * u); box(c, h.x - h.r * 0.7, h.y - h.r * 2.1, h.r * 1.4, h.r * 1.3, INK); ln(c, h.x - h.r * 1.1, h.y - h.r * 0.8, h.x + h.r * 1.1, h.y - h.r * 0.8, 0); c.restore(); },
+      armR: [0.1 - aim * 0.3, -0.2], armL: [0.9, 0.6] });
+    // the sash
+    ctx.save(); pen(ctx, 3 * u, '#D9483B'); ln(ctx, f.neck.x - 5 * u, f.neck.y + 2 * u, f.hip.x + 5 * u, f.hip.y - 2 * u, 0.1); ctx.restore();
+    txt(ctx, 'MAYOR', f.hip.x, f.hip.y - 6 * u, Math.max(5, 3.4 * u), '#FFFFFF', -0.6);
+    // giant ceremonial scissors
+    ctx.save(); ctx.translate(f.hand.x, f.hand.y); pen(ctx, 1.6 * u, GOLD);
+    ln(ctx, 0, 0, 30 * u, -4 * u - snip * 4 * u, 0); ln(ctx, 0, 0, 30 * u, 4 * u + snip * 4 * u, 0);
+    pen(ctx, 1.6 * u); circ(ctx, -3 * u, -2 * u, 3 * u); circ(ctx, -3 * u, 3 * u, 3 * u);
+    if (aim > 0) { ctx.globalAlpha = aim; pen(ctx, 1.4 * u, RED); ln(ctx, 30 * u, 0, 60 * u, 0, 0); }
+    ctx.restore();
+    txt(ctx, 'a few words', f.head.x + 8 * u, f.head.y - 16 * u, Math.max(7, 5 * u));
+  };
   // ---- parts (on the branches) -------------------------------------------------------------------------------
   // drawn at the slot, pointing along +x. info.lvl 1-3 (3 = evolved), info.recoil (negative just after a shot), info.firing
   var Pt = {};

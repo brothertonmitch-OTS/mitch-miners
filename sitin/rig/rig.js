@@ -264,6 +264,11 @@
   };
   RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'The risk taker. Contracts every wave and big explosions.' };
   RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 500, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'The bruiser. Repulse is its main weapon.' };
+  // Tree's Company: four more trees, each with its own trick (all available from the start)
+  RIGS.sequoia = { name: 'Sequoia', icon: ['rail', 1], hp: 900, turn: 0.55, start: ['cannon', null, 'rail'], blurb: 'Enormous bark. Turns very slowly.' };
+  RIGS.apple = { name: 'Apple Tree', icon: ['cannon', 1], hp: 480, start: ['cannon'], blurb: 'Every PERFECT drops an apple on the nearest person.' };
+  RIGS.cactus = { name: 'Cactus', icon: ['saw', 1], hp: 520, spikes: true, start: ['saw', null, 'cannon'], blurb: 'Technically not a tree. Anyone clinging takes triple damage.' };
+  RIGS.xmas = { name: 'Christmas Tree', icon: ['shield', 1], hp: 400, randomStart: 3, start: [], blurb: 'Already decorated: starts with three random things. Thin bark.' };
   RIGS.daredevil = { name: 'Daredevil', icon: ['saw', 2], hp: 360, comboWin: 2.3, comboCap: 100, start: ['saw', null, 'cannon'], how: 'Reach a ×50 combo', blurb: 'Glass cannon. Close-range parts and huge combos.' };
   // ---- Rig identities: every rig has a signature trait, specialty parts (offered more often, with a twist only
   // that rig gets) and two rig-only boss perks (see PERKS, `rig:`), so each one pushes toward its own kind of build
@@ -292,6 +297,14 @@
       spec: { acid: { txt: 'sprays 30% faster', rate: 0.3 }, flame: { txt: 'hits 25% harder', dmg: 0.25 }, frost: { txt: 'reaches 25% further', range: 0.25 } } },
     storm: { plan: 'Kill fast and often: every 10th kill brings a lightning strike. Zappers and Pylons.', trait: ['Thunderhead', 'Every 10th kill calls lightning on the toughest enemy.'],
       spec: { zapper: { txt: 'fires 25% faster', rate: 0.25 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 }, ricochet: { txt: 'hits 20% harder', dmg: 0.2 } } },
+    sequoia: { plan: 'Soak everything up and line up long shots. Turn early.', trait: ['Old Growth', 'Huge bark, but turns at half speed.'],
+      spec: { rail: { txt: 'hits 25% harder', dmg: 0.25 }, mortar: { txt: 'blasts are 25% bigger', blast: 0.25 } } },
+    apple: { plan: 'Hit PERFECTs: each one drops an apple on someone.', trait: ['Windfall', 'Every PERFECT drops an apple on the nearest person.'],
+      spec: { cannon: { txt: 'fires 20% faster', rate: 0.2 }, flak: { txt: 'fires 3 extra acorns', pellets: 3 } } },
+    cactus: { plan: 'Let them cling, then let the spines and brambles work.', trait: ['Spines', 'Anyone clinging takes triple damage.'],
+      spec: { saw: { txt: 'hurls thorns from level 2', disc: 1 }, quake: { txt: 'reaches 20% further', qr: 0.2 } } },
+    xmas: { plan: 'Make the most of whatever you unwrapped.', trait: ['Pre-Decorated', 'Starts with three random things on its branches.'],
+      spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, magnet: { txt: 'its acorn bonus is doubled', magnet2: 1 } } },
     golden: { plan: 'Evolve parts fast: every evolution heals.', trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
       spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
   };
@@ -300,7 +313,7 @@
   const isRig = (id) => !!(G && G.rigId === id);
   // explosions: Contractor's Demolition perk and Mortar specialty make them bigger
   const blastMul = (type) => (hasPerk('demo') ? 1.35 : 1) * (1 + specVal(type, 'blast'));
-  const RIG_ORDER = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'storm', 'golden'];
+  const RIG_ORDER = ['prospector', 'sequoia', 'apple', 'cactus', 'xmas', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'conductor', 'alchemist', 'storm', 'golden'];
   const DAILY_RIGS = ['prospector', 'bastion', 'overclocker', 'tinker', 'navigator', 'trapper', 'contractor', 'pulsar', 'daredevil', 'golden']; // Daily/Weekly keep their original pool so a day's seed never changes
   // ---- Dig sites: each has its own look, its own wave scripts to learn and a small twist
   const SITES = {
@@ -540,7 +553,7 @@
   const isMod = (k) => typeof k === 'string' && k.startsWith('mod:');
   // endless: enemies keep getting faster and tougher past wave 6
   const spdMul = (w) => (w <= WAVES ? SPD_MUL[w] : Math.min(1.9, SPD_MUL[WAVES] + (w - WAVES) * 0.06));
-  const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_colossus'];
+  const ALL_BOSSES = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_bulldozer', 'boss_mascot', 'boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_shareholders', 'boss_mayor', 'boss_colossus'];
   function todayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function dailyInfo(key = todayKey()) {
     let h = 7;
@@ -594,6 +607,7 @@
     s.fieldPlaced = s.fieldPlaced || 0;
     s.ws = Object.assign({ hull: 0, ore: 0, reroll: 0, patch: 0, cap: 0, sense: 0, field: 0, pulse: 0, insight: 0, lawyer: 0 }, s.ws || {});
     s.rigs = s.rigs || ['prospector'];
+    ['sequoia', 'apple', 'cactus', 'xmas'].forEach((id) => { if (!s.rigs.includes(id)) s.rigs.push(id); });
     s.best = s.best || {};
     s.xp = s.xp || 0;
     s.contractsDone = s.contractsDone || 0;
@@ -639,6 +653,10 @@
     shield_golem: { hp: 140, spd: 30, dmg: 8, bite: 5, r: 24, kind: 'melee', armor: 2, aura: 120 },
     quantum_stalker: { hp: 60, spd: 46, dmg: 5, bite: 4, r: 17, kind: 'melee', blink: 150 },
     fuse_tick: { hp: 70, spd: 50, dmg: 0, bite: 0, r: 19, kind: 'melee', bomb: 38 },
+    // Tree's Company additions
+    mower: { hp: 40, spd: 78, dmg: 3, bite: 2, r: 15, kind: 'melee', weave: true },
+    rival: { hp: 46, spd: 44, dmg: 7, r: 16, kind: 'spit', stop: 290 },
+    juggler: { hp: 72, spd: 50, dmg: 13, bite: 3, r: 18, kind: 'charge' },
     // site natives (from wave 2 on their own dig site) and the rare Loot Goblin
     cryo_beetle: { hp: 50, spd: 48, dmg: 4, bite: 3, r: 16, kind: 'melee', freeze: true },
     magma_slime: { hp: 72, spd: 40, dmg: 6, bite: 4, r: 19, kind: 'melee', split: 2, splitInto: 'mini_cinder' },
@@ -655,6 +673,10 @@
     boss_worm: { hp: 780, spd: 34, dmg: 16, bite: 7, r: 40, kind: 'charge', burrow: true, boss: true, tier: 1, name: 'BEDROCK WYRM', tip: 'Burrows, then charges. Watch the red line!' },
     boss_storm: { hp: 1850, spd: 24, dmg: 9, r: 44, kind: 'boss_storm', stop: 340, orbit: 0.22, boss: true, tier: 2, name: 'STORM TITAN', tip: 'Lightning! Tap the blue circles.' },
     boss_phalanx: { hp: 2000, spd: 22, dmg: 12, r: 44, kind: 'boss_phalanx', stop: 300, armor: 2, phalanx: true, boss: true, tier: 2, name: 'BULWARK PHALANX', tip: 'Hit it when the shield swings away!' },
+    boss_bulldozer: { hp: 880, spd: 30, dmg: 15, bite: 7, r: 42, kind: 'charge', armor: 2, boss: true, tier: 1, name: 'BRENDA', tip: 'She charges. Watch the red line and turn!' },
+    boss_mascot: { hp: 760, spd: 34, dmg: 8, bite: 7, r: 40, kind: 'melee', summon: true, boss: true, tier: 1, name: 'TIMBER THE BEAVER', tip: 'Calls interns. Tap the tree to shoo him!' },
+    boss_shareholders: { hp: 1900, spd: 24, dmg: 10, r: 44, kind: 'boss_fan', stop: 320, orbit: 0.2, boss: true, tier: 2, name: 'THE SHAREHOLDERS', tip: 'They circle and fire projections. Swat them!' },
+    boss_mayor: { hp: 1850, spd: 26, dmg: 11, r: 42, kind: 'boss_warp', stop: 330, boss: true, tier: 2, name: 'THE MAYOR', tip: 'Turns up anywhere for a ribbon-cutting. Tap the warnings!' },
     boss_colossus: { hp: 4200, spd: 18, dmg: 12, r: 54, kind: 'boss_colossus', stop: 330, boss: true, tier: 3, name: 'THE CORE COLOSSUS', tip: 'Every trick at once. Save Overdrive!' }
   };
   // which sprite each enemy uses (most share their own name)
@@ -663,9 +685,9 @@
   // and one late enemy sits the run out, so the waves don't unfold the same way twice
   function rollRoster(R) {
     const sh = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp']);
-    const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder', 'shellback']);
-    const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker', 'fuse_tick']);
+    const early = sh(['geode_brute', 'acid_pod', 'bore_charger', 'vortex_wisp', 'mower']);
+    const mid = sh(['mortar_crab', 'shield_drone', 'swarm_brooder', 'shellback', 'rival']);
+    const late = sh(['laser_sentinel', 'shield_golem', 'quantum_stalker', 'fuse_tick', 'juggler']);
     return rosterFrom(early, mid, late);
   }
   // 15 waves: a new enemy joins most waves (none on boss waves), and one late enemy sits the run out
@@ -677,8 +699,8 @@
   }
   // per run: five bosses (waves 3, 6, 9, 12, 15). The first of each tier is the dig site's own boss half the time;
   // the second is a different one from the same tier; wave 15 is always the Core Colossus.
-  const BOSS_T1 = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm'];
-  const BOSS_T2 = ['boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx'];
+  const BOSS_T1 = ['boss_excavator', 'boss_dreadnought', 'boss_brood', 'boss_worm', 'boss_bulldozer', 'boss_mascot'];
+  const BOSS_T2 = ['boss_pyroclast', 'boss_quantum', 'boss_storm', 'boss_phalanx', 'boss_shareholders', 'boss_mayor'];
   function rollBosses(site, R) {
     const sb = site.bosses || ['boss_excavator', 'boss_pyroclast'];
     const two = (own, pool) => {
@@ -693,7 +715,7 @@
   const NICE = { scrap_mite: 'Scrap Mites', geode_brute: 'Geode Brutes', acid_pod: 'Acid Pods (they shoot)', bore_charger: 'Bore Chargers (they charge)',
     mortar_crab: 'Mortar Crabs (they lob shells)', shield_drone: 'Shield Drones (fast)', laser_sentinel: 'Laser Sentinels (they fire beams)',
     vortex_wisp: 'Vortex Wisps (they zigzag)', shellback: 'Shellbacks (tap to crack their shells)', swarm_brooder: 'Swarm Brooders (they burst into mites)', shield_golem: 'Shield Golems (they protect their friends)', quantum_stalker: 'Quantum Stalkers (they teleport closer)', fuse_tick: 'Fuse Ticks (tap to set them off early)',
-    cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
+    cryo_beetle: 'Cryo Beetles (clinging ones freeze your turning)', mower: 'Mowers (they weave)', rival: 'Rivals (they throw from range)', juggler: 'Jugglers (they charge)', magma_slime: 'Magma Slimes (they split into cinders)', void_weaver: 'Void Weavers (their shots drain ore)' };
   // field guide text for every enemy (shown on the title once met)
   const GUIDE = {
     scrap_mite: ['Scrap Mite', 'Small and quick. Clings to the hull and chews.'],
@@ -843,6 +865,10 @@
     const chill = !daily && sv.chill;
     const def = RIGS[rigId];
     START_OPEN.forEach((i, k) => { const s = def.start[k]; if (!s) return; const [t, l] = Array.isArray(s) ? s : [s, 1]; slots[i].part = newPart(t, l); });
+    if (def.randomStart) { // the Christmas Tree comes pre-decorated
+      const pool = Object.keys(PARTS).filter((t) => !PARTS[t].field);
+      START_OPEN.slice(0, def.randomStart).forEach((i) => { slots[i].part = newPart(pool.splice(Math.floor(Math.random() * pool.length), 1)[0], 1); });
+    }
     applySite(siteId);
     const hz = chill ? Object.assign({}, CHILL) : hazardMods(daily ? daily.hz : sv.hazard);
     const mods = Object.assign(baseMods(), daily ? daily.mod.fx : {});
@@ -991,6 +1017,16 @@
   // PERFECTS: every PERFECT tap (weak spot, parry, vent) counts. Navigator and some perks build on them.
   function perfectTap(x, y) {
     if (G) G.lastPerfect = G.t;
+    if (G && G.rigDef && G.rigDef === RIGS.apple && G.state === 'playing') { // Windfall: an apple drops on the nearest person
+      let best = null; let bd = 1e9;
+      G.enemies.forEach((e) => { if (e.hp <= 0 || e.d.crate || e.d.egg || e.under) return; const dd = Math.hypot(e.x, e.y); if (dd < bd) { bd = dd; best = e; } });
+      if (best) {
+        hitEnemy(best, 26 + G.wave * 5);
+        G.rings.push({ x: best.x, y: best.y, r: 6, maxR: 40, life: 0.3, max: 0.3, col: '#D9483B' });
+        G.fx.push({ x: best.x, y: best.y - 40, vx: 0, vy: 260, life: 0.18, max: 0.18, kind: 'spark', col: '#D9483B' });
+        addText(best.x, best.y - 30, 'BONK', '#D9483B', 14);
+      }
+    }
     if (x !== undefined) { // a gold starburst: PERFECT should look different from a plain hit
       G.fx.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, kind: 'star', size: 58 });
       G.rings.push({ x, y, r: 10, maxR: 96, life: 0.36, max: 0.36, col: P.gold });
@@ -2061,7 +2097,7 @@
         e.grindT -= dt;
         e.latchT = (e.latchT || 0) + dt;
         // grinding gets harsher the longer something clings, so no clinger can stall a wave forever
-        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + ST() * 0.5) * (hasPerk('spikes') ? 3 : 1) * (1 + e.latchT / 8)); }
+        if (e.grindT <= 0) { e.grindT = 0.5; hitEnemy(e, (4 + ST() * 0.5) * (hasPerk('spikes') || G.rigDef.spikes ? 3 : 1) * (1 + e.latchT / 8)); }
         if (e.hp <= 0) continue;
         e.chewT -= dt * slowMul;
         if (e.chewT <= 0) {
@@ -4165,7 +4201,7 @@
     G.shake = Math.max(0, G.shake - dt * 30);
     G.zoomPunch = Math.max(0, (G.zoomPunch || 0) - dt * 0.25);
     G.slots.forEach((s) => { s.unlockAnim = Math.max(0, s.unlockAnim - dt); if (s.part && s.part.evoT) s.part.evoT = Math.max(0, s.part.evoT - dt); });
-    const fm = 1 / (1 + 0.45 * (G.frozenHull || 0)); // Cryo Beetles stiffen the turning
+    const fm = (G.rigDef.turn || 1) / (1 + 0.45 * (G.frozenHull || 0)); // Cryo Beetles stiffen the turning; the Sequoia is just slow
     if (G.state === 'playing') autoTurn(); // the rig always aims itself
     if (!drag && rig.target != null) { // smooth turn toward a tapped direction
       const df = angDiff(rig.target, rig.angle);
@@ -5680,7 +5716,8 @@
     const leafy = Math.ceil(N * (0.35 + pct * 0.65));
     const order = [0, 9, 4, 13, 2, 11, 6, 15, 1, 10, 5, 14, 3, 12, 7, 16, 8, 17];
     const bare = new Set(order.slice(leafy));
-    const bloom = od ? 1.12 + Math.sin(t * 10) * 0.03 : 1;
+    const TS = { sequoia: { fill: '#A9CC86', alt: '#93BD72', big: 1.1 }, apple: { apples: 1 }, cactus: { fill: '#B9D99A', alt: '#A3CB80', spines: 1 }, xmas: { fill: '#86B77F', alt: '#73A86C', baubles: 1 } }[G.rigId] || {};
+    const bloom = (od ? 1.12 + Math.sin(t * 10) * 0.03 : 1) * (TS.big || 1);
     ctx.save(); ctx.scale(bloom, bloom);
     for (let k = 0; k < N; k++) {
       const a = (k / N) * TAU + 0.1;
@@ -5692,11 +5729,14 @@
         continue;
       }
       K.pen(ctx, 2.2, K.INK);
-      K.circ(ctx, x, y, lr, hurt ? '#F2C9BF' : (k % 3 ? K.LEAF : '#BFD99F'));
+      K.circ(ctx, x, y, lr, hurt ? '#F2C9BF' : (k % 3 ? TS.fill || K.LEAF : TS.alt || '#BFD99F'));
+      if (TS.apples && k % 2 === 0) { K.dot(ctx, x + 6, y - 2, 4.2, '#D9483B'); K.dot(ctx, x + 7.5, y - 3.5, 1.2, '#FFFFFF'); }
+      if (TS.spines) { K.pen(ctx, 1.2, K.INK); for (let j = 0; j < 3; j++) { const sa = a + (j - 1) * 0.5; K.ln(ctx, x + Math.cos(sa) * lr * 0.9, y + Math.sin(sa) * lr * 0.9, x + Math.cos(sa) * (lr + 6), y + Math.sin(sa) * (lr + 6), 0); } }
+      if (TS.baubles && k % 2 === 1) { K.pen(ctx, 1.2, K.INK); K.circ(ctx, x + 4, y + 4, 3.6, ['#D9483B', '#E9B634', '#4A7BD1'][k % 3]); }
       if (od && k % 2 === 0) { K.dot(ctx, x + 5, y - 4, 3.2, '#F4A6C0'); K.dot(ctx, x - 6, y + 3, 2.6, '#FFFFFF'); }
     }
     // fill the middle so the lumps read as one canopy
-    ctx.fillStyle = hurt ? '#F2C9BF' : K.LEAF; ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
+    ctx.fillStyle = hurt ? '#F2C9BF' : TS.fill || K.LEAF; ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
     ctx.restore();
     // the plank platform
     K.pen(ctx, 2.2, K.INK);
@@ -7402,7 +7442,7 @@
     }
     const low = G.rig.hp / G.rig.maxHp < 0.3 && G.state === 'playing';
     if ((G.bossBar && G.bossBar.hp > 0) || low) {
-      const p = 0.18 + Math.sin(G.t * (low ? 7 : 3)) * 0.1;
+      const p = (0.18 + Math.sin(G.t * (low ? 7 : 3)) * 0.1) * (window.STICK ? 0.45 : 1);
       const rg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
       rg.addColorStop(0, 'rgba(255,60,40,0)');
       rg.addColorStop(1, `rgba(255,60,40,${p})`);

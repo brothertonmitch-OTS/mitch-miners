@@ -76,7 +76,32 @@
       drums: { k: 'x..x..x...x..x..', s: '....x.......x...', h: '..x...x...x...x.', c: '', t: '..............xx' },
       bass: '0 . 0 1 . 0 2 . 0 . 0 1 . 3 2 1', bassWave: 'sawtooth',
       lead: '0 . 1 . 2 . 1 0 . . . . . . . . 2 . 3 . 4 . 3 2 . . 1 . 0 . . . 4 . 4 3 . 2 . 1 . . 2 . 3 . 4 . 5 . 4 . 3 . 2 . 1 . 0 . . . . .',
-      leadWave: 'square' })
+      leadWave: 'square' }),
+    // Tree's Company songs
+    T({ id: 'drumcircle', name: 'Drum Circle', bpm: 108, key: 57, scale: DOR, prog: [0, 3, 0, 4],
+      drums: { k: 'x..x..x...x..x..', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '', t: 'x.x...x.xx..x.x.' },
+      bass: '0 . 0 . 4 . 0 o . 0 . 4 3 . 2 .', bassWave: 'square',
+      lead: '0 . 2 . 3 . 4 ~ 4 . 3 . 2 . 0 . 2 . 3 . 4 . 6 ~ ~ . 4 . 3 . . . 0 . 2 . 3 . 4 ~ 4 . 6 . 7 ~ 6 . 4 ~ ~ . 3 . 2 . 0 ~ ~ ~ . . . .',
+      leadB: '7 . 7 . 6 . 4 . 6 ~ 4 . 3 . 4 . 6 . 4 . 3 . 2 ~ ~ . 0 . 2 . . . 7 . 9 . 7 . 6 . 4 ~ 6 . 7 ~ 9 . 7 ~ ~ ~ 6 . 4 . 3 ~ ~ ~ . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'protest', name: 'Protest Song', bpm: 92, key: 55, scale: MAJ, prog: [0, 5, 3, 4],
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . 2 .', bassWave: 'triangle', pad: true,
+      lead: '4 . 4 . 4 . 5 . 4 ~ ~ . 2 . . . 0 . 2 . 4 . 5 . 4 ~ ~ ~ . . . . 5 . 5 . 5 . 6 . 7 ~ ~ . 5 . 4 . 2 ~ ~ . 1 . 2 . 0 ~ ~ ~ . . . .',
+      leadB: '7 . 7 . 7 . 9 . 7 ~ ~ . 4 . . . 4 . 5 . 7 . 9 . 7 ~ ~ ~ . . . . 9 . 9 . 9 . 11 . 9 ~ ~ . 7 . 6 . 4 ~ ~ . 2 . 1 . 0 ~ ~ ~ . . . .',
+      leadWave: 'triangle' }),
+    T({ id: 'chainsaw', name: 'Chainsaw Shuffle', bpm: 136, key: 52, scale: MIN, prog: [0, 0, 5, 6],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', c: '....x.......x...' },
+      bass: '0 0 o 0 0 0 o 0 0 0 o 0 2 1 o 0', bassWave: 'sawtooth',
+      lead: '0 . 0 . 3 . 0 . 4 . 3 . 0 ~ ~ . 0 . 0 . 3 . 0 . 6 ~ 5 . 4 . 3 . 7 . 7 . 6 . 7 . 8 . 7 . 6 ~ ~ . 4 . 3 . 2 . 3 . 0 ~ ~ ~ . . . .',
+      leadB: '7 ~ ~ . 6 . 7 . 10 ~ ~ . 9 . 7 . 8 ~ ~ . 7 . 6 . 7 ~ ~ ~ . . . . 7 ~ ~ . 6 . 7 . 10 . 11 . 12 ~ ~ . 11 . 10 . 9 . 7 . 7 ~ ~ ~ . . . .',
+      leadWave: 'sawtooth' }),
+    T({ id: 'bloom', name: 'Photosynthesis', bpm: 90, key: 60, scale: PEN, prog: [0, 0, 2, 1],
+      drums: { k: 'x.......x.......', s: '........x.......', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . . . 0 . 2 . . . 1 . . .', bassWave: 'sine',
+      arp: true, pad: true,
+      lead: '4 . . . 3 . 2 . 3 . . . . . . . 2 . . . 1 . 0 . 1 . . . . . . . 4 . . . 5 . 6 . 5 . 4 . 3 . . . 2 ~ ~ ~ 1 ~ ~ ~ 0 ~ ~ ~ . . . .',
+      leadWave: 'triangle' })
   ];
   const BOSS = [
     T({ id: 'anthem', name: 'Iron Anthem', bpm: 140, key: 52, scale: MIN, prog: [0, 0, 5, 6], boss: true,
@@ -94,6 +119,16 @@
       drums: { k: 'x...x...x...x...', s: '....x.......x.x.', h: '.x.x.x.x.x.x.x.x', c: '' },
       bass: '0 . 0 0 . 0 0 . 0 . 0 0 . o 0 .', bassWave: 'sawtooth',
       lead: '11 . . . 10 . . . 11 . . . 10 . . . 9 . 8 . 7 . 8 . 9 . . . . . . . 11 . . . 10 . . . 12 . . . 11 . . . 10 . 9 . 8 . 7 . 8 . . . . . . .',
+      leadWave: 'sawtooth' }),
+    T({ id: 'meeting', name: 'Board Meeting', bpm: 126, key: 50, scale: MIN, prog: [0, 5, 6, 4], boss: true,
+      drums: { k: 'x..x..x.x..x..x.', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
+      bass: '0 . 0 0 . 0 o . 0 . 0 0 . 3 2 .', bassWave: 'sawtooth',
+      lead: '7 . . 7 . . 6 . 7 . . . 4 . . . 7 . . 7 . . 8 . 7 . 6 . 4 . . . 9 . . 9 . . 8 . 9 . . . 11 . 10 . 9 ~ ~ . 8 . 7 . 6 ~ ~ ~ 4 . . .',
+      leadWave: 'square' }),
+    T({ id: 'deadline', name: 'Deadline', bpm: 144, key: 53, scale: MIN, prog: [0, 0, 6, 5], boss: true,
+      drums: { k: 'x.x.x.x.x.x.x.x.', s: '....x.......x.x.', h: 'xxxxxxxxxxxxxxxx', c: '....x.......x...' },
+      bass: '0 0 0 0 o 0 0 0 0 0 0 0 o 0 1 2', bassWave: 'sawtooth',
+      lead: '0 . 2 . 3 . 4 . 7 . 4 . 3 . 2 . 0 . 2 . 3 . 4 . 8 ~ 7 . 6 . 4 . 7 . 9 . 10 . 11 . 12 . 11 . 10 . 9 . 7 ~ ~ ~ 6 ~ ~ ~ 4 ~ ~ ~ 3 . 2 .',
       leadWave: 'sawtooth' })
   ];
   const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map((x) => (x === '.' ? null : x === 'o' || x === '~' ? x : Number(x))); while (a.length < n) a.push(null); return a; };

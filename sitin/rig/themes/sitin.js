@@ -37,6 +37,9 @@ window.RIG_THEME = {
     magma_slime: { name: 'Trolley Train', plural: 'Trolley Trains', about: 'Car Park. Breaks into two loose trolleys.', hint: 'they split into trolleys' },
     mini_cinder: { name: 'Loose Trolley', plural: 'Loose Trolleys', about: 'Rolling on its own. Nobody is responsible for it.' },
     void_weaver: { name: 'Gift Shop Volunteer', plural: 'Gift Shop Volunteers', about: 'Visitor Centre. Her coupons cost you acorns.', hint: 'their coupons drain acorns' },
+    mower: { name: 'Lawn Mower Guy', plural: 'Lawn Mower Guys', about: 'Mows in zigzags, nowhere near any grass that needs it. Hard to hit.', hint: 'they weave' },
+    rival: { name: 'Rival Protester', plural: 'Rival Protesters', about: 'Here for a different cause. Stands back and throws leaflets about it.', hint: 'they throw leaflets' },
+    juggler: { name: 'Chainsaw Juggler', plural: 'Chainsaw Jugglers', about: 'A team-building exercise that got out of hand. Winds up, then charges.', hint: 'they charge' },
     loot_goblin: { name: 'Acorn Thief', about: 'A different squirrel. Not Gary. Circles the tree with a sack, then legs it. Catch it.' },
     supply_crate: { name: 'Care Package', about: 'From supporters. Open it before it blows away.' },
     brood_egg: { name: 'Orientation Packet', about: 'Hatches into three Interns unless you deal with it.' },
@@ -48,6 +51,10 @@ window.RIG_THEME = {
     boss_worm: { name: 'The Stump Grinder', about: 'Boss. Goes underground, comes up on another side and charges.', tip: 'It digs, then charges. Watch the red line!' },
     boss_storm: { name: 'The Press Pool', about: 'Boss. Three photographers. Their flashes land on the bark.', tip: 'Flashes! Tap the blue circles.' },
     boss_phalanx: { name: 'Legal', about: 'Boss. Carries an injunction big enough to hide behind.', tip: 'Hit him when the injunction swings away!' },
+    boss_bulldozer: { name: 'Brenda', about: 'Boss. A bulldozer. Someone has painted her name on. Charges in straight lines.', tip: 'She charges. Watch the red line and turn!' },
+    boss_mascot: { name: 'Timber the Beaver', about: 'Boss. The company mascot. There is a man inside. He calls Interns.', tip: 'He calls Interns. Tap the tree to shoo him!' },
+    boss_shareholders: { name: 'The Shareholders', about: 'Boss. They circle at a distance and fire projections.', tip: 'Projections incoming. Swat them!' },
+    boss_mayor: { name: 'The Mayor', about: 'Boss. Turns up anywhere there is a ribbon to cut.', tip: 'He warps about. Tap the warnings!' },
     boss_colossus: { name: 'The Permit', about: 'Final boss. A single sheet of paper. It keeps getting approved.', tip: 'Everything at once. Save your photosynthesis!' }
   },
 
@@ -90,6 +97,13 @@ window.RIG_THEME = {
     trapper: { name: 'Willow', blurb: 'Friends in deckchairs, wasp nests and wind turbines out in the field.' },
     contractor: { name: 'Eucalyptus', blurb: 'Risky. Dares every wave, and things go off big.' },
     pulsar: { name: 'Monkey Puzzle', blurb: 'Prickly. Shooing people off is its main weapon.' },
+    sequoia: { name: 'Sequoia', blurb: 'Enormous bark. Turns very slowly. Has seen worse.' },
+    apple: { name: 'Apple Tree', blurb: 'Every PERFECT drops an apple on the nearest person.' },
+    cactus: { name: 'Cactus', blurb: 'Technically not a tree. Anyone clinging takes triple damage.' },
+    xmas: { name: 'Christmas Tree', blurb: 'Already decorated: starts with three random things. Thin bark.' },
+    conductor: { name: 'Jacaranda', blurb: 'Plays along. Lives for PERFECTs and the groove.' },
+    alchemist: { name: 'Yew', blurb: 'Mildly poisonous. Chips, bees and chimes make each other worse.' },
+    storm: { name: 'Lightning-Struck Elm', blurb: 'Has been hit before. Every 10th knock-out calls lightning.' },
     daredevil: { name: 'Bonsai', blurb: 'Tiny and fragile. Close-range things and huge combos.' }
   },
   sites: {
