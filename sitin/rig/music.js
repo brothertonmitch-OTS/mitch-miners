@@ -241,8 +241,11 @@
       if (fever) tone(f * 2, 'triangle', t, sl * 1.2, 0.05);
     }
   }
+  let wakeT = 0;
   function tick() {
     if (!cur) return;
+    // phones can pause audio mid-song (a notification, Siri, the lock screen): keep asking it to carry on
+    if (bus && bus.ctx.state !== 'running' && performance.now() - wakeT > 1000) { wakeT = performance.now(); try { bus.ctx.resume().catch(() => {}); } catch (e) { /* needs a tap */ } }
     // the track started while audio was asleep (phones before a touch, after a call or app switch): it was running on
     // wall time and silent. As soon as audio wakes, move to the audio clock on the same beat grid, and tell the game
     // how far every clock time moved so live rhythm targets stay on the beat.
@@ -387,6 +390,7 @@
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,
+    kind: () => (!cur ? '' : BOSS.includes(cur) ? 'boss' : cur.calib ? 'calib' : 'combat'),
     track: () => (cur ? cur.name : ''),
     setFever: (on) => { fever = !!on; },
     TRACKS, BOSS

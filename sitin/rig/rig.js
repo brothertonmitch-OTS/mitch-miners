@@ -30,7 +30,7 @@
   // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
   const music = (mode) => {
     try {
-      if (window.RigMusic && (mode === 'combat' || mode === 'boss')) window.RigMusic.start(mode);
+      if (window.RigMusic && (mode === 'combat' || mode === 'boss')) { if (window.RigMusic.playing() && window.RigMusic.kind() === mode) return; window.RigMusic.start(mode); } // same kind of wave: carry on with the same song
       else if (window.RigMusic) window.RigMusic.stop(mode);
       else window.MM.Audio.setMusicMode(mode);
     } catch (e) { /* optional */ }
@@ -3611,7 +3611,7 @@
     G.picksLeft = (G.wave === 1 ? 3 : G.wave <= PICK2_UNTIL ? 2 : 1) + G.bonusPick + (hasPerk('workbench') ? 1 : 0);
     if (hasPerk('airdrop')) airDrop();
     G.bonusPick = 0;
-    music('menu');
+    // the song keeps playing through the break (the stall can take a while; silence there felt like the music broke)
     if (wasBoss) openPerks(); else openReward();
   }
   // Trapper's Air Drop perk: a free Sentry Post (or a field defense levels up when the field is full)
@@ -7021,7 +7021,7 @@
     coach(`<b>${PERKS[k].ico} ${PERKS[k].name}</b>: ${PERKS[k].desc}`, 4);
   });
   $('btn-restart').onclick = () => { SFX('click'); hideCoach(); newGame(); startWave(); };
-  $('btn-quit').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
+  $('btn-quit').onclick = () => { SFX('click'); music('menu'); G = null; hideCoach(); showUI(); };
   $('btn-menu').onclick = () => { SFX('click'); G = null; hideCoach(); showUI(); };
   $('btn-reroll').onclick = () => { if (G && G.stall) { stallRestock(); return; } if (!G || G.state !== 'reward' || G.rerolls <= 0) return; G.rerolls--; SFX('click'); openReward(); };
 
