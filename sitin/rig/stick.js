@@ -773,8 +773,77 @@
   Object.keys(E).forEach(function (id) { TH.enemies[id] = TH.enemies[id] || {}; TH.enemies[id].draw = wrapE(E[id]); });
   Object.keys(Pt).forEach(function (id) { TH.parts[id] = TH.parts[id] || {}; TH.parts[id].draw = wrapP(Pt[id]); });
 
+  // ---- the title screen: the tree from the side ----------------------------------------------------------
+  // About 420 wide and 380 tall, centred on 0,0 with the ground at y = +150. bt = beats since start (fractional).
+  function titleScene(ctx, t, bt) {
+    setBoil(t);
+    var beat = bt % 1, onBeat = Math.max(0, 1 - beat * 4); // 1 right on the beat, fading fast
+    var GY = 112;
+    ctx.save();
+    // ground and grass
+    pen(ctx, 2.2); ln(ctx, -210, GY, 210, GY + 2, 2);
+    [-180, -140, 120, 175, -60, 55].forEach(function (x, i) { pen(ctx, 1.4); ln(ctx, x, GY, x - 3, GY - 7 - (i % 2) * 3, 0.2); ln(ctx, x + 3, GY, x + 5, GY - 8, 0.2); });
+    // trunk
+    pen(ctx, 2.6);
+    ctx.beginPath(); ctx.moveTo(-24, GY + 1); ctx.quadraticCurveTo(-12 + jit(1, 2) * 3, 50, -14, -30); ctx.lineTo(14, -30); ctx.quadraticCurveTo(12 + jit(3, 4) * 3, 50, 26, GY + 1); ctx.closePath();
+    ctx.fillStyle = WOOD; ctx.fill(); ctx.stroke();
+    pen(ctx, 1.3); ln(ctx, -6, 95, -4, 60, 1); ln(ctx, 6, 40, 5, 0, 1); ln(ctx, -3, 20, -5, -10, 1);
+    ctx.beginPath(); ctx.ellipse(4, 72, 4, 6, 0, 0, TAU); ctx.stroke(); // a knot
+    // branches
+    pen(ctx, 6, INK); ln(ctx, -4, -10, -78, -62, 1); ln(ctx, 4, -16, 84, -70, 1);
+    pen(ctx, 3.6, WOOD); ln(ctx, -4, -10, -78, -62, 1); ln(ctx, 4, -16, 84, -70, 1);
+    // canopy: outlines first, then fills, so it reads as one cloud of leaves
+    var blobs = [[0, -120, 72], [-66, -92, 50], [68, -100, 52], [-34, -168, 48], [38, -166, 46], [0, -66, 40], [-92, -128, 34], [96, -138, 32]];
+    var sway = Math.sin(t * 0.9) * 2;
+    pen(ctx, 5); blobs.forEach(function (b) { circ(ctx, b[0] + sway, b[1], b[2]); });
+    ctx.lineWidth = 0.01; blobs.forEach(function (b) { ctx.beginPath(); ctx.arc(b[0] + sway, b[1], b[2] * 0.985, 0, TAU); ctx.fillStyle = LEAF; ctx.fill(); });
+    pen(ctx, 1.4, LEAFD); [[-40, -130], [20, -110], [-10, -175], [55, -150], [-70, -95], [70, -95], [0, -80]].forEach(function (p, i) { ctx.beginPath(); ctx.arc(p[0] + sway, p[1], 9, 0.3 + i, 2.2 + i); ctx.stroke(); });
+    // the platform, hung from the branches
+    pen(ctx, 1.4); ln(ctx, -46, -30, -40, -78, 0.5); ln(ctx, 46, -30, 42, -82, 0.5);
+    pen(ctx, 2.2); box(ctx, -50, -32, 100, 8, WOOD);
+    pen(ctx, 1); [-25, 0, 25].forEach(function (x) { ln(ctx, x, -32, x, -24, 0.1); });
+    // the protester, nodding on the beat, holding a sign
+    var nod = onBeat * 0.08;
+    var u = 1.45;
+    ctx.save(); ctx.translate(-6, -32 - 22 * u - onBeat * 1.5);
+    var f = figure(ctx, { u: u, amp: 0, lean: nod, mood: 'flat', t: t, seed: 3, hat: beanie('#3F7A3A'), armR: [-Math.PI / 2 + 0.35, -Math.PI / 2 - 0.05], armL: [Math.PI / 2 + 0.6, Math.PI / 2 + 0.3] });
+    // the sign
+    pen(ctx, 2); ln(ctx, f.hand.x, f.hand.y + 6, f.hand.x + 1, f.hand.y - 30, 0.2);
+    ctx.save(); ctx.translate(f.hand.x + 1, f.hand.y - 42); ctx.rotate(-0.05 + Math.sin(t * 1.3) * 0.03);
+    pen(ctx, 2); box(ctx, -30, -14, 60, 26, '#FFFFFF');
+    txt(ctx, 'NO THANK', 0, -6, 9.5, INK); txt(ctx, 'YOU', 0, 5, 9.5, RED);
+    ctx.restore();
+    ctx.restore();
+    // Gary, on the right branch, unimpressed
+    squirrel(ctx, 78, -80, 13, t, 0);
+    // the drum circle at the foot of the tree: three friends, sitting, playing along
+    [[-128, 1, 0], [-72, 1, 1], [84, -1, 2]].forEach(function (d) {
+      var x = d[0], dir = d[1], k = d[2];
+      var hit = (Math.floor(bt) + k) % 2 === 0 ? onBeat : 0;
+      ctx.save(); ctx.translate(x, GY - 22 * 1.3 + 12); ctx.scale(dir * 1.3, 1.3);
+      var hats = [beanie('#D9A21F'), cap('#3B7FB8'), null];
+      var fr = figure(ctx, { u: 0.95, amp: 0, sit: true, lean: onBeat * 0.1, mood: k === 1 ? 'smile' : 'flat', t: t, seed: k * 5 + 1, hat: hats[k] || undefined, hair: k === 2 ? bun : undefined,
+        armR: [0.55 - hit * 0.5, 1.2 - hit * 0.6], armL: [0.75 + (onBeat - hit) * 0.4, 1.3] });
+      pen(ctx, 1.6); oval(ctx, 16, 6, 7, 9, 0, '#C98B4E'); oval(ctx, 16, -2.5, 7, 2.4, 0, '#F4E6C8');
+      if (hit > 0.5) { pen(ctx, 1.1); ln(ctx, 10, -12, 7, -17, 0.1); ln(ctx, 16, -14, 16, -20, 0.1); ln(ctx, 22, -12, 25, -17, 0.1); }
+      void fr;
+      ctx.restore();
+    });
+    // a logger at the edge with a clipboard, early, waiting for the afternoon
+    ctx.save(); ctx.translate(178, GY - 22 * 1.45); ctx.scale(-1, 1);
+    var lg = figure(ctx, { u: 1.45, amp: 0, bean: 9, body: '#D9483B', mood: 'flat', t: t, seed: 9, hat: hardHat(), hair: beard,
+      armR: [0.9, -0.6], armL: [Math.PI / 2 + 0.2, Math.PI / 2] });
+    pen(ctx, 1.4); box(ctx, lg.hand.x - 2, lg.hand.y - 12, 11, 14, '#FFFFFF'); ln(ctx, lg.hand.x, lg.hand.y - 7, lg.hand.x + 7, lg.hand.y - 7, 0.1); ln(ctx, lg.hand.x, lg.hand.y - 3, lg.hand.x + 6, lg.hand.y - 3, 0.1);
+    ctx.restore();
+    // a falling leaf now and then
+    var lf = (t * 0.25) % 1;
+    ctx.save(); ctx.translate(-120 + lf * 150 + Math.sin(t * 2) * 14, -60 + lf * 200); ctx.rotate(Math.sin(t * 3) * 0.8);
+    pen(ctx, 1.2); oval(ctx, 0, 0, 5, 2.6, 0, LEAFD); ctx.restore();
+    ctx.restore();
+  }
+
   // shared kit for the tree, the protester, the drum circle and the paper world (used from rig.js)
-  window.STICK = { INK: INK, PAPER: PAPER, LEAF: LEAF, LEAFD: LEAFD, WOOD: WOOD, GOLD: GOLD, RED: RED, HIVIS: HIVIS,
+  window.STICK = { titleScene: titleScene, INK: INK, PAPER: PAPER, LEAF: LEAF, LEAFD: LEAFD, WOOD: WOOD, GOLD: GOLD, RED: RED, HIVIS: HIVIS,
     setBoil: setBoil, jit: jit, pen: pen, ln: ln, limb: limb, circ: circ, oval: oval, box: box, dot: dot, txt: txt, face: face, figure: figure,
     squirrel: squirrel, acorn: acorn, puff: puff, beanie: beanie, cap: cap, tuft: tuft, bun: bun, hardHat: hardHat, E: E };
 })();

@@ -4,9 +4,18 @@ h1.logo { font-weight: 700; letter-spacing: 0; transform: rotate(-2deg); }
 h1.logo span { color: #3F7A3A; }
 /* No permanent upgrades in Tree's Company: no Workshop, no starting kits, no paint (the tree isn't painted), no scrap */
 #btn-workshop, #workshop, #sec-look, #end-scrap { display: none !important; }
+/* No Daily or Weekly challenges for now */
+.challenge-row { display: none !important; }
 /* See-through corners: fade anything an enemy walks behind, and let taps through to the game */
 .hud-ghost { opacity: 0.22 !important; pointer-events: none !important; transition: opacity 0.15s; }
 .hud-ghost * { pointer-events: none !important; }
+/* Card icons in the felt-tip style: ink symbols on a wobbly paper circle (perks get a pale gold one) */
+.reward-card .mod-ico, .perk-ico { display: grid; place-items: center; background: #FFFFFF !important; box-shadow: none !important;
+  border: 2px solid #23264D; border-radius: 52% 46% 50% 48% / 47% 53% 46% 52%; transform: rotate(-3deg); }
+.perk-ico { background: #FFF1C9 !important; color: #23264D !important; }
+.reward-card .mod-ico span, .perk-ico span { color: #23264D !important; text-shadow: none !important; font-size: 1.9rem; line-height: 1; }
+.reward-card .mod-ico span { color: #3F7A3A !important; }
+#title-emblem { filter: none !important; }
 /* Phones: a smaller stats box, so it covers less of the play area */
 @media (max-width: 520px) {
   #hud .hud-left { transform: scale(0.74); transform-origin: 0 0; }

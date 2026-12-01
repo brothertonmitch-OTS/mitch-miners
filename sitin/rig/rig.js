@@ -343,11 +343,12 @@
   const HAZ = [
     { name: 'Normal', desc: 'The standard dig.' },
     // levels 1-4 only stack up to Challenge now (Daily uses 1, Weekly 3); players pick Normal or Challenge
-    { name: 'Hard', desc: 'Tougher enemies.', hp: 1.3 },
-    { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.08, warn: 0.3, hp: 1.1 },
-    { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.1, dmg: 1.25, hp: 1.15 },
-    { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.12, spd: 1.06, hp: 1.15, packs: 1 },
-    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting enemies, elites, an extra pack each wave, less repair and huge bosses.', boss: 1.35, dmg: 1.25, hp: 1.15 }
+    // Tree's Company: retuned 2026-11-30 for no permanent upgrades (bot wins Challenge ~1 in 3, was 0 in 12)
+    { name: 'Hard', desc: 'Tougher enemies.', hp: 1.15 },
+    { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.04, warn: 0.2 },
+    { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.08, dmg: 1.12, hp: 1.05 },
+    { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.06, spd: 1.03, hp: 1.04, packs: 1 },
+    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.06 }
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -466,7 +467,6 @@
     { id: 'dark', ico: '🔦', name: 'Lights Out', desc: 'Win in the Deep Shaft', ok: (r) => r.won && r.site === 'shaft' },
     { id: 'hz5', ico: '☠', name: 'Challenger', desc: 'Win on Challenge', ok: (r) => r.won && r.hz >= 5 },
     { id: 'glass', ico: '✧', name: 'Glass Jaw', desc: 'Win with the Glass Cannon perk', ok: (r) => r.won && r.perks.includes('glass') },
-    { id: 'streak', ico: '📅', name: 'Daily Devotee', desc: 'A 7-day Daily Dig streak', ok: (r, sv) => sv.daily.streak >= 7 },
     { id: 'score', ico: '💯', name: 'High Roller', desc: 'Score 50,000 in one run', ok: (r) => r.score >= 50000 },
     { id: 'pilot', ico: '🎖', name: 'Veteran', desc: 'Reach pilot level 10', ok: (r, sv) => pilotLevel(sv.xp).lvl >= 10 }
   ];
@@ -1274,7 +1274,7 @@
       setTimeout(() => { if (G && G.state === 'playing') coach(`<b>New enemy: ${GUIDE[type][0]}</b>. ${GUIDE[type][1]}`, 5); }, 600);
     }
     G.seen[type] = 1;
-    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x) }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
+    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x), type: e.type, e }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
   }
 
@@ -2841,7 +2841,7 @@
         SFX('hit');
       }
       if (p.hot && p.heat <= 0.3) p.hot = false;
-      if (p.hot || p.heat >= SK.ventSweet) teachOnce('sitin_vent_taught2', '<b>Arrow on a gun? Tap it</b> to vent.');
+      if (p.hot || p.heat >= SK.ventSweet) teachOnce('sitin_vent_taught2', '<b>Arrow over something? Tap it</b> to cool it off.');
     });
   }
   // fire-rate factor from heat (used where parts count down their cooldown)
@@ -4438,7 +4438,7 @@
     while (offer.length < 3 + (G.ws.insight ? 1 : 0) && pool.length) offer.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     G.perkOffer = offer;
     teachOnce('sitin_perk_taught', '<b>Perks</b> last the whole run.');
-    $('reward-kicker').innerHTML = `BOSS DOWN · WAVE ${G.wave}${gradeHtml()}`;
+    $('reward-kicker').innerHTML = `${window.STICK ? 'THEY LEFT' : 'BOSS DOWN'} · WAVE ${G.wave}${gradeHtml()}`;
     $('reward-title').textContent = 'Pick a perk';
     $('btn-reroll').classList.add('hidden');
     $('btn-pass').classList.add('hidden');
@@ -4578,7 +4578,7 @@
       $('end-xp').innerHTML += `<div class="xp-next">${G.rigDef.name} mastery <b>Lv ${m.to}</b>${next !== undefined ? ` · ${m.xp} / ${next}` : ' · MAX'}</div>`;
     }
     if (lvUp) setTimeout(() => SFX('levelUp'), 1100);
-    $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Dig again';
+    $('btn-again').textContent = G.daily ? (G.daily.weekly ? '↻ Retry the Gauntlet' : '↻ Retry the Daily') : '▶ Go again';
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     const best = G.slots.reduce((m, s) => (s.part && s.part.lvl > m ? s.part.lvl : m), 0);
@@ -6569,6 +6569,7 @@
   function partIcon(type, lvl, px = 112) {
     const key = `${type}|${lvl}`;
     if (iconCache[key]) return iconCache[key];
+    if (window.STICK) return (iconCache[key] = stickPartIcon(type, lvl, px));
     const c = document.createElement('canvas');
     c.width = px;
     c.height = px;
@@ -6589,6 +6590,37 @@
     G = keepG;
     iconCache[key] = c.toDataURL();
     return iconCache[key];
+  }
+  // Tree's Company: the part drawn big and upright (no metal mount), trimmed to its own outline and fitted to the card,
+  // on a wobbly ink circle of paper; evolved parts get a little gold star
+  function stickPartIcon(type, lvl, px) {
+    const K = window.STICK;
+    const S = 320;
+    const big = document.createElement('canvas');
+    big.width = S; big.height = S;
+    const keepCtx = ctx; const keepG = G;
+    ctx = big.getContext('2d'); G = demoRig;
+    ctx.lineJoin = 'round';
+    ctx.translate(S / 2, S / 2); ctx.scale(4, 4); ctx.rotate(-Math.PI / 2);
+    try { drawTurretHead({ type, lvl, fireT: 0, charge: 0, spin: 0.4, evoT: 0 }); } catch (e) { /* draw what we can */ }
+    ctx = keepCtx; G = keepG;
+    // trim to the drawn pixels
+    const d = big.getContext('2d').getImageData(0, 0, S, S).data;
+    let x0 = S, y0 = S, x1 = 0, y1 = 0;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const c = document.createElement('canvas');
+    c.width = px; c.height = px;
+    const g = c.getContext('2d');
+    g.save(); g.translate(px / 2, px / 2); g.scale(px / 64, px / 64);
+    K.pen(g, 1.4, K.INK); K.circ(g, 0, 0, 29, lvl >= 3 ? '#FFF6D8' : '#FFFFFF');
+    g.restore();
+    if (x1 > x0) {
+      const w = x1 - x0 + 1; const h = y1 - y0 + 1;
+      const fit = Math.min((px * 0.7) / w, (px * 0.7) / h, 1.4);
+      g.drawImage(big, x0, y0, w, h, px / 2 - (w * fit) / 2, px / 2 - (h * fit) / 2, w * fit, h * fit);
+    }
+    if (lvl >= 3) { g.save(); g.translate(px * 0.82, px * 0.18); g.scale(px / 64, px / 64); g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5; const rr = k % 2 ? 3.2 : 7; g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fillStyle = K.GOLD; g.fill(); K.pen(g, 1.2, K.INK); g.stroke(); g.restore(); }
+    return c.toDataURL();
   }
   function drawOreGem(x, y, rot, s) {
     ctx.save();
@@ -7319,6 +7351,7 @@
   function drawBossIntro() {
     const bi = G.bossIntro;
     if (!bi) return;
+    if (window.STICK && bi.type && DRAW.enemy[bi.type]) { drawBossIntroStick(bi); return; }
     const u = 1 - bi.t / bi.max; // 0 → 1
     const inn = Math.min(1, u / 0.15);
     const out = Math.min(1, bi.t / 0.35);
@@ -7354,6 +7387,53 @@
       ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,6,10,0.9)';
       ctx.strokeText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
       ctx.fillStyle = '#FFD66B'; ctx.fillText(bi.tip, 0, size * 0.75, W * 0.92 / slam);
+    }
+    ctx.restore();
+  }
+  // Tree's Company boss entrance: a ruled index card drops in with a big drawing of the boss, its name and a tip
+  function drawBossIntroStick(bi) {
+    const K = window.STICK;
+    const u = 1 - bi.t / bi.max;
+    const k = Math.min(1, u / 0.15, bi.t / 0.35);
+    const drop = 1 - Math.min(1, u / 0.16); // 1 → 0 as it lands
+    K.setBoil(G.t);
+    ctx.save();
+    // paper bars top and bottom
+    const bar = Math.round(Math.min(70, H * 0.08) * k);
+    ctx.fillStyle = 'rgba(251,250,244,0.92)';
+    ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+    ctx.globalAlpha = k; K.pen(ctx, 2, K.INK); K.ln(ctx, 0, bar, W, bar, 2); K.ln(ctx, 0, H - bar, W, H - bar, 2);
+    // the card
+    const cw = Math.min(W * 0.92, 520);
+    const ch = Math.min(H * 0.3, cw * 0.46);
+    const cy = H * 0.3 - drop * H * 0.45;
+    ctx.translate(W / 2, cy);
+    ctx.rotate(-0.035 + drop * 0.2);
+    ctx.globalAlpha = Math.min(1, k * 1.5);
+    ctx.fillStyle = 'rgba(35,38,77,0.16)'; ctx.fillRect(-cw / 2 + 6, -ch / 2 + 7, cw, ch); // shadow
+    K.pen(ctx, 2.4, K.INK); K.box(ctx, -cw / 2, -ch / 2, cw, ch, '#FFFFFF');
+    ctx.save(); ctx.globalAlpha *= 0.5; K.pen(ctx, 1, '#7FB2E5');
+    for (let y = -ch / 2 + ch * 0.3; y < ch / 2 - 4; y += ch * 0.14) K.ln(ctx, -cw / 2 + 4, y, cw / 2 - 4, y, 0.3);
+    K.pen(ctx, 1.2, K.RED); K.ln(ctx, -cw / 2 + 4, -ch / 2 + ch * 0.2, cw / 2 - 4, -ch / 2 + ch * 0.2, 0.3);
+    ctx.restore();
+    // a piece of tape on top
+    ctx.save(); ctx.rotate(0.06); ctx.fillStyle = 'rgba(242,217,78,0.55)'; ctx.fillRect(-28, -ch / 2 - 9, 56, 18); ctx.restore();
+    // the boss, big, on the left
+    const pw = ch * 0.95;
+    ctx.save(); ctx.translate(-cw / 2 + pw * 0.62, -ch * 0.02);
+    try { const e = bi.e || { type: bi.type, d: ENEMIES[bi.type], hp: 1, maxHp: 1, x: 0, y: 0 }; DRAW.enemy[bi.type](ctx, Object.assign({}, e, { x: 0, y: 0, flash: 0 }), { size: pw * 0.92, t: G.t, flash: 0, face: 1, colors: P, world: GFX }); } catch (err) { /* draw what we can */ }
+    ctx.restore();
+    // words on the right
+    const tx = -cw / 2 + pw * 1.2; const tw = cw / 2 - tx - 14; const mid = tx + tw / 2;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fs = Math.min(40, ch * 0.24);
+    ctx.font = `700 ${Math.round(fs * 0.38)}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+    ctx.fillStyle = K.RED; ctx.fillText('SOMEONE IMPORTANT IS COMING', mid, -ch / 2 + ch * 0.11, tw);
+    ctx.font = `800 ${Math.round(fs)}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+    ctx.fillStyle = K.INK; ctx.fillText(String(bi.name).toUpperCase(), mid, -ch * 0.06, tw);
+    if (bi.tip) {
+      ctx.font = `600 ${Math.round(Math.max(12, fs * 0.42))}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+      ctx.fillStyle = 'rgba(35,38,77,0.8)'; ctx.fillText(bi.tip, mid, ch * 0.26, tw);
     }
     ctx.restore();
   }
@@ -7704,6 +7784,7 @@
       if (p.type === 'cannon' && p.lvl >= 3) p.spin += 0.25;
       if (Math.random() < 0.012 && p.type !== 'shield' && p.type !== 'repair') p.fireT = 0.2;
     });
+    if (window.STICK && window.STICK.titleScene) { drawTitleScene(); drawMotes(); G = keep; return; }
     if (W >= 900) {
       const c = viewCenter();
       ctx.save();
@@ -7717,6 +7798,35 @@
     drawMotes();
     drawLighting();
     G = keep;
+  }
+  // Tree's Company: the title shows the tree from the side (protester, sign, Gary, the drum circle, a logger who is early),
+  // big beside the card on wide screens, in the small emblem beside the logo on phones. The drummers play to the music.
+  let titleBeatN = 0; let titleLastPh = 0;
+  function drawTitleScene() {
+    let ph;
+    try { ph = window.RigMusic.playing() ? heardPhase() : (G.t / 0.6) % 1; } catch (e) { ph = (G.t / 0.6) % 1; }
+    if (ph < titleLastPh - 0.5) titleBeatN++;
+    titleLastPh = ph;
+    const bt = titleBeatN + ph;
+    const K = window.STICK;
+    if (W >= 900) {
+      const c = viewCenter();
+      const k = Math.min(H * 0.8 / 400, W * 0.5 / 440);
+      ctx.save(); ctx.translate(c.x + k * 30, c.y + k * 10); ctx.scale(k, k);
+      try { K.titleScene(ctx, G.t, bt); } finally { ctx.restore(); }
+      return;
+    }
+    const el = document.getElementById('title-emblem');
+    if (!el || !el.offsetParent) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const sz = el.clientWidth;
+    if (el.width !== Math.round(sz * dpr)) { el.width = el.height = Math.round(sz * dpr); emblemCtx = null; }
+    if (!emblemCtx) emblemCtx = el.getContext('2d');
+    const e = emblemCtx;
+    e.setTransform(1, 0, 0, 1, 0, 0); e.clearRect(0, 0, el.width, el.height);
+    const k = (sz * dpr) / 420;
+    e.translate(el.width / 2, el.height / 2 + 4 * k); e.scale(k, k);
+    try { K.titleScene(e, G.t, bt); } finally { e.setTransform(1, 0, 0, 1, 0, 0); }
   }
   let emblemCtx = null;
   function drawEmblem() {
@@ -7945,7 +8055,7 @@
     const top = HAZ.length - 1;
     $('hz-list').innerHTML = [[0, 'Normal'], [top, 'Challenge']].map(([k, nm]) => `<button class="hz-chip${k === top ? ' hard' : ''}${sv.hazard === k ? ' on' : ''}" data-hz="${k}">${nm}</button>`).join('');
     $('hz-desc').innerHTML = sv.hazard ? `<b>Challenge:</b> ${HAZ[top].desc} <span class="hz-bonus">Scrap ×${(1 + top * 0.3).toFixed(1)}</span>`
-      : '<b>Normal:</b> the place to learn. Guns overheat, so vent them.';
+      : '<b>Normal:</b> the place to learn. Things overheat, so cool them off.';
     $('hz-list').querySelectorAll('.hz-chip').forEach((el) => {
       el.onclick = () => { const s2 = loadSave(); s2.chill = false; s2.hazard = +el.dataset.hz; writeSave(s2); SFX('click'); renderHazards(); };
     });
@@ -7981,7 +8091,7 @@
     if (!d) return '';
     return `<span class="rig-ident"><span><i>★ ${d.trait[0]}</i> ${d.trait[1]}</span>`
       + (d.plan ? `<span class="ri-plan">${d.plan}</span>` : '')
-      + `<span class="ri-best"><i>BEST PARTS</i>${Object.entries(d.spec).map(([k, v]) => `<span class="ri-part"><img src="${partIcon(k, 1)}" alt=""><b>${PARTS[k].name}</b><em>${v.txt}</em></span>`).join('')}</span></span>`;
+      + `<span class="ri-best"><i>BEST THINGS</i>${Object.entries(d.spec).map(([k, v]) => `<span class="ri-part"><img src="${partIcon(k, 1)}" alt=""><b>${PARTS[k].name}</b><em>${v.txt}</em></span>`).join('')}</span></span>`;
   }
   // phones show chip lists as one swipeable row: keep where it was, and on first show bring the chosen chip into view
   function keepRow(list, keepX) {
@@ -8008,7 +8118,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-01';
+  const NEWS_VER = 'tc-2026-12-02';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8018,7 +8128,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Every run starts equal.</b> No Workshop, no starting kits, no mastery bonuses. Just you, the tree and the beat.</li><li><b>Rhythm from wave 1</b> if you've played before.</li></ul>`;
+      <ul><li><b>Challenge is fairer</b> now that every run starts equal. Still hard.</li><li><b>New names</b> for every perk, mod and run twist, and bigger drawings on the cards.</li><li><b>Bosses</b> now arrive on an index card.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -8026,9 +8136,9 @@
     const r = sv.rec;
     const mins = Math.round(r.time / 60);
     const bestOf = (site) => Math.max(0, ...Object.keys(sv.best).filter((k) => k.startsWith(`${site}:`)).map((k) => sv.best[k]));
-    const cells = [['Runs', r.runs], ['Wins', r.wins], ['Enemies destroyed', sv.kills.toLocaleString()], ['Bosses destroyed', r.bossKills],
-      ['Best combo', `×${r.combo}`], ['Flawless waves', r.flawless], ['Goblins caught', r.goblins], ['Contracts done', sv.contractsDone],
-      ['Endless best', sv.endlessBest ? `wave ${sv.endlessBest}` : '-'], ['Best daily streak', r.bestStreak ? `${r.bestStreak} days` : '-'], ['Time digging', `${mins} min`], ['Pilot level', pilotLevel(sv.xp).lvl]];
+    const cells = [['Runs', r.runs], ['Wins', r.wins], ['People sent home', sv.kills.toLocaleString()], ['Bosses sent home', r.bossKills],
+      ['Best combo', `×${r.combo}`], ['Flawless waves', r.flawless], ['Acorn thieves caught', r.goblins], ['Dares done', sv.contractsDone],
+      ['Endless best', sv.endlessBest ? `wave ${sv.endlessBest}` : '-'], ['Time in the tree', `${mins} min`], ['Protester level', pilotLevel(sv.xp).lvl]];
     // feats: a compact badge wall (earned first); tapping a badge shows its name and goal in one line
     const fOrd = FEATS.slice().sort((x, y) => sv.feats.includes(y.id) - sv.feats.includes(x.id));
     const nextF = FEATS.find((f) => !sv.feats.includes(f.id));
@@ -8081,7 +8191,7 @@
     // a portrait wall of every enemy (unmet ones are dark "?" tiles); tap one to read about it
     const all = Object.keys(GUIDE);
     const newest = sv.seen.slice().reverse().find((t) => GUIDE[t]) || met[0];
-    el.innerHTML = `<div class="how-k">ENEMIES YOU'VE MET · ${met.length} / ${all.length}</div><div class="guide-wall">${all.map((t) => {
+    el.innerHTML = `<div class="how-k">PEOPLE YOU'VE MET · ${met.length} / ${all.length}</div><div class="guide-wall">${all.map((t) => {
       if (!met.includes(t)) return '<button class="gw" data-guide="?" aria-label="Not met yet">?</button>';
       let src = '';
       try { src = DRAW.enemy[t] ? drawnPortrait(t) : spriteURL('enemy:' + (ENEMY_SPRITE[t] || t)) || ''; if (!src && t !== 'supply_crate') missing = true; } catch (e) { /* no icon */ }
