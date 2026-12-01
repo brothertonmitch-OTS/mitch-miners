@@ -840,9 +840,7 @@
     const p = window.DIO.unproject(ev.clientX, ev.clientY);
     return { clientX: p.x, clientY: p.y, rawX: ev.clientX, rawY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, timeStamp: ev.timeStamp, preventDefault: () => ev.preventDefault() };
   }
-  function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk
-    ctx.fillStyle = 'rgba(35,38,77,0.1)';
-    ctx.beginPath(); ctx.ellipse(12, 16, 100, 86, 0, 0, TAU); ctx.fill();
+  function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk (the lamp casts its shadow)
     const R = 215, k = VS() * dpr, px = Math.ceil(R * 2 * k);
     if (!dioR) dioR = document.createElement('canvas');
     if (dioR.width !== px) { dioR.width = px; dioR.height = px; }

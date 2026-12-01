@@ -23,6 +23,8 @@
   <script>
     // Tree's Company: the "3D page" test (three.js). Off unless switched on in settings, or with ?3d=1 in the link (?3d=0 turns it off)
     (function () {
+      var f = /[?&]fx=([01])/.exec(location.search); // ?fx=0: 3D page without the focus blur and glow (to compare speed)
+      try { if (f) localStorage.setItem('sitin_3dfx', f[1]); } catch (e) {}
       var m = /[?&]3d=([01])/.exec(location.search);
       try { if (m) localStorage.setItem('sitin_diorama', m[1]); window.SITIN_3D = localStorage.getItem('sitin_diorama') === '1'; } catch (e) { window.SITIN_3D = false; }
     })();
@@ -253,7 +255,7 @@
       var b = document.getElementById('btn-3d');
       b.textContent = '3D page (test): ' + (window.SITIN_3D ? 'On' : 'Off');
       b.onclick = function () { try { localStorage.setItem('sitin_diorama', window.SITIN_3D ? '0' : '1'); } catch (e) {} location.reload(); };
-      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=1'; document.body.appendChild(s); }
+      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=2'; document.body.appendChild(s); }
     })();
   </script>
   <script>
