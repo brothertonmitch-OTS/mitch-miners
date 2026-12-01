@@ -766,6 +766,7 @@
   // ---- Canvas & view --------------------------------------------------------------------
   const cv = $('game');
   let ctx = cv.getContext('2d');
+  const cvCtx = ctx; // the real screen (the 3D page test swaps ctx to off-screen canvases while it draws)
   let W = 800;
   let H = 600;
   let dpr = 1;
@@ -824,6 +825,31 @@
   }
   const wtx = () => Math.max(1, 0.95 / VS());
   const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * VS(), y: c.y + y * VS() }; };
+  // Tree's Company: "3D page" test (rig/diorama.js, three.js; only loaded when switched on in settings).
+  // The world is still drawn in 2D, into off-screen canvases that the 3D scene lays on a desk and stands up.
+  let dioW = null, dioT = null, dioR = null; // the page, the rhythm layer on top of it, the raised canopy
+  const dioLive = () => !!(window.SITIN_3D && window.DIO && window.DIO.ready && G && G.state !== 'title');
+  function dioCanvas(c) {
+    if (!c) c = document.createElement('canvas');
+    if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+    return c;
+  }
+  function dioEv(ev) { // a tap on the tilted page, turned back into the flat-screen spot the tap code expects
+    const p = window.DIO.unproject(ev.clientX, ev.clientY);
+    return { clientX: p.x, clientY: p.y, rawX: ev.clientX, rawY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, timeStamp: ev.timeStamp, preventDefault: () => ev.preventDefault() };
+  }
+  function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk
+    ctx.fillStyle = 'rgba(35,38,77,0.1)';
+    ctx.beginPath(); ctx.ellipse(12, 16, 100, 86, 0, 0, TAU); ctx.fill();
+    const R = 215, k = VS() * dpr, px = Math.ceil(R * 2 * k);
+    if (!dioR) dioR = document.createElement('canvas');
+    if (dioR.width !== px) { dioR.width = px; dioR.height = px; }
+    const g = dioR.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px);
+    g.setTransform(k, 0, 0, k, px / 2, px / 2);
+    const keep = ctx; ctx = g;
+    try { drawRig(); } finally { ctx = keep; }
+  }
   // the rotate dial (screen space, bottom-right)
   function dialPos() { const r = W < 640 ? 40 : 52; return { x: W - r - 24, y: H - r - 38, r }; }
 
@@ -5046,6 +5072,7 @@
     const fix = (n) => {
       if (n.nodeType === 1) { if (!/^(SCRIPT|STYLE|CANVAS)$/.test(n.tagName)) n.childNodes.forEach(fix); return; }
       if (n.nodeType !== 3 || done.get(n) === n.data) return;
+      if (n.parentNode && /^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)) return; // never rewrite code (it turned 'rig/' paths into 'tree/')
       const out = swapWords(n.data);
       if (out !== n.data) n.data = out;
       done.set(n, n.data);
@@ -6975,6 +7002,16 @@
         ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, 0, d.r * 2.2, 0, TAU); ctx.fill(); ctx.restore();
       }
       const rise = Math.min(1, e.spawnT * 3);
+      const dc = DRAW.enemy[e.type] && !d.crate && dioLive() ? window.DIO.cell(!!d.boss) : null;
+      if (dc) { // 3D page: draw this person into the shared atlas and stand them up on the page
+        const half = size * 0.85, kk = (dc.s - 4) / (2 * half), g = dc.g;
+        g.save(); g.beginPath(); g.rect(dc.x + 2, dc.y + 2, dc.s - 4, dc.s - 4); g.clip();
+        g.translate(dc.x + dc.s / 2, dc.y + dc.s / 2); g.scale(kk, kk); g.translate(ox, oy); g.scale(face / squash, squash);
+        DRAW.enemy[e.type](g, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
+        g.restore();
+        const f = toScreen(e.x, e.y + d.r * 0.85);
+        window.DIO.standee(dc, f.x, f.y, 2 * half * VS(), d.r * 0.85 * VS());
+      } else {
       ctx.scale(face / squash, squash);
       if (DRAW.enemy[e.type]) DRAW.enemy[e.type](ctx, e, { size: size * rise, t: G.t, flash: e.flash > 0 ? 1 : 0, face, colors: P, world: GFX });
       else if (d.crate) drawCrate(e, size);
@@ -6984,6 +7021,7 @@
         const ol = enemyOutline(key);
         if (ol) { const s2 = size * rise * ol.k; ctx.drawImage(ol.c, -s2 / 2, -s2 / 2, s2, s2); }
         sprite(key, 0, 0, size * rise, 0, e.flash > 0 ? 0.85 : 0);
+      }
       }
       ctx.restore();
       if (e.shell && rise >= 1) drawShell(e, size);
@@ -7699,6 +7737,11 @@
     // where the card panel starts (phones stack the cards tall, so the rig moves up into the space above them)
     rewardTop = 0;
     if (G && G.state === 'reward') { const rp = document.querySelector('#reward:not(.hidden) .reward-panel'); if (rp) rewardTop = rp.getBoundingClientRect().top; }
+    ctx = cvCtx; // if a frame ever stopped part-way, never keep drawing into an off-screen canvas
+    const live = dioLive();
+    if (window.DIO && window.DIO.ready) window.DIO.show(live);
+    const screenCtx = ctx;
+    if (live) { dioW = dioCanvas(dioW); dioT = dioCanvas(dioT); ctx = dioW.getContext('2d'); window.DIO.begin(VS() * dpr > 1.2 ? 128 : 96); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = GFX.ground;
     ctx.fillRect(0, 0, W, H);
@@ -7726,16 +7769,24 @@
     drawEnemies();
     drawOre();
     drawDrops();
-    drawRig();
+    if (live) drawRigDio(); else drawRig();
     drawSkill();
     drawDrones();
     drawEffects();
     drawRockets();
     drawArenaFog();
     if (G.meteors && G.meteors.length) drawMeteors();
+    const pageCtx = ctx;
+    if (live) { const m = ctx.getTransform(); ctx = dioT.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, dioT.width, dioT.height); ctx.setTransform(m); }
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
     drawKeyCaps();
+    ctx = pageCtx;
     ctx.restore();
+    if (live) {
+      ctx = screenCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      window.DIO.render({ W, H, dpr, cx: c.x, cy: c.y, t: G.t, ground: dioW, top: dioT, rig: { canvas: dioR, x: c.x, y: c.y, size: 430 * VS(), lift: 105 * VS(), trunkW: 60 * VS(), hitR: (OUT_R + 34) * VS() } });
+    }
     drawDarkness();
     drawMotes();
     drawLighting();
@@ -7748,6 +7799,10 @@
     drawOverdrive();
     drawFever();
     ghostHud();
+    if (live) { // test readout, so the phone's frame rate can be reported back
+      ctx.save(); ctx.font = "600 12px 'Shantell Sans', sans-serif"; ctx.fillStyle = 'rgba(35,38,77,0.7)'; ctx.textAlign = 'left';
+      ctx.fillText(`3D page test · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore();
+    }
   }
   // Tree's Company: anything in a corner (stats, pause, banners, the photosynthesis button) fades to see-through
   // while an enemy is behind it, and lets taps through to the game, so nothing is ever hidden on a small phone
@@ -8397,6 +8452,7 @@
     stampTap(ev);
     unlockAudio();
     if (!G) return;
+    if (dioLive()) ev = dioEv(ev);
     if (G.state === 'placing' && PARTS[G.placing].field) {
       const c = viewCenter();
       if (!fieldPlace((ev.clientX - c.x) / VS(), (ev.clientY - c.y) / VS())) SFX('click');
@@ -8422,7 +8478,7 @@
     }
     if (G.state !== 'playing') return;
     const od = odPos();
-    if (Math.hypot(ev.clientX - od.x, ev.clientY - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
+    if (Math.hypot((ev.rawX ?? ev.clientX) - od.x, (ev.rawY ?? ev.clientY) - od.y) < od.r + 10 && !(G.odGhost && !odTier())) { activateOverdrive(); return; } // see-through button: the tap goes to the enemy behind it
     const sqn = seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
     const ech = echoAtScreen(ev.clientX, ev.clientY);
@@ -8457,7 +8513,8 @@
   let swipe = null; // pointer path while a slash line is up
   window.addEventListener('pointermove', (ev) => {
     if (!swipe || !G || !G.slash) return;
-    swipe.pts.push({ x: ev.clientX, y: ev.clientY });
+    const sp = dioLive() ? window.DIO.unproject(ev.clientX, ev.clientY) : { x: ev.clientX, y: ev.clientY };
+    swipe.pts.push(sp);
     stampTap(ev); // judge the slash when the finger actually crossed the line
     if (trySlash(swipe.pts)) swipe = null;
   });
