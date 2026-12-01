@@ -57,3 +57,6 @@ h1.logo span { color: #3F7A3A; }
   #reward.stall .reward-card.sold .price { transform: translateX(50%) rotate(-8deg) scale(1.15); }
   #reward.stall .reward-card:last-child:nth-child(odd) { grid-column: span 2; }
 }
+/* fork and event cards: no price, and the whole trade-off must be readable */
+#reward.stall .reward-card.fork { padding-bottom: 12px; }
+#reward.stall .reward-card.fork .ds { display: block; -webkit-line-clamp: unset; overflow: visible; }

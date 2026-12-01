@@ -1186,6 +1186,11 @@
     G.contractOffer = null;
     G.stallTold = false;
     if (G.contract) startContract();
+    // Tree's Company fork effects for this wave
+    G.forkDone = false; G.stallDisc = 1; G.stallExtra = 0;
+    G.toughAdd = 0; G.fastAdd = 0; G.oddNow = !!G.oddBeat; G.oddBeat = false;
+    if (G.toughNext) { G.toughNext = false; G.toughAdd = 0.3; G.mods.elite += 0.3; setTimeout(() => { if (G && G.state === 'playing') banner('TOUGH CROWD', 'danger'); }, 900); }
+    if (G.fastNext) { G.fastNext = false; G.fastAdd = 1.15; G.mods.spd *= 1.15; }
     G.goblinAt = G.wave >= 2 && Math.random() < 0.45 ? rand(5, Math.max(6, G.plan.len * 0.6)) : null;
     G.crateAt = G.wave >= 2 && !G.tut && Math.random() < 0.5 ? rand(4, Math.max(5, G.plan.len * 0.7)) : null;
     startDrops();
@@ -2870,6 +2875,7 @@
   }
   function skillOre(n, x, y, label, col) {
     if (hasMod('funnel') && n > 0) n += 1;
+    if (G.oddNow && n > 1) n += 1;
     if (G.fever > 0) n *= 2;
     const before = odTier();
     gainOre(n);
@@ -4446,6 +4452,9 @@
   }
   function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
+    if (G.toughAdd) { G.mods.elite -= G.toughAdd; G.toughAdd = 0; } // undo this wave's fork effects (before any dare restores its own copy)
+    if (G.fastAdd) { G.mods.spd /= G.fastAdd; G.fastAdd = 0; }
+    G.oddNow = false;
     { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
     G.event = null; G.meteors = [];
     G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
@@ -4791,9 +4800,10 @@
   }
   function stallPrice(k) {
     const u = stallUnit();
-    if (isMod(k)) return Math.round(u * 0.9);
+    const disc = G.stallDisc || 1;
+    if (isMod(k)) return Math.round(u * 0.9 * disc);
     const lv = stallLevel(k);
-    return Math.round(u * (lv === 2 ? 1.25 : lv === 1 ? 0.8 : 1));
+    return Math.round(u * (lv === 2 ? 1.25 : lv === 1 ? 0.8 : 1) * disc);
   }
   function stallRoom(k) { // can it be bought right now? (a new thing needs a free branch or field spot)
     if (isMod(k)) return !hasMod(k.slice(4));
@@ -4804,7 +4814,8 @@
   const restockPrice = () => (G.rerolls > 0 ? 0 : Math.round(stallUnit() * 0.3) + 4 * (G.stall ? G.stall.restocks : 0));
   function newStall(restocks) {
     const items = [];
-    for (let k = 0; k < 3 && items.length < 5; k++) offerFor(G.wave).forEach((x) => { if (items.length < 5 && !items.includes(x) && !(isMod(x) && items.some(isMod))) items.push(x); });
+    const cap = 5 + (G.stallExtra || 0);
+    for (let k = 0; k < 4 && items.length < cap; k++) offerFor(G.wave).forEach((x) => { if (items.length < cap && !items.includes(x) && !(isMod(x) && items.some(isMod))) items.push(x); });
     G.stall = { items: items.map((k) => ({ k, sold: false })), restocks: restocks || 0, dealt: false };
   }
   function openStall(keep) {
@@ -4888,12 +4899,7 @@
   }
   function stallDone() {
     if (!G || G.state !== 'reward' || !G.stall) return;
-    G.stall = null;
-    G.picksLeft = 0;
-    hideCoach();
-    G.state = 'placing-done';
-    showUI();
-    startWave();
+    nextWave();
   }
   function stallRestock() {
     if (!G || G.state !== 'reward' || !G.stall) return;
@@ -4904,8 +4910,140 @@
     newStall(G.stall.restocks + 1);
     openStall(true);
   }
+  // ---- Tree's Company: THE FORK. After each wave (and its perk, after bosses) you choose where the break goes:
+  // the stall, a tough crowd (cheaper, bigger stall; more elites next wave), a bake sale (heal + acorns, no stall),
+  // an odd event (a deadpan choice with a trade-off, no stall) or the workshop (sell things back, then the stall).
+  const FORKS = {
+    stall: { ico: '⌂', name: 'The stall', desc: 'Spend acorns on things for the tree.' },
+    tough: { ico: '‼', name: 'Tough crowd', desc: 'Stall is 30% cheaper with an extra item. Next wave brings more elites.' },
+    bake: { ico: '◒', name: 'Bake sale', desc: 'No stall. Mend 35% bark and take some acorns.' },
+    event: { ico: '?', name: 'Something odd', desc: 'No stall. Someone wants something.' },
+    shop: { ico: '⚒', name: 'Workshop', desc: 'Sell things back for acorns, then the stall.' }
+  };
+  const EVENTS = [
+    { q: 'Doug offers you a sandwich. It is egg.', a: [
+      { name: 'Eat the sandwich', desc: '+30% bark. Doug comes back next wave, with friends.', fx: () => { heal(0.3); G.toughNext = true; } },
+      { name: 'Politely decline', desc: 'A free restock at the next stall.', fx: () => { G.rerolls++; } }] },
+    { q: 'A journalist would like a quote.', a: [
+      { name: 'Give a long quote', desc: '+2 stalls’ worth of acorns. Next wave is 15% faster (they saw it on the news).', fx: () => { gainOre(Math.round(stallUnit() * 2)); G.fastNext = true; } },
+      { name: 'Read out a poem', desc: '+15% bark. Nobody prints it.', fx: () => heal(0.15) }] },
+    { q: 'The council has sent a form. It is eleven pages.', a: [
+      { name: 'Fill it in', desc: 'A random thing goes up a level. Lose 15% bark to paper cuts.', fx: () => { levelRandom(); G.rig.hp = Math.max(1, G.rig.hp - G.rig.maxHp * 0.15); } },
+      { name: 'Fold it into a hat', desc: 'A free restock. It’s a good hat.', fx: () => { G.rerolls++; } }] },
+    { q: 'Gary has found something shiny.', a: [
+      { name: 'Let him keep it', desc: 'A random thing goes up a level.', fx: () => levelRandom() },
+      { name: 'Trade it in', desc: '+1.5 stalls’ worth of acorns. Gary will remember.', fx: () => gainOre(Math.round(stallUnit() * 1.5)) }] },
+    { q: 'A man asks if you’ve considered a smaller tree.', a: [
+      { name: 'Consider it', desc: '-10% max bark. +2.5 stalls’ worth of acorns.', fx: () => { G.rig.maxHp = Math.round(G.rig.maxHp * 0.9); G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); gainOre(Math.round(stallUnit() * 2.5)); } },
+      { name: 'Don’t', desc: '+10% bark.', fx: () => heal(0.1) }] },
+    { q: 'The drum circle would like to try something in 7/8.', a: [
+      { name: 'Let them', desc: 'Next wave, every PERFECT pays 1 more acorn. People find it hard to walk to.', fx: () => { G.oddBeat = true; } },
+      { name: 'Ask for 4/4', desc: '+1 stall’s worth of acorns from the tip jar.', fx: () => gainOre(Math.round(stallUnit())) }] }
+  ];
+  function heal(f) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * f); }
+  function levelRandom() {
+    const own = G.slots.filter((s2) => s2.part && s2.part.lvl < 3);
+    if (!own.length) { gainOre(Math.round(stallUnit())); return; }
+    const k = own[Math.floor(Math.random() * own.length)].part.type;
+    G.stallBuy = true;
+    try { autoPlace(k); } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
+  }
+  function choiceScreen(kicker, title, cards, pick, note) {
+    G.state = 'reward';
+    $('reward').classList.add('stall');
+    $('reward-contract').classList.add('hidden');
+    $('reward-kicker').innerHTML = kicker;
+    $('reward-title').innerHTML = title;
+    $('btn-reroll').classList.add('hidden');
+    $('btn-pass').classList.add('hidden');
+    $('reward-next').innerHTML = note || '';
+    $('reward-cards').innerHTML = cards.map((c, i) => `<button class="reward-card perk-like fork dealt" data-i="${i}" style="--d:${(0.08 + i * 0.14).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${c.tag ? `<span class="tag">${c.tag}</span>` : ''}${c.img ? `<div class="ico"><img src="${c.img}" alt=""></div>` : c.ico ? `<div class="ico perk-ico">${c.ico}</div>` : ''}<div><div class="nm">${c.name}</div><div class="ds">${c.desc}</div></div></button>`).join('');
+    $('reward-cards').querySelectorAll('.reward-card').forEach((el) => { el.onclick = () => { SFX('click'); pick(+el.dataset.i); }; });
+    showUI();
+  }
+  function openFork() {
+    const bossNext = G.plan && G.plan.boss;
+    if (!G.fork) {
+      const things = G.slots.filter((s2) => s2.part).length;
+      const pool = ['tough', 'bake', 'event', 'shop'].filter((k) => !(bossNext && k === 'tough') && !(k === 'shop' && things < 3));
+      const two = [];
+      while (two.length < 2 && pool.length) two.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      G.fork = ['stall'].concat(two);
+    }
+    const pct = Math.round((G.rig.hp / G.rig.maxHp) * 100);
+    choiceScreen(`WAVE ${G.wave} CLEARED${gradeHtml()}`, `Where to? <span class="purse-n">${G.acorns || 0} acorns</span>`,
+      G.fork.map((k) => Object.assign({}, FORKS[k], { tag: k === 'bake' && pct < 60 ? 'BARK ' + pct + '%' : '' })), (i) => forkPick(G.fork[i]),
+      bossNext ? '<span class="boss-dir">BOSS NEXT</span>' : '');
+  }
+  function forkPick(k) {
+    if (!G || G.state !== 'reward' || !G.fork || !G.fork.includes(k)) return false;
+    G.fork = null; G.forkDone = true;
+    if (k === 'stall') { openStall(); return true; }
+    if (k === 'tough') { G.toughNext = true; G.stallDisc = 0.7; G.stallExtra = 1; openStall(); return true; }
+    if (k === 'shop') { openWorkshop(); return true; }
+    if (k === 'bake') {
+      const n = Math.round(stallUnit() * 0.7);
+      heal(0.35); gainOre(n);
+      G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 220, life: 0.5, max: 0.5, col: P.good });
+      noteText(0, HULL_R + 125, `Lemon drizzle. +35% bark, +${n} acorns.`, 2.4);
+      SFX('buy');
+      nextWave();
+      return true;
+    }
+    if (k === 'event') { openEvent(); return true; }
+    return false;
+  }
+  function openEvent() {
+    const pool = EVENTS.filter((e) => e !== G.lastEvent);
+    const ev = G.event2 = pool[Math.floor(Math.random() * pool.length)];
+    G.lastEvent = ev;
+    choiceScreen(`WAVE ${G.wave} CLEARED`, ev.q, ev.a.map((a) => ({ name: a.name, desc: a.desc })), (i) => eventPick(i));
+  }
+  function eventPick(i) {
+    const ev = G && G.event2;
+    if (!ev || G.state !== 'reward' || !ev.a[i]) return false;
+    G.event2 = null;
+    ev.a[i].fx();
+    SFX('buy');
+    nextWave();
+    return true;
+  }
+  const sellPrice = (p) => Math.round(stallUnit() * 0.45 * (p.lvl >= 3 ? 3 : p.lvl));
+  function openWorkshop() {
+    G.workshop = true;
+    const own = G.slots.map((s2, i) => ({ s2, i })).filter((o) => o.s2.part);
+    if (!own.length) { G.workshop = false; openStall(); return; }
+    choiceScreen(`WAVE ${G.wave} CLEARED · WORKSHOP`, `Sell something? <span class="purse-n">${G.acorns || 0} acorns</span>`,
+      own.map(({ s2 }) => { const p = s2.part; const evo = p.lvl >= 3; return { img: partIcon(p.type, p.lvl), name: evo ? EVO[p.type].name : PARTS[p.type].name, desc: `${evo ? 'Evolved' : 'Level ' + p.lvl}. Sells for ${sellPrice(p)} acorns.`, tag: 'SELL' }; }),
+      (j) => workshopSell(own[j].i));
+    $('btn-pass').classList.remove('hidden');
+    $('btn-pass').textContent = 'To the stall →';
+  }
+  function workshopSell(i) {
+    const s2 = G.slots[i];
+    if (!G.workshop || !s2 || !s2.part) return false;
+    const n = sellPrice(s2.part);
+    const w = slotWorld(i);
+    if (s2.part.type === 'shield' && specVal('shield', 'reflect')) { G.rig.maxHp -= 40; G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); }
+    s2.part = null;
+    gainOre(n);
+    refreshMix(true);
+    addText(w.x, w.y - 20, `SOLD +${n}`, P.gold, 15);
+    SFX('buy');
+    openWorkshop();
+    return true;
+  }
+  function workshopDone() { if (!G || !G.workshop) return; G.workshop = false; openStall(); }
+  function nextWave() {
+    G.stall = null; G.fork = null; G.event2 = null; G.workshop = false;
+    G.picksLeft = 0;
+    hideCoach();
+    G.state = 'placing-done';
+    showUI();
+    startWave();
+  }
   function openReward(keep) {
-    if (window.STICK && !G.tut) return openStall(keep);
+    if (window.STICK && !G.tut) return G.forkDone ? openStall(keep) : openFork();
     openRewardCards(keep);
   }
   function openRewardCards(keep) {
@@ -8479,7 +8617,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-05';
+  const NEWS_VER = 'tc-2026-12-06';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8489,7 +8627,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>The stall.</b> Acorns are money now. Between waves you buy things at a stall, and they hang themselves on the best branch. You can't afford everything.</li><li><b>No more Photosynthesis.</b> The round button is gone. Your acorns are in the corner.</li><li><b>Bamboo</b> now throws 15% faster all the time. It unlocks when you clear wave 8.</li></ul>`;
+      <ul><li><b>Where to?</b> After each wave, pick a signpost: the stall, a tough crowd (cheaper stall, more elites), a bake sale (mend bark), something odd, or the workshop (sell things back).</li><li><b>The stall.</b> Acorns are money now. Things hang themselves on the best branch.</li><li><b>No more Photosynthesis.</b> Your acorns are in the corner.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -9069,6 +9207,7 @@
   $('btn-skip').onclick = () => { if (!G || G.state !== 'placing') return; SFX('click'); G.placing = null; openReward(true); };
   // Skip on the card screen: pass on this pick for a little ore
   $('btn-pass').onclick = () => {
+    if (window.STICK && G && G.workshop) { SFX('click'); workshopDone(); return; }
     if (window.STICK && G && G.stall) { SFX('click'); stallDone(); return; }
     if (!G || G.state !== 'reward' || G.tut) return;
     SFX('buy');
@@ -9117,5 +9256,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, stallPrice, stallRoom, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();
