@@ -290,6 +290,7 @@
     const f = midiHz(cur.key + 24 + deg(cur, cur.prog[bar] + up));
     tone(f, 'triangle', t, 0.55, 0.14);
     tone(f * 2, 'sine', t, 0.28, 0.05);
+    bongo(t, n % 2, 0.1); // a drummer answers every PERFECT
   }
   // Echo special: a woodblock "call" note at an exact clock time (on the grid, so it lands with the song). hi = the higher block.
   function block(t, hi) {
@@ -306,6 +307,36 @@
     const sl = stepLen();
     const k = Math.ceil((now() - t0) / sl + 0.05);
     for (let i = 0; i < 4; i++) noise(t0 + (k + i) * sl, 0.07, 0.1 + i * 0.05, 2000 + i * 300, 0.9);
+  }
+  // Tree's Company: the drum circle, audible. A bongo is a short sine that drops a little in pitch, plus a palm slap.
+  function bongo(t, hi, v) {
+    const f = hi ? 420 : 300;
+    tone(f, 'sine', t, 0.16, v, 0, f * 0.82);
+    noise(t, 0.03, v * 0.5, hi ? 2400 : 1600, 1.5);
+  }
+  // little stings that land on the song's grid. 'wave': the drummers play a pickup and the band hits a chord on the
+  // next beat. 'evo': three notes climbing the chord, then the same hit. 'boss': a slower, lower version.
+  function cheer(kind) {
+    if (!cur || !cur.prog || !audible()) return false;
+    const sl = stepLen();
+    const k = Math.ceil((now() - t0) / sl + 0.05); // next 16th
+    const at = (i) => Math.max(t0 + (k + i) * sl, getBus().ctx.currentTime + 0.002);
+    let hitAt = k + 4 - (k % 4) + (k % 4 > 1 ? 4 : 0); // a beat that leaves room for the pickup
+    const bar = Math.floor(Math.max(0, hitAt) / 16) % 4; // the chord playing when the hit lands
+    const root = cur.key + 12 + deg(cur, cur.prog[bar]);
+    const third = cur.key + 12 + deg(cur, cur.prog[bar] + 2);
+    const fifth = cur.key + 12 + deg(cur, cur.prog[bar] + 4);
+    if (kind === 'evo') {
+      [root, third, fifth].forEach((m, i) => tone(midiHz(m + 12), 'triangle', at(i), 0.2, 0.1));
+    } else {
+      [1, 0, 1, 1].forEach((hi, i) => { if (k + i < hitAt) bongo(at(i), hi, 0.16 + i * 0.03); });
+    }
+    if (kind === 'boss') hitAt += 4;
+    const h = Math.max(t0 + hitAt * sl, getBus().ctx.currentTime + 0.002);
+    [root, third, fifth].forEach((m) => tone(midiHz(m), 'triangle', h, kind === 'boss' ? 0.9 : 0.6, 0.07));
+    tone(midiHz(root + 24), 'sine', h, 0.5, 0.05);
+    bongo(h, 0, 0.22); kick(h, 0.5);
+    return true;
   }
   function stop(mode) {
     cur = null;
@@ -331,7 +362,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block,
+    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block, cheer,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,

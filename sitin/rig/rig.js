@@ -1436,8 +1436,18 @@
     const esc = (G.roster || ROSTER)[Math.min(G.wave, WAVES)];
     if (!G.chill) for (let k = 0; k < 3 + Math.floor(ST() / 3); k++) spawnEnemy(esc[Math.floor(Math.random() * esc.length)], ang + rand(-0.5, 0.5));
   }
+  // Tree's Company: now and then a person says one quiet word as they fall over (one bubble at a time)
+  function koQuip(e) {
+    const Q = THEME.quips;
+    if (!Q || G.state !== 'playing' || e.d.loot || G.t - (G.quipT || -9) < 3.2 || Math.random() > 0.22) return null;
+    if (G.flops.some((f) => f.say && f.t < 1.4)) return null;
+    G.quipT = G.t;
+    const own = Q.koType && Q.koType[e.type];
+    const pool = own && Math.random() < 0.5 ? own : Q.ko;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
   function killEnemy(e) {
-    if (window.STICK && !e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1 });
+    if (window.STICK && !e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, say: koQuip(e) });
     if (e.elite && hasMod('bounty') && G.drops && G.state === 'playing') { try { spawnDrop(pickDrop()); } catch (err) { /* fine */ } }
     G.kills++;
     bumpCombo();
@@ -2558,7 +2568,7 @@
     if (G.fx.length > 320) G.fx.splice(0, G.fx.length - 320); // busy moments: drop the oldest particles (phones run cooler)
     G.decals.forEach((dc) => { dc.life -= dt; });
     if (G.decals.length && G.decals[0].life <= 0) G.decals = G.decals.filter((dc) => dc.life > 0);
-    G.texts.forEach((t) => { t.y -= 26 * dt; t.life -= dt; });
+    G.texts.forEach((t) => { t.y -= (t.hand ? 9 : 26) * dt; t.life -= dt; });
     G.texts = G.texts.filter((t) => t.life > 0);
   }
   // ---- Ore & Overdrive ------------------------------------------------------------------------------------
@@ -4182,6 +4192,12 @@
       G.shake = Math.max(G.shake, 18); G.zoomPunch = 0.1; G.hitStop = 0.12;
       SFX('barrel');
       banner('BOSS DOWN', 'good');
+      if (window.STICK) {
+        const line = THEME.quips && THEME.quips.boss && THEME.quips.boss[e.type];
+        if (line) noteText(0, HULL_R + 125, line, 2.6);
+        G.cheerUntil = G.t + 1.4;
+        try { window.RigMusic.cheer('boss'); } catch (err) { /* no music */ }
+      }
     }
   }
   function burst(x, y, n, col, sp = 140) {
@@ -4220,7 +4236,7 @@
       G.fx.push({ x, y, vx: Math.cos(s) * rand(120, 240), vy: Math.sin(s) * rand(120, 240), life: 0.12, max: 0.12, col: P.shot, size: 2.4, kind: 'spark' });
     }
   }
-  function addText(x, y, text, col, size = 13) { G.texts.push({ x, y, text, col, size, life: 1.0, max: 1.0 }); }
+  function addText(x, y, text, col, size = 13, life = 1.0) { G.texts.push({ x, y, text, col, size, life, max: life, rot: window.STICK ? rand(-0.05, 0.05) : 0 }); }
   function damageNumber(e, n, crit) {
     if (!crit) return; // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
     const t = e.dmgText;
@@ -4383,7 +4399,14 @@
           G.enemies.forEach((e) => { if (e.hp > 0) { hitEnemy(e, e.maxHp * 0.08 + 5); sparks(e.x, e.y, 4, P.gold); } });
         }
       }
-      if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing') {
+      if (G.cheerHold > 0) { // Tree's Company: a short breath to enjoy the clear before the cards come up
+        G.cheerHold -= dt;
+        if (G.cheerHold <= 0) {
+          G.cheerHold = 0;
+          G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.tb = null; if (G.weak) G.weak = [];
+          betweenWaves(G.cheerBoss);
+        }
+      } else if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing') {
         G.clearT = (G.clearT || 0) + dt;
         if (G.clearT > 0.6) { G.clearT = 0; waveCleared(); }
       }
@@ -4414,7 +4437,7 @@
     { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
     G.event = null; G.meteors = [];
     G.seq = null; G.hold = null; G.slash = null; G.roll = null; G.echo = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
-    SFX('waveClear');
+    if (!window.STICK || G.tut) SFX('waveClear'); // Tree's Company plays its own drum-circle sting a moment later
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
     G.pace[G.wave - 1] = G.score;
@@ -4439,8 +4462,21 @@
     const wasBoss = G.plan && G.plan.boss;
     if (G.contract) endContract(G.contract !== 'clean' || G.dmgTaken === G.waveDmgStart);
     if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
+    if (window.STICK && !G.tut) {
+      G.cheerHold = 1.35; G.cheerBoss = wasBoss; G.cheerUntil = G.t + 1.25;
+      let played = false;
+      if (!wasBoss) {
+        try { played = window.RigMusic.cheer('wave'); } catch (e) { /* no music */ }
+        const Q = THEME.quips && THEME.quips.wave;
+        if (Q && Q.length) noteText(0, HULL_R + 125, Q[(G.wave - 1 + (G.quipShift === undefined ? (G.quipShift = Math.floor(Math.random() * Q.length)) : G.quipShift)) % Q.length], 2.2);
+      }
+      if (!played) SFX('waveClear');
+      return;
+    }
     betweenWaves(wasBoss);
   }
+  // a handwritten line on the page (deadpan captions): slower to rise, longer to read
+  function noteText(x, y, text, life = 2) { G.texts.push({ x, y, text, col: P.label, size: 13, life, max: life, hand: true, rot: rand(-0.03, 0.03) }); }
   function betweenWaves(wasBoss) {
     G.contract = null;
     G.contractOffer = (G.wave >= 2 || G.rigDef.contracts) && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
@@ -4551,11 +4587,11 @@
     music('menu');
     SFX(won ? 'levelUp' : 'gameOver');
     hideCoach();
-    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : G.endless ? `ENDLESS · RIG DESTROYED ON WAVE ${G.wave}` : `RIG DESTROYED ON WAVE ${G.wave}`;
+    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : window.STICK ? `${G.endless ? 'ENDLESS · ' : ''}CUT DOWN ON WAVE ${G.wave}` : G.endless ? `ENDLESS · RIG DESTROYED ON WAVE ${G.wave}` : `RIG DESTROYED ON WAVE ${G.wave}`;
     const cleared = won ? WAVES : G.wave - 1;
     $('btn-endless').classList.toggle('hidden', !won);
     try { if (cleared > (+localStorage.getItem('sitin_best') || 0)) localStorage.setItem('sitin_best', String(cleared)); } catch (e) { /* fine */ }
-    $('end-title').textContent = won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
+    $('end-title').textContent = window.STICK ? (won ? 'THE TREE IS STILL UP' : G.endless ? `STILL UP AT WAVE ${G.wave}` : 'THE TREE CAME DOWN') : won ? 'THE DRILL HOLDS!' : G.endless ? `DUG TO WAVE ${G.wave}` : 'RIG DOWN';
     if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1 || loadSave().rec.wins >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
     const svk = loadSave();
@@ -4648,7 +4684,7 @@
     const conf = $('confetti');
     conf.innerHTML = '';
     if (won || (newBest && prevBest > 0)) {
-      const cols = ['#FFD66B', '#FF9A3C', '#FF4F6A', '#8FE3A8', '#A8ECFF', '#F7A8FF'];
+      const cols = window.STICK ? ['#9CC27A', '#6E9A50', '#BFD99F', '#D9A21F', '#C98A4B', '#86B77F'] : ['#FFD66B', '#FF9A3C', '#FF4F6A', '#8FE3A8', '#A8ECFF', '#F7A8FF']; // Tree's Company: it rains leaves
       for (let k = 0; k < (won ? 70 : 36); k++) {
         const el = document.createElement('i');
         el.style.cssText = `left:${Math.random() * 100}%;background:${cols[k % cols.length]};animation-delay:${(Math.random() * 0.9).toFixed(2)}s;animation-duration:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--dx:${Math.round((Math.random() - 0.5) * 160)}px;--rot:${Math.round(Math.random() * 720 - 360)}deg;width:${6 + Math.random() * 6 | 0}px;height:${8 + Math.random() * 8 | 0}px`;
@@ -4925,6 +4961,7 @@
     if (p.type === 'zapper') unlock('rig', 'storm');
     if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
     G.zoomPunch = 0.07;
+    if (window.STICK) { G.cheerUntil = G.t + 1.0; try { window.RigMusic.cheer('evo'); } catch (e) { /* no music */ } }
     setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
     let foundN = 0;
     try {
@@ -5806,7 +5843,8 @@
     const order = [0, 9, 4, 13, 2, 11, 6, 15, 1, 10, 5, 14, 3, 12, 7, 16, 8, 17];
     const bare = new Set(order.slice(leafy));
     const TS = { sequoia: { fill: '#A9CC86', alt: '#93BD72', big: 1.1 }, apple: { apples: 1 }, cactus: { fill: '#B9D99A', alt: '#A3CB80', spines: 1 }, xmas: { fill: '#86B77F', alt: '#73A86C', baubles: 1 } }[G.rigId] || {};
-    const bloom = (od ? 1.12 + Math.sin(t * 10) * 0.03 : 1) * (TS.big || 1);
+    const pump = G.state === 'playing' ? beatPulse() * (G.fever > 0 ? 0.05 : 0.022) : 0; // the canopy breathes on the beat
+    const bloom = (od ? 1.12 + Math.sin(t * 10) * 0.03 : 1) * (TS.big || 1) * (1 + pump);
     ctx.save(); ctx.scale(bloom, bloom);
     for (let k = 0; k < N; k++) {
       const a = (k / N) * TAU + 0.1;
@@ -5834,10 +5872,13 @@
     for (let y = -24; y <= 24; y += 9.5) { const w = Math.sqrt(Math.max(0, 33 * 33 - y * y)) - 2; K.ln(ctx, -w, y, w, y, 0.3); }
     // the drum circle: three friends with bongos, who nod on every PERFECT
     const nod = G.lastPerfect && t - G.lastPerfect < 0.35 ? Math.sin(((t - G.lastPerfect) / 0.35) * Math.PI) : 0;
-    const hit = beatPulse();
+    const party = G.cheerUntil > t; // a wave just cleared or something evolved: they play double time
+    // the more PERFECTs in a row, the harder they play (groove: as hard as they can)
+    const keen = G.fever > 0 ? 1.6 : 1 + Math.min(4, G.fstreak || 0) * 0.12;
+    const hit = party ? Math.abs(Math.sin(t * 22)) : Math.min(1.6, beatPulse() * keen);
     [[-20, 18, 0], [20, 18, 1], [0, 27, 2]].forEach(([x, y, k]) => {
       ctx.save(); ctx.translate(x, y); if (x > 0) ctx.scale(-1, 1);
-      const f = K.figure(ctx, { u: 0.36, sit: true, t, seed: k + 5, mood: nod > 0.2 ? 'grin' : 'smile', lean: nod * 0.4,
+      const f = K.figure(ctx, { u: 0.36, sit: true, t, seed: k + 5, mood: nod > 0.2 || party || G.fever > 0 ? 'grin' : 'smile', lean: nod * 0.4,
         hat: k === 0 ? K.beanie('#C0392B') : k === 1 ? K.tuft : null, hair: k === 2 ? K.bun : null,
         armR: [0.2 + hit * 0.7, 0.9 + hit * 0.5], armL: [0.6 + hit * 0.5, 1.1] });
       K.pen(ctx, 1, K.INK); K.oval(ctx, 7, 2, 3.4, 2.4, 0, '#F6EBD3');
@@ -5849,7 +5890,8 @@
     const turning = Math.abs(angDiff(rig.angle, G.prevRigA === undefined ? rig.angle : G.prevRigA)) > 0.002;
     G.prevRigA = rig.angle;
     ctx.save(); ctx.translate(0, -8); ctx.scale(facing, 1);
-    const cheer = G.lastPerfect && t - G.lastPerfect < 0.4;
+    const cheer = (G.lastPerfect && t - G.lastPerfect < 0.4) || G.cheerUntil > t;
+    if (G.cheerUntil > t) ctx.translate(0, -Math.abs(Math.sin((G.cheerUntil - t) * 9)) * 6); // little hops
     K.figure(ctx, { u: 0.62, walk: turning ? t * 14 : 0, amp: turning ? 0.9 : 0, t, seed: 1,
       mood: pct < 0.3 ? 'worried' : hurt ? 'shock' : cheer ? 'grin' : 'smile', flash: hurt,
       hat: K.beanie('#3F7A3A'), hair: (c, h) => { K.pen(c, 1.2, K.INK); c.fillStyle = '#8A5A3B'; c.beginPath(); c.moveTo(h.x - h.r * 0.9, h.y); c.quadraticCurveTo(h.x - h.r * 1.4, h.y + h.r * 1.4, h.x - h.r * 0.3, h.y + h.r * 1.2); c.lineTo(h.x - h.r * 0.5, h.y + h.r * 0.2); c.fill(); c.stroke(); },
@@ -7012,7 +7054,7 @@
       }
       const size = d.r * (d.boss ? 2.8 : 3.15) * (d.boss ? 1 : vk) * (e.giant ? 1.35 : 1);
       const walk = e.latched ? 0 : Math.sin(e.bob * 1.6);
-      const squash = 1 + walk * 0.06;
+      const squash = (1 + walk * 0.06) * (window.STICK && e.flash > 0 ? 1 - Math.min(1, e.flash / 0.12) * (d.boss ? 0.06 : 0.16) : 1); // a hit squashes them flat for a moment
       const face = e.x > 0 ? -1 : 1; // they always head for the rig
       let ox = e.kx || 0;
       let oy = (e.ky || 0) - Math.abs(walk) * 2.5;
@@ -7110,6 +7152,27 @@
     });
   }
   // Sit-In: knocked-out people fall over (X eyes, a little hop, a tumble), lie there a moment, then fade
+  // a small wobbly speech bubble, in ink, that pops up and fades (u = age in seconds, life = how long it stays)
+  function drawQuip(x, y, text, u, life) {
+    if (u > life) return;
+    const k = wtx();
+    const pop = u < 0.12 ? 0.6 + (u / 0.12) * 0.5 : u < 0.2 ? 1.1 - ((u - 0.12) / 0.08) * 0.1 : 1;
+    ctx.save();
+    ctx.globalAlpha = u > life - 0.3 ? Math.max(0, (life - u) / 0.3) : 1;
+    ctx.translate(x, y - u * 10 * k); ctx.scale(pop, pop); ctx.rotate(-0.04);
+    ctx.font = `600 ${Math.round(12 * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+    const w = ctx.measureText(text).width + 14 * k; const h = 20 * k;
+    const K = window.STICK;
+    ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = K ? K.INK : P.line; ctx.lineWidth = 1.6 * k; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-w / 2, -h - 8 * k, w, h, 8 * k); else ctx.rect(-w / 2, -h - 8 * k, w, h);
+    ctx.moveTo(-4 * k, -8 * k - 0.5); ctx.lineTo(-7 * k, 0); ctx.lineTo(3 * k, -8 * k - 0.5);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-3 * k, -9.5 * k, 5.5 * k, 2.5 * k); // hide the join where the tail meets the bubble
+    ctx.fillStyle = K ? K.INK : P.line; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, -h / 2 - 8 * k + 0.5);
+    ctx.restore();
+  }
   function drawFlops(vk) {
     if (!G.flops) G.flops = [];
     const dt = G.state === 'playing' ? 1 / 60 : 0;
@@ -7130,6 +7193,7 @@
       fn(ctx, { type: f.type, d: f.d, id: f.id, hp: 0, maxHp: 1, state: 'stun', latched: false, bob: 0, x: f.x, y: f.y }, { size, t: G.t, flash: 0, face: f.face, colors: P, world: GFX });
       ctx.restore();
       if (f.t < 0.6 && f.t > 0.3) { ctx.save(); ctx.globalAlpha = 0.7 * (1 - (f.t - 0.3) / 0.3); window.STICK.puff(ctx, f.x, f.y + size * 0.3, size * 0.12); ctx.restore(); }
+      if (f.say && f.t > 0.25) drawQuip(f.x, f.y - size * 0.25, f.say, f.t - 0.25, 1.25);
     });
   }
   // Fuse Tick: a spark fizzing on the fuse, faster and hotter as it nears the hull
@@ -7365,9 +7429,24 @@
     G.texts.forEach((t) => {
       ctx.globalAlpha = clamp((t.life / t.max) * 2, 0, 1);
       const k = t.dmg ? Math.sqrt(wtx()) : wtx();
-      ctx.font = `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
+      ctx.font = t.hand ? `600 ${Math.round((t.size + 2) * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif` : `700 ${Math.round((t.size + 3) * k)}px 'Big Shoulders Stencil Display', sans-serif`;
       ctx.lineWidth = 4 * k; ctx.strokeStyle = P.outline; ctx.lineJoin = 'round';
-      ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y);
+      if (t.hand) { // long captions shrink to fit a phone screen
+        const m = ctx.getTransform(); const px = ctx.measureText(t.text).width * Math.hypot(m.a, m.b); const lim = ctx.canvas.width * 0.88;
+        if (px > lim) ctx.font = `600 ${Math.max(8, Math.floor((t.size + 2) * k * lim / px))}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
+      }
+      // Tree's Company: words land like a rubber stamp (big, then settle with a tiny tilt) instead of just appearing
+      const age = t.max - t.life;
+      if (window.STICK && age < 0.18) {
+        const u = age / 0.18; const sc = 1 + (1 - u) * (1 - u) * (t.dmg ? 0.5 : 0.7);
+        ctx.save(); ctx.translate(t.x, t.y); ctx.scale(sc, sc); ctx.rotate(t.rot || 0);
+        ctx.strokeText(t.text, 0, 0); ctx.fillStyle = t.col; ctx.fillText(t.text, 0, 0);
+        ctx.restore();
+      } else if (t.rot) {
+        ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot);
+        ctx.strokeText(t.text, 0, 0); ctx.fillStyle = t.col; ctx.fillText(t.text, 0, 0);
+        ctx.restore();
+      } else { ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y); }
       ctx.globalAlpha = 1;
     });
   }
@@ -8235,7 +8314,7 @@
     keepRow($('rig-list'), keepX);
     setDemoLoadout(cur);
   }
-  const NEWS_VER = 'tc-2026-12-03';
+  const NEWS_VER = 'tc-2026-12-04';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -8245,7 +8324,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Nothing overheats.</b> No more tapping each thing to cool it off.</li><li><b>Tree glowing?</b> Tap the tree when the rings meet and everything throws faster for a few seconds.</li><li><b>Less to read:</b> 1-2-3-4 is the only special now, gold targets turn up more, and the warning circles, falling branches, fireworks and swatting are gone.</li></ul>`;
+      <ul><li><b>A moment to enjoy it:</b> when a wave clears, the drum circle plays you out before the cards come up.</li><li><b>The drummers play harder</b> the more PERFECTs you string together, and the tree breathes on the beat.</li><li><b>People have things to say</b> as they fall over. Not much.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -8839,5 +8918,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, startRoll, rollTap, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, startEcho, hitEcho, startHold, startSlash, hitSeq, holdPress, holdRelease, trySlash, slashEnds, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, parry, ventAt, HEATLESS, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, WORKSHOP, activateOverdrive, EVO, OD_TIERS, odT, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, weeklyInfo, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, dailyInfo, renderGoals, openPerks, PERKS, THEME, themeTemplate };
 })();

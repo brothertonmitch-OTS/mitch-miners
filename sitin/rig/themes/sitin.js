@@ -21,6 +21,45 @@ window.RIG_THEME = {
   colors: { ink: { bg: '#FBFAF4', line: '#23264D', soft: 'rgba(35,38,77,0.35)', faint: 'rgba(35,38,77,0.10)', cone: 'rgba(35,38,77,', outline: '#FBFAF4', label: '#23264D', shadow: 'rgba(35,38,77,0.14)', gold: '#D9A21F', good: '#3F7A3A', danger: '#D9483B', cool: '#3B7FB8', shot: '#8A5A3B', hull: '#9CC27A', hullD: '#6E9A50' } },
   world: { ink: { ground: '#FBFAF4', ground2: '#F1EFE4', groundL: '#FFFFFF', rock: '#E6E2D3', rockD: '#CFC9B4', rockL: '#F4F1E6', metal: '#D9B98C', metalD: '#B89668', metalDD: '#8A6A44', metalL: '#E9D2AE', deck: '#D9B98C', hazard: '#3F7A3A', ink: '#23264D', crystal: '#9CC27A', crystalD: '#6E9A50', core: '#9CC27A', glow: 'rgba(160,210,110,', light: 'rgba(255,250,220,', vig: 'rgba(35,38,77,', lineW: 2 } },
 
+  // Tree's Company game-feel lines (read by rig.js through THEME.quips). Short, deadpan, never shouted.
+  quips: {
+    // said by a person as they fall over (one at a time, now and then)
+    ko: ['ow', 'fair', 'noted', 'ok', 'hm', 'right', 'I\'ll email you', 'lunch, then', 'not my tree', 'see you Monday', 'I was told snacks', 'that\'s fine', 'per my last'],
+    koType: {
+      scrap_mite: ['is this paid', 'I\'m an intern', 'week two'],
+      geode_brute: ['ok', 'Doug out'],
+      acid_pod: ['the leaves win'],
+      mortar_crab: ['I\'ll log it', 'Phil out'],
+      shield_golem: ['I feel supported', 'let\'s circle back'],
+      quantum_stalker: ['I\'ll call you back', 'sorry, you cut out'],
+      laser_sentinel: ['measured', 'roughly 4 metres'],
+      rival: ['the car park needs me'],
+      juggler: ['team building'],
+      mower: ['it\'s all grass'],
+      shellback: ['report filed'],
+      fuse_tick: ['ribbon remains uncut'],
+      cryo_beetle: ['fore'],
+      void_weaver: ['gift shop\'s open till 5']
+    },
+    // under the wave-clear moment, by wave number (falls back to the list)
+    wave: ['They went to get more interns.', 'Someone has gone for sandwiches.', 'A meeting has been called about it.', 'The clipboard is being re-read.', 'They are regrouping by the van.', 'Somebody said "next time".', 'They want to speak to a manager.', 'A form is being filled in.', 'It is now officially a long afternoon.', 'They have phoned head office.', 'They\'re doing a lap of the car park.', 'Somebody is crying in the van. It\'s Doug.', 'The drone pilot needs a minute.', 'The plan is being "revisited".'],
+    // after a boss falls apart
+    boss: {
+      boss_excavator: 'He has gone home early.',
+      boss_dreadnought: 'The driver looks relieved.',
+      boss_pyroclast: 'The listening session has ended.',
+      boss_quantum: 'He has invoiced for the full day.',
+      boss_brood: 'Orientation is cancelled.',
+      boss_worm: 'It is a regular hole now.',
+      boss_storm: 'No comment.',
+      boss_phalanx: 'Legal will be in touch.',
+      boss_bulldozer: 'Brenda needs a minute.',
+      boss_mascot: 'The man inside has taken his head off.',
+      boss_shareholders: 'The shareholders have been disappointed.',
+      boss_mayor: 'The ribbon remains uncut.',
+      boss_colossus: 'The Permit has expired.'
+    }
+  },
   enemies: {
     scrap_mite: { name: 'Intern', plural: 'Interns', about: 'Has a hand saw and a lanyard. Was told this would be good experience.', hint: 'they saw at the bark' },
     geode_brute: { name: 'Doug', plural: 'Dougs', about: 'A large lumberjack. Slow, tough, has been doing this for thirty years.', hint: 'tough' },

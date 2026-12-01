@@ -21,3 +21,6 @@ h1.logo span { color: #3F7A3A; }
   #hud .hud-left { transform: scale(0.74); transform-origin: 0 0; }
   #hud .hud-right { transform: scale(0.85); transform-origin: 100% 0; }
 }
+
+/* Tree's Company: the win screen rains leaves, not confetti */
+.confetti i { border-radius: 0 80% 0 80%; border: 1px solid rgba(35,38,77,0.45); }
