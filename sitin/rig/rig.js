@@ -8595,7 +8595,35 @@
     });
     return best;
   }
-  cv.addEventListener('pointerdown', (ev) => {
+  // Taps on the field. Most browsers send pointer events; some Windows touchscreens (the user's Surface) only deliver
+  // touch or mouse events to the page, so all three feed the same handler, and a tap is only handled once.
+  let lastTapAt = -1e9, lastTapKind = '';
+  const tapLog = /[?&]touchlog=1/.test(location.search) ? [] : null; // ?touchlog=1: show what the screen receives
+  function logTap(kind, ev, used) {
+    if (!tapLog) return;
+    tapLog.unshift(`${kind}${ev.pointerType ? ':' + ev.pointerType : ''} ${used ? 'USED' : 'skip'} ${Math.round(ev.clientX)},${Math.round(ev.clientY)}`);
+    tapLog.length = Math.min(tapLog.length, 8);
+    let el = document.getElementById('touchlog');
+    if (!el) { el = document.createElement('pre'); el.id = 'touchlog'; el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:6px 8px;background:rgba(255,255,255,0.9);border:1px solid #23264D;font:11px monospace;color:#23264D;pointer-events:none'; document.body.appendChild(el); }
+    el.textContent = tapLog.join(String.fromCharCode(10));
+  }
+  function fieldTap(kind, ev) {
+    const now = performance.now();
+    const used = !(kind !== lastTapKind && now - lastTapAt < 80); // the same finger arriving again as another kind of event
+    logTap(kind, ev, used);
+    if (!used) return;
+    lastTapAt = now; lastTapKind = kind;
+    try { onFieldTap(ev); } catch (err) { if (tapLog) { tapLog.unshift('ERROR ' + String(err).slice(0, 60)); logTap('err', ev, false); } throw err; }
+  }
+  cv.addEventListener('pointerdown', (ev) => fieldTap('pointer', ev));
+  cv.addEventListener('touchstart', (ev) => {
+    const t = ev.changedTouches && ev.changedTouches[0];
+    if (!t) return;
+    if (ev.cancelable) ev.preventDefault(); // no copy as a mouse event afterwards
+    fieldTap('touch', { clientX: t.clientX, clientY: t.clientY, pointerType: 'touch', pointerId: t.identifier, button: 0, timeStamp: ev.timeStamp, preventDefault: () => {} });
+  }, { passive: false });
+  cv.addEventListener('mousedown', (ev) => fieldTap('mouse', ev));
+  function onFieldTap(ev) {
     stampTap(ev);
     unlockAudio();
     if (ev.pointerType === 'touch' && rhythmKeys && !inputChosen) { rhythmKeys = false; try { syncInputBtn(); } catch (e) { /* menu not built yet */ } }
@@ -8659,7 +8687,7 @@
     const onTree = Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < (HULL_R + (G.tb ? 30 : 8)) * VS();
     if (onTree && treeTap()) return;
     if (onTree) repulse();
-  });
+  }
   let swipe = null; // pointer path while a slash line is up
   window.addEventListener('pointermove', (ev) => {
     if (!swipe || !G || !G.slash) return;
