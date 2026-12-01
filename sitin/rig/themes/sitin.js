@@ -1,7 +1,7 @@
 // Sit-In: names and text. The drawings are plugged in by rig/stick.js.
 // A stick figure has lived in a tree for 41 days. Today the logging company is coming, and they've booked the whole afternoon.
 window.RIG_THEME = {
-  name: 'Sit-In',
+  name: "Tree's Company",
   words: { ore: 'acorns', hull: 'bark', overdrive: 'photosynthesis', rig: 'tree', rigs: 'trees', scrap: 'goodwill', repulse: 'shoo', fever: 'groove', pilot: 'protester', meltdown: 'full bloom' },
   say: {
     'BOSS DOWN': 'THEY LEFT',
@@ -11,8 +11,8 @@ window.RIG_THEME = {
     'BOSS INCOMING': 'SOMEONE IMPORTANT IS COMING'
   },
   ui: {
-    title: 'Sit-In',
-    'h1.logo': 'SIT<br /><span>-IN</span>',
+    title: "Tree's Company",
+    'h1.logo': "TREE'S<br /><span>COMPANY</span>",
     '.kicker:has(+ h1.logo)': 'DAY 41 · THE LOGGERS ARE HERE'
   },
   css: { all: { '--bg': '#FBFAF4', '--panel': '#FFFFFF', '--line': '#23264D', '--soft': 'rgba(35,38,77,0.55)', '--accent': '#3F7A3A', '--danger': '#D9483B', '--good': '#3F7A3A' } },
