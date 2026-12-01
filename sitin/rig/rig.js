@@ -13,6 +13,7 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const RW = window.STICK ? '#23264D' : '#FFFFFF'; // Sit-In: rhythm rings and labels in ink, so they show on paper
   const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const $ = (id) => document.getElementById(id);
   // effects sit under the music (the music carries the rhythm), and the same sound can't stack up faster than ~12/s
@@ -823,7 +824,8 @@
     return { type, lvl, cd: rand(0, PARTS[type].cd), anim: 0, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
   }
   let tutorial = true;
-  try { tutorial = localStorage.getItem('sitin_tutorial_done') !== '1'; } catch (e) { /* default on */ }
+  // Sit-In: anyone who already finished the main game's tutorial (same site) skips it here, so the rhythm targets start from wave 1
+  try { tutorial = localStorage.getItem('sitin_tutorial_done') !== '1' && localStorage.getItem('rig' + '_tutorial_done') !== '1'; } catch (e) { /* default on */ }
   function newField(type, x, y, lvl = 1) {
     const p = newPart(type, lvl);
     p.x = x; p.y = y;
@@ -2914,7 +2916,7 @@
       const s2 = 12 * k;
       ctx.beginPath(); ctx.moveTo(x - s2, ay - s2 * 1.1); ctx.lineTo(x + s2, ay - s2 * 1.1); ctx.lineTo(x, ay); ctx.closePath();
       ctx.lineJoin = 'round'; ctx.lineWidth = 4 * k; ctx.strokeStyle = GFX.ink; ctx.stroke();
-      ctx.fillStyle = hot ? '#FFFFFF' : col; ctx.fill();
+      ctx.fillStyle = hot ? RW : col; ctx.fill();
     }
     ctx.restore();
   }
@@ -3330,11 +3332,11 @@
     rhGrade(perfect);
     best.res = perfect ? 'perfect' : 'hit';
     if (!perfect) ec.clean = false;
-    G.rings.push({ x: ec.x, y: ec.y, r: 10, maxR: perfect ? 80 : 50, life: 0.3, max: 0.3, col: perfect ? P.gold : '#FFFFFF' });
+    G.rings.push({ x: ec.x, y: ec.y, r: 10, maxR: perfect ? 80 : 50, life: 0.3, max: 0.3, col: perfect ? P.gold : RW });
     sparks(ec.x, ec.y, perfect ? 12 : 6, ECHO_COL);
     zapNearest(ec.x, ec.y, rhythmDmg(perfect ? 1.4 : 0.9), ECHO_COL);
     addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, ec.x, ec.y, perfect ? 'PERFECT!' : 'HIT', perfect ? P.gold : '#FFFFFF');
+    skillOre(perfect ? 2 : 1, ec.x, ec.y, perfect ? 'PERFECT!' : 'HIT', perfect ? P.gold : RW);
     if (perfect) perfectTap(ec.x, ec.y);
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3374,13 +3376,13 @@
       ctx.fillStyle = !lit ? 'rgba(11,37,71,0.9)' : n.res === 'miss' ? P.danger : resp ? P.gold : ECHO_COL;
       ctx.fill(); ctx.lineWidth = 2 * k; ctx.strokeStyle = resp ? P.gold : ECHO_COL; ctx.stroke();
     });
-    if (now >= ph0) { ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(x0 + w * head, ty - 10 * k); ctx.lineTo(x0 + w * head, ty + 10 * k); ctx.stroke(); }
+    if (now >= ph0) { ctx.strokeStyle = RW; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.moveTo(x0 + w * head, ty - 10 * k); ctx.lineTo(x0 + w * head, ty + 10 * k); ctx.stroke(); }
     // Normal: an approach ring for the next note (Challenge plays it by ear and the timeline)
     if (resp && !(G.hz && G.hz.level)) {
       const n = ec.notes.find((q) => !q.res);
       if (n) {
         const until = n.at - now; const lead = ec.cnt * 1.2;
-        if (until < lead && until > -0.05) { const u = clamp(1 - until / lead, 0, 1); ctx.globalAlpha = 0.85; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(ec.x, ec.y, r * (1 + 1.6 * (1 - u)), 0, TAU); ctx.stroke(); }
+        if (until < lead && until > -0.05) { const u = clamp(1 - until / lead, 0, 1); ctx.globalAlpha = 0.85; ctx.strokeStyle = RW; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(ec.x, ec.y, r * (1 + 1.6 * (1 - u)), 0, TAU); ctx.stroke(); }
       }
     }
     ctx.restore();
@@ -3426,11 +3428,11 @@
     rhGrade(perfect);
     n.res = perfect ? 'perfect' : 'hit';
     if (!perfect) sq.clean = false;
-    G.rings.push({ x: n.x, y: n.y, r: 8, maxR: perfect ? 70 : 46, life: 0.3, max: 0.3, col: perfect ? P.gold : '#FFFFFF' });
+    G.rings.push({ x: n.x, y: n.y, r: 8, maxR: perfect ? 70 : 46, life: 0.3, max: 0.3, col: perfect ? P.gold : RW });
     sparks(n.x, n.y, perfect ? 12 : 6, P.gold);
     zapNearest(n.x, n.y, rhythmDmg(perfect ? 1.5 : 1), P.gold);
     addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT!' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : '#FFFFFF'); // tells you which way to adjust
+    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT!' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : RW); // tells you which way to adjust
     if (perfect) perfectTap(n.x, n.y);
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3545,10 +3547,10 @@
       hitEnemy(e, dmg, true);
       sparks(e.x, e.y, 8, '#FFFFFF');
     });
-    G.beams.push({ x1, y1, x2, y2, life: 0.25, max: 0.25, w: perfect ? 10 : 6, col: '#FFFFFF' });
+    G.beams.push({ x1, y1, x2, y2, life: 0.25, max: 0.25, w: perfect ? 10 : 6, col: RW });
     G.shake = Math.max(G.shake, 5);
     addScore((perfect ? 80 : 40) * n);
-    skillOre(perfect ? 3 : 1, (x1 + x2) / 2, (y1 + y2) / 2, perfect ? `PERFECT SLASH ×${n}` : `SLASH ×${n} · ${sOff < 0 ? 'EARLY' : 'LATE'}`, perfect ? P.gold : '#FFFFFF');
+    skillOre(perfect ? 3 : 1, (x1 + x2) / 2, (y1 + y2) / 2, perfect ? `PERFECT SLASH ×${n}` : `SLASH ×${n} · ${sOff < 0 ? 'EARLY' : 'LATE'}`, perfect ? P.gold : RW);
     if (perfect) perfectTap((x1 + x2) / 2, (y1 + y2) / 2);
     SFX(perfect ? 'crit' : 'explode');
     return true;
@@ -3584,7 +3586,7 @@
         ctx.font = `700 ${Math.round(r * 1.3)}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.lineWidth = r * 0.15; ctx.strokeStyle = GFX.ink; ctx.strokeText(String(i + 1), n.x, n.y + 2); ctx.fillStyle = P.gold; ctx.fillText(String(i + 1), n.x, n.y + 2);
         if (active && until > -0.05) { // approach ring lands on the beat
-          ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = '#FFFFFF';
+          ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = RW;
           ctx.beginPath(); ctx.arc(n.x, n.y, r * (1 + 1.8 * (1 - u)), 0, TAU); ctx.stroke();
         }
         ctx.restore();
@@ -3657,7 +3659,7 @@
         ctx.lineCap = 'round';
         ctx.strokeStyle = GFX.ink; ctx.lineWidth = 7 * k; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([10 * k, 8 * k]); ctx.lineDashOffset = -G.t * 60;
-        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.5 * k * (1 + 0.25 * beatPulse()); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.strokeStyle = RW; ctx.lineWidth = 3.5 * k * (1 + 0.25 * beatPulse()); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([]);
         // the line flashes gold on every beat: swipe on the flash for PERFECT
         const gp = gridPulse();
@@ -3865,7 +3867,7 @@
       ctx.save();
       ctx.strokeStyle = GFX.ink; ctx.lineWidth = 7 * k;
       ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = hot ? '#FFFFFF' : P.gold; ctx.lineWidth = 3.5 * k;
+      ctx.strokeStyle = hot ? RW : P.gold; ctx.lineWidth = 3.5 * k;
       ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); ctx.stroke();
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0 * 0.4, y + Math.sin(a) * r0 * 0.4); ctx.lineTo(x + Math.cos(a) * r0 * 0.85, y + Math.sin(a) * r0 * 0.85); ctx.stroke(); }
       if (!hot) { ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
@@ -3885,14 +3887,14 @@
       if (m.fumbled) { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.moveTo(mx - r * 0.5, my - r * 0.5); ctx.lineTo(mx + r * 0.5, my + r * 0.5); ctx.moveTo(mx + r * 0.5, my - r * 0.5); ctx.lineTo(mx - r * 0.5, my + r * 0.5); ctx.stroke(); ctx.restore(); return; }
       if (u >= SK.parryOpen()) {
         const perfect = u >= SK.parryPerfect();
-        ctx.strokeStyle = perfect ? P.gold : '#FFFFFF';
+        ctx.strokeStyle = perfect ? P.gold : RW;
         ctx.lineWidth = (perfect ? 4.5 : 3) * k;
         ctx.globalAlpha = 0.95;
         ctx.beginPath(); ctx.arc(mx, my, r, 0, TAU); ctx.stroke();
         if (perfect) { ctx.globalCompositeOperation = 'lighter'; glow(mx, my, r * 1.6, '255,214,107', 0.4); }
       }
       ctx.restore();
-      if (u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : '#FFFFFF', u >= SK.parryPerfect(), true);
+      if (u >= SK.parryOpen()) tapCue(mx, my, r, u >= SK.parryPerfect() ? P.gold : RW, u >= SK.parryPerfect(), true);
     });
   }
   // heat gauge around each weapon (drawn in slot space by drawSlot)
