@@ -43,7 +43,9 @@
   const RT = () => { try { return window.RigMusic.now() - LAT(); } catch (e) { return performance.now() / 1000; } };
   let tapRT = null; // when the finger actually landed (from the event's timestamp), while a tap is handled
   const tapT = () => (tapRT != null ? tapRT : RT());
-  const stampTap = (ev) => { tapRT = RT() - (ev && ev.timeStamp ? Math.max(0, Math.min(0.2, (performance.now() - ev.timeStamp) / 1000)) : 0); };
+  // the event's own timestamp says how long ago the finger landed. Some Windows touchscreens (Surface) report touch
+  // timestamps on a different clock, which made every tap look early, so anything outside 0-100 ms is ignored.
+  const stampTap = (ev) => { const lag = ev && ev.timeStamp ? (performance.now() - ev.timeStamp) / 1000 : 0; tapRT = RT() - (lag >= 0 && lag <= 0.1 ? lag : 0); };
   const halfBeats = () => { try { return window.RigMusic.beatLen() > 0.56; } catch (e) { return false; } }; // slow tracks use half-beats
   const beatLenS = () => { try { return window.RigMusic.beatLen(); } catch (e) { return 0.5; } }; // the song's real beat
   const beatLenG = () => { try { const bl = window.RigMusic.beatLen(); return halfBeats() ? bl / 2 : bl; } catch (e) { return 0.5; } };
@@ -8468,9 +8470,13 @@
 
   // ---- Keyboard rhythm mode (computers). The mouse still works for everything in this mode.
   let rhythmKeys = false;
+  let inputChosen = false; // true once the player has picked Keys or Tap in settings
   try {
     const v = localStorage.getItem('sitin_input');
-    rhythmKeys = v ? v === 'keys' : !!(window.matchMedia && matchMedia('(pointer: fine)').matches && !('ontouchstart' in window));
+    inputChosen = !!v;
+    // a guess: computers with a mouse/trackpad and no touch screen get keys. Touch-screen laptops (Surface) can look
+    // like that too, so the first real finger tap switches to tap mode (see pointerdown) unless the player chose keys.
+    rhythmKeys = v ? v === 'keys' : !!(window.matchMedia && matchMedia('(pointer: fine)').matches && !('ontouchstart' in window) && !(navigator.maxTouchPoints > 0));
   } catch (e) { /* tap */ }
   // live targets a key can hit: [{ o, kind, x, y }] (positions in world space, for the keycap)
   function keyTargets() {
@@ -8592,6 +8598,7 @@
   cv.addEventListener('pointerdown', (ev) => {
     stampTap(ev);
     unlockAudio();
+    if (ev.pointerType === 'touch' && rhythmKeys && !inputChosen) { rhythmKeys = false; try { syncInputBtn(); } catch (e) { /* menu not built yet */ } }
     if (!G) return;
     if (dioLive()) ev = dioEv(ev);
     if (G.state === 'placing' && PARTS[G.placing].field) {
@@ -8843,7 +8850,7 @@
   $('btn-sync').onclick = () => { SFX('click'); openSync(); };
   const syncInputBtn = () => { $('btn-input').textContent = `Rhythm: ${rhythmKeys ? 'Keys' : 'Tap'}`; };
   syncInputBtn();
-  $('btn-input').onclick = () => { rhythmKeys = !rhythmKeys; try { localStorage.setItem('sitin_input', rhythmKeys ? 'keys' : 'tap'); } catch (e) { /* fine */ } SFX('click'); syncInputBtn(); };
+  $('btn-input').onclick = () => { rhythmKeys = !rhythmKeys; inputChosen = true; try { localStorage.setItem('sitin_input', rhythmKeys ? 'keys' : 'tap'); } catch (e) { /* fine */ } SFX('click'); syncInputBtn(); };
   $('btn-sync-done').onclick = closeSync;
   $('btn-sync-reset').onclick = () => { syncOffset = 0; try { localStorage.removeItem('sitin_sync'); } catch (e) { /* fine */ } syncLabel(); $('sync-out').textContent = 'Back to auto.'; SFX('click'); };
   syncLabel();
