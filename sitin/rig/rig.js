@@ -20,6 +20,9 @@
   const SFX_GAP = 0.085;
   // automatic sounds that play along with the song instead (see RigMusic.tick); the player's own taps stay instant
   const ON_BEAT = { shoot: 'pluck', shotgun: 'pluck', railgun: 'pluck', cryo: 'pluck', zap: 'block', explode: 'thud', hit: 'tap' };
+  // GROOVE (build #5 rhythm core): targets follow a chart on the song's bars, count in, and your taps drive the tree.
+  // ?groove=0 brings back the old random targets (kept for comparison; saved in sitin_groove).
+  const GROOVE = (() => { try { const q = new URLSearchParams(location.search).get('groove'); if (q === '0' || q === '1') localStorage.setItem('sitin_groove', q); return localStorage.getItem('sitin_groove') !== '0'; } catch (e) { return true; } })();
   let skipping = false; // practice: the waves before the chosen one are being played in fast-forward (silent, nothing saved)
   const SFX = (name, ...args) => {
     if (skipping) return;
@@ -950,7 +953,7 @@
   // a good tap's drum hit lands ON the beat it was aimed at (an early tap waits for it; a late one plays at once), with
   // a small instant tick under the finger. The camera thumps when the drum lands (G.lands, run in updateSkill).
   function tapLand(at, x, y, perfect) {
-    if (at == null) at = RT();
+    if (at == null || GROOVE) at = RT(); // GROOVE: the drum plays the moment you tap (waiting for the beat felt laggy)
     (G.lands = G.lands || []).push({ at: Math.max(at, RT()), x, y, perfect });
     try { return window.RigMusic.hit(at, perfect, G.fstreak || 0); } catch (e) { return false; }
   }
@@ -999,7 +1002,7 @@
       if (G.fstreak >= SK.feverNeed()) startFever();
     }
   }
-  function feverMiss() { G.wMiss = (G.wMiss || 0) + 1; if (!(G.fever > 0)) G.fstreak = 0; }
+  function feverMiss() { G.wMiss = (G.wMiss || 0) + 1; if (!(G.fever > 0)) G.fstreak = 0; if (GROOVE) G.drive = Math.max(0, (G.drive || 0) - 0.08); }
   // RHYTHM GRADE: every judged tap this wave counts (PERFECT = 1, good = 0.5, miss = 0); shown when the wave clears
   function rhGrade(perfect) { if (perfect) G.wP = (G.wP || 0) + 1; else G.wG = (G.wG || 0) + 1; }
   // AUTO SYNC: quietly learns the player's timing. Every beat-judged hit gives a signed offset (+ = late);
@@ -2710,6 +2713,7 @@
     G.weakT = 3;
     G.slots.forEach((s) => { if (s.part) s.part.ventT = 0; });
     G.tb = null; G.tbT = 5; G.boostT = 0;
+    G.chart = null; G.drive = GROOVE ? 0.3 : 0; G.lands = [];
   }
   // TREE BEAT: now and then the tree glows with a closing gold ring. Tap the tree when the rings meet (on the beat)
   // and every thing in it throws faster for a few seconds. A tap at any other time is the usual shoo.
@@ -2720,6 +2724,7 @@
       return;
     }
     G.tbT = (G.tbT === undefined ? 5 : G.tbT) - dt;
+    if (GROOVE && !(G.tut && !G.tut.free)) return; // the chart brings the tree's rings (the first run still uses this timer)
     if (G.tbT > 0 || G.seq || G.state !== 'playing' || !G.slots.some((s) => s.part) || (G.tut && !G.tut.free)) return;
     const at = freeBeat(beatAt(SK.treeLead()));
     G.tb = { t0: RT(), at };
@@ -2741,7 +2746,8 @@
     sparks(0, 0, perfect ? 18 : 10, P.gold);
     addScore(perfect ? 150 : 70);
     skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT' : 'GOOD', P.gold);
-    if (perfect) { G.hitStop = Math.max(G.hitStop || 0, 0.05); perfectTap(0, 0); } else feverMiss();
+    if (perfect) { if (!GROOVE) G.hitStop = Math.max(G.hitStop || 0, 0.05); perfectTap(0, 0); } else if (!GROOVE) feverMiss();
+    driveTap(perfect);
     if (!tapLand(tb.at, 0, 0, perfect)) SFX(perfect ? 'crit' : 'deploy');
     return true;
   }
@@ -2753,6 +2759,19 @@
       const a = Math.min(1, G.boostT / 0.6);
       ctx.save(); ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = P.gold; ctx.lineWidth = 5 * k; ctx.setLineDash([10 * k, 8 * k]); ctx.lineDashOffset = -G.t * 60;
       ctx.beginPath(); ctx.arc(0, 0, r0 + 6 + beatPulse() * 6, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    if (GROOVE && !G.tut) { // the drive meter: 14 leaves round the canopy turn gold as your taps wind the tree up
+      const n = 14; const lit = (G.drive || 0) * n; const rr = r0 + 20;
+      ctx.save(); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = GFX.ink;
+      for (let j = 0; j < n; j++) {
+        const a = -Math.PI / 2 + (j / n) * TAU; const on = clamp(lit - j, 0, 1);
+        ctx.save(); ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(a + Math.PI / 2);
+        ctx.globalAlpha = 0.35 + 0.65 * on;
+        ctx.beginPath(); ctx.ellipse(0, 0, 3.2 * k * (1 + 0.25 * on), 6 * k * (1 + 0.25 * on), 0, 0, TAU);
+        ctx.fillStyle = on > 0.5 ? P.gold : '#FFFDF6'; ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
     }
     const tb = G.tb;
     const fing = G.tut && ((G.tut.step === 2 && tb) || G.tut.shoo); // the first run: a finger on the tree
@@ -2783,7 +2802,7 @@
   // (the user: "impossible to hit everything right because multiple things appear")
   function freeBeat(at) {
     const bl = beatLenS(); const gap = bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); // whole beats of the song (half-beats landed on the off-beat "and")
-    const taken = (t) => G.weak.some((w) => w.at != null && Math.abs(w.at - t) < gap * 0.9) || (G.tb && Math.abs(G.tb.at - t) < gap * 0.9);
+    const taken = (t) => G.weak.some((w) => w.at != null && Math.abs(w.at - t) < gap * 0.9) || (G.tb && Math.abs(G.tb.at - t) < gap * 0.9) || (G.chart && G.chart.q.some((n) => Math.abs(n.at - t) < gap * 0.9));
     for (let k = 0; k < 8 && taken(at); k++) at += gap;
     return at;
   }
@@ -2798,8 +2817,63 @@
     const L = Math.max(0.3, at - RT()) / wp;
     G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
+  // THE CHART: two bars at a time, from patterns of 8 beats ('x' a gold target, 'T' the tree, '.' rest), busier in
+  // later waves. Every note is a whole beat of the song (fast songs: every other beat). Each target appears 3 beats
+  // early and counts in (drawSkill's dots), so you can feel where the tap goes.
+  const CHART = [
+    ['x.x.x.x.', 'x.x.x.T.', 'x...x.x.', 'x.x.x...'],
+    ['x.x.xxx.', 'xx.x.xT.', 'x.xxx.x.', 'x.x.x.xT'],
+    ['xxx.x.x.', 'x.xxxxT.', 'xx.xxx..', 'x.xxx.xT']
+  ];
+  const chartUnit = () => { const bl = beatLenS(); return bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); };
+  const chartLead = () => Math.max(1.1, chartUnit() * 3);
+  function chartPool() {
+    return G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e) && !G.weak.some((w) => w.e === e));
+  }
+  function updateChart() {
+    if (G.tut && !G.tut.free) return;
+    const c = G.chart || (G.chart = { next: 0, q: [] });
+    const rn = RT(); const u = chartUnit();
+    if (!c.next || c.next < rn) c.next = barAt(chartLead() + 0.2);
+    // plan the next phrase in time for its first count-in (none while a 1-2-3-4 is up or about to start)
+    if (rn >= c.next - chartLead() - 0.3) {
+      const soon = G.seq || (G.rhT !== undefined && G.rhT < u * 8); // one quiet phrase lets the 1-2-3-4 in
+      const lv = clamp((G.wave >= 10 ? 2 : G.wave >= 5 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 2);
+      const pool = CHART.slice(0, lv + 1).flat();
+      const pat = soon ? '........' : pool[Math.floor(Math.random() * pool.length)];
+      for (let i = 0; i < 8; i++) if (pat[i] !== '.') c.q.push({ at: c.next + i * u, tree: pat[i] === 'T' });
+      c.next += 8 * u;
+    }
+    // bring each note in when its count-in starts; drop it if nobody is there to take it
+    c.q = c.q.filter((n) => {
+      if (rn < n.at - chartLead()) return true;
+      if (n.at - rn < 0.45 || G.seq) return false;
+      const treeNote = () => { if (!G.tb && G.slots.some((q) => q.part)) G.tb = { t0: rn, at: n.at }; return false; };
+      if (n.tree) return treeNote();
+      if (G.weak.length >= 3) return false;
+      const pool = chartPool();
+      if (!pool.length) return treeNote(); // nobody in reach: the beat goes to the tree, so the rhythm never drops out
+      { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
+      return false;
+    });
+  }
+  function addWeakAt(e, at) {
+    if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
+    const a = rand(0, TAU); const wp = SK.weakPerfect();
+    const L = Math.max(0.3, at - RT()) / wp;
+    G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, end: at + RH.ok() + 0.08, chart: true, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
+  }
+  // DRIVE: good taps wind the tree up. It throws at 95% with nobody tapping and up to 150% at full drive; every good
+  // tap also sets off a volley from everything that throws. A meter of leaves round the canopy shows it.
+  const driveRate = () => (GROOVE ? 0.95 + 0.55 * (G.drive || 0) : 1);
+  function driveTap(perfect) {
+    if (!GROOVE) return;
+    G.drive = Math.min(1, (G.drive || 0) + (perfect ? 0.16 : 0.1));
+    G.slots.forEach((s) => { const p = s.part; const d = p && PARTS[p.type]; if (d && d.dmg > 0 && d.range > 160) p.cd = Math.min(p.cd, rand(0, 0.07)); });
+  }
   function updateSkill(dt) {
     if (!G.weak) return;
+    if (GROOVE) { G.drive = Math.max(0, (G.drive || 0) - dt * 0.05); if (G.state === 'playing') updateChart(); }
     // weak spots
     const rn = RT();
     G.weak.forEach((w) => { w.t = w.t0 != null ? Math.max(0, rn - w.t0) : w.t + G.rdt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
@@ -2814,7 +2888,7 @@
     });
     G.marks.forEach((m) => { if (m.hit && m.onDone && !m.buzzed && 1 - m.life / m.max >= SK.parryPerfect()) { m.buzzed = true; buzz(12); } });
     G.weak = G.weak.filter((w) => {
-      if (w.e.hp > 0 && !w.e.under && w.t < w.life) return true;
+      if (w.e.hp > 0 && !w.e.under && w.t < w.life && !(w.end && rn > w.end)) return true;
       if (w.e.hp > 0 && w.t >= w.life) { G.weakStreak = 0; feverMiss(); }
       return false;
     });
@@ -2826,7 +2900,7 @@
       }
     }
     G.weakT -= dt;
-    if (G.weakT <= 0 && (!G.tut || G.tut.free)) { // the first run's lessons bring their own targets
+    if (!GROOVE && G.weakT <= 0 && (!G.tut || G.tut.free)) { // the first run's lessons bring their own targets (GROOVE: the chart does this)
       G.weakT = SK.weakEvery();
       if (G.weak.length < 2 && !specialBusy()) { // up to 2 at once (spread round the ring by weakPos, each on its own beat), none during a special
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
@@ -2843,7 +2917,7 @@
     G.slots.forEach((s) => { if (s.part) s.part.ventT = Math.max(0, (s.part.ventT || 0) - dt); }); // COOLANT boost
   }
   // fire-rate factor (COOLANT pickup, tree-beat boost, groove), used where parts count down their cooldown
-  const heatRate = (p) => (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
+  const heatRate = (p) => (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1) * driveRate();
   // Tree's Company: a gold target sits on a ring close around the tree, on the side its person is coming from (a dotted
   // line points at them), so one thumb near the middle reaches every target and your hand doesn't cover the fight.
   // If the person is already closer than the ring, the target sits on them. Targets on the same side are spread apart.
@@ -2875,6 +2949,7 @@
   // a PERFECT weak-spot hit chains a fresh target onto a nearby enemy
   function chainWeak(from) {
     if (G.weak.length >= 3) return;
+    if (GROOVE && Math.random() < 0.5) return; // the chart is the main source now
     let best = null;
     let bd = 260;
     G.enemies.forEach((e) => {
@@ -2883,7 +2958,7 @@
       if (d < bd && Math.hypot(e.x, e.y) < viewR * 0.85 && onScreen(e)) { bd = d; best = e; }
     });
     if (!best) return;
-    addWeak(best, SK.weakLife() * 0.9);
+    if (GROOVE) addWeakAt(best, freeBeat(beatAt(chartLead()))); else addWeak(best, SK.weakLife() * 0.9);
     G.beams.push({ x1: from.x, y1: from.y, x2: best.x, y2: best.y, life: 0.18, max: 0.18, w: 3 });
   }
   // FLICK: tap a clinging enemy to knock it off the hull
@@ -3151,7 +3226,7 @@
   function updateRhythm(dt) {
     if (!G.weak) return;
     G.rhT = (G.rhT === undefined ? 6 : G.rhT) - dt;
-    if (G.rhT <= 0 && !specialBusy() && (!G.tut || G.tut.free)) {
+    if (G.rhT <= 0 && !specialBusy() && (!G.tut || G.tut.free) && !(GROOVE && (G.weak.length || G.tb || (G.chart && G.chart.q.length)))) {
       G.rhT = RH.every() * (G.event === 'rush' ? 0.5 : 1);
       startSeq(); // Tree's Company: 1-2-3-4 only (user, build #3: the other specials made the screen hard to read)
     }
@@ -3213,6 +3288,7 @@
     addScore(perfect ? 100 : 40);
     skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT' : 'GOOD', perfect ? P.gold : RW); // near enough is GOOD (auto sync learns which way you lean)
     if (perfect) perfectTap(n.x, n.y);
+    driveTap(perfect);
     if (!tapLand(n.at, n.x, n.y, perfect)) SFX(perfect ? 'crit' : 'hit');
     return true;
   }
@@ -3279,7 +3355,7 @@
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
-    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.65))) * (hasMod('hollow') ? 1.5 : 1) * (G.hz.weak || 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
+    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) * (GROOVE ? 1.3 : 1) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.65))) * (hasMod('hollow') ? 1.5 : 1) * (G.hz.weak || 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
     const wp0 = weakPos(w); const x = wp0.x; const y = wp0.y;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
     if (Math.hypot(e.x - x, e.y - y) > 20) G.zaps.push({ pts: [{ x, y }, { x: e.x, y: e.y }], life: 0.18, max: 0.18, col: P.gold, w: perfect ? 3 : 2 }); // the hit flies out to its person
@@ -3288,7 +3364,8 @@
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
     skillOre(perfect ? 3 : 1, x, y, perfect ? 'PERFECT' : 'GOOD', P.gold);
-    if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
+    if (perfect) { if (!GROOVE) G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
+    driveTap(perfect);
     if (!tapLand(w.at, x, y, perfect)) SFX(perfect ? 'crit' : 'hit');
     return true;
   }
@@ -3336,6 +3413,18 @@
       if (!hot) { ctx.globalAlpha = 0.9; ctx.lineWidth = 3 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(x, y, ro, 0, TAU); ctx.stroke(); }
       ctx.restore();
       tapCue(x, y, r0, P.gold, hot, true);
+      if (w.chart) { // count-in: three dots light up one per beat; the beat after the third is the tap
+        const left = (w.at - RT()) / chartUnit();
+        const dr = 4.2 * k; const gap2 = 12 * k; const dy = y - r0 - 13 * k;
+        ctx.save(); ctx.lineWidth = 1.8 * k; ctx.strokeStyle = GFX.ink;
+        for (let j = 0; j < 3; j++) {
+          const lit = left <= 3 - j; const fresh = lit && left > 2 - j; // the dot that just lit swells for a moment
+          const pop = fresh ? 1 + 0.5 * clamp(1 - (3 - j - left) * 4, 0, 1) : 1;
+          ctx.beginPath(); ctx.arc(x + (j - 1) * gap2, dy, dr * pop, 0, TAU);
+          ctx.fillStyle = lit ? (hot ? GFX.ink : P.gold) : '#FFFDF6'; ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      }
       ctx.globalAlpha = 1;
     });
   }
@@ -6971,7 +7060,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-14';
+  const NEWS_VER = 'tc-2026-12-15';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6981,7 +7070,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Every good tap lands a drum hit on the beat.</b></li><li><b>Kinder timing.</b> Near enough is GOOD.</li><li><b>Start at any wave</b> to practise (under Difficulty).</li></ul>`;
+      <ul><li><b>Targets follow the song now.</b> Three dots count you in.</li><li><b>Your taps wind the tree up.</b> Gold leaves round it show how much.</li><li><b>Start at any wave</b> to practise (under Difficulty).</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
