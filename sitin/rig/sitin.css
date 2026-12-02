@@ -89,3 +89,17 @@ h1.logo span { color: #3F7A3A; }
 
 /* the stall's special of the day (40% off) */
 .reward-card .tag.special { left: 8px; right: auto; background: #D9483B; color: #FFFFFF; transform: rotate(-4deg); z-index: 3; }
+
+/* the first run: one big handwritten prompt (with a small Skip), gold outlines on what to tap, the rest greyed out */
+.coach.tut { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px; background: #FFFDF4; color: #23264D;
+  border: 2px solid #23264D; border-radius: 5px 12px 6px 14px; box-shadow: 3px 3px 0 rgba(35,38,77,0.22); opacity: 1; }
+.coach.tut .tut-line { font: 700 1.45rem/1.15 'Shantell Sans', 'Comic Sans MS', sans-serif; }
+.coach.tut .tut-skip { pointer-events: auto; flex: 0 0 auto; background: none; border: 0; padding: 6px 2px; cursor: pointer;
+  font: 600 0.8rem 'Shantell Sans', 'Comic Sans MS', sans-serif; color: rgba(35,38,77,0.6); text-decoration: underline; white-space: nowrap; }
+@media (max-width: 640px) { body.in-play .coach.tut { padding: 8px 12px 7px; opacity: 1; } .coach.tut .tut-line { font-size: 1.15rem; } }
+.tut-pick { outline: 3px solid #E0A526 !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(224,165,38,0.22) !important; }
+.btn.tut-pick { animation: tut-pulse 0.9s ease-in-out infinite; }
+@keyframes tut-pulse { 50% { outline-offset: 7px; } }
+.reward-card.tut-off { opacity: 0.32; filter: grayscale(1); pointer-events: none; }
+.tut-replay { display: block; margin: 10px 0 2px; }
+.coach.tut.hud-ghost { opacity: 0.5 !important; }

@@ -2,7 +2,7 @@
 // TREE'S COMPANY — the game engine (it started as Salvage Rig's; code names still say rig, ore, hull, parts).
 // The tree ("rig") in the centre throws by itself; each thing ("part") on a branch covers a cone around it.
 // The tree turns and aims by itself; the player taps gold targets, the tree-beat ring, 1-2-3-4 numbers,
-// hard hats, clingers and pickups. Between waves: a fork, then the acorn stall (the tutorial still uses the old pick-and-place cards).
+// hard hats, clingers and pickups. Between waves: a fork, then the acorn stall (the first run teaches all of it by doing, one thing at a time).
 // Drawings come from rig/stick.js, names and words from rig/themes/sitin.js; sounds are the shared arcade set (js/audio.js).
 // ============================================================================
 (function () {
@@ -654,7 +654,6 @@
   const STAGE_MAX = 1 + (WAVES - 1) * STAGE_K;
   const stageOf = (w) => 1 + (Math.min(w, WAVES) - 1) * STAGE_K + Math.max(0, w - WAVES);
   const ST = () => stageOf((G && G.wave) || 1);
-  const PICK2_UNTIL = 3; // waves 2..3 give two picks, later waves one
   // Challenge is tougher across the board: the rig aims itself, so your taps have to carry it
   // HP ramps from ×hp at wave 1 to ×(hp + ramp) at wave 15 (late waves are where an auto-aiming rig is strongest)
   let CHALLENGE = { hp: 1.25, ramp: 1.0, dmg: 1.6 };
@@ -716,9 +715,7 @@
     const now = performance.now();
     const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
     camT = now;
-    const placingRig = G && G.state === 'placing' && G.placing && PARTS[G.placing] && !PARTS[G.placing].field;
-    // pull back a little once an outrigger slot is open, so the long booms still fit on a phone
-    const want = placingRig ? clamp((G.slots.some((s, i) => i >= 8 && s.open) ? 0.8 : 0.95) / S, 1, 3.4) : 1;
+    const want = 1;
     camZ += (want - camZ) * Math.min(1, dt * 7);
     if (Math.abs(want - camZ) < 0.002) camZ = want;
   }
@@ -735,8 +732,8 @@
     if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
     return c;
   }
-  function dioEv(ev) { // a tap on the tilted page, turned back into the flat-screen spot the tap code expects
-    const p = window.DIO.unproject(ev.clientX, ev.clientY);
+  function dioEv(ev, pageOnly) { // a tap on the tilted page, turned back into the flat-screen spot the tap code expects
+    const p = window.DIO.unproject(ev.clientX, ev.clientY, pageOnly); // pageOnly: the page under the raised canopy
     return { clientX: p.x, clientY: p.y, rawX: ev.clientX, rawY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, timeStamp: ev.timeStamp, preventDefault: () => ev.preventDefault() };
   }
   function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk (the lamp casts its shadow)
@@ -755,9 +752,14 @@
   function newPart(type, lvl = 1) {
     return { type, lvl, cd: rand(0, PARTS[type].cd), anim: 0, fireT: 0, flash: 0, charge: 0, aim: null, aimA: null, aimT: 0, dispA: null, spin: 0, evoT: 0 };
   }
-  let tutorial = true;
-  // Sit-In: anyone who already finished the main game's tutorial (same site) skips it here, so the rhythm targets start from wave 1
-  try { tutorial = localStorage.getItem('sitin_tutorial_done') !== '1' && localStorage.getItem('rig' + '_tutorial_done') !== '1'; } catch (e) { /* default on */ }
+  // The first run teaches by doing (G.tut). It shows to anyone without sitin_tut2_done whose save has never played
+  // (anyone with runs or knock-outs already knows the game). "Replay tutorial" on the title screen forces it once.
+  let tutReplay = false;
+  function wantTutorial(sv) {
+    if (tutReplay) return true;
+    try { if (localStorage.getItem('sitin_tut2_done') === '1') return false; } catch (e) { return false; }
+    return !((sv.rec && sv.rec.runs > 0) || sv.kills > 0);
+  }
   function newField(type, x, y, lvl = 1) {
     const p = newPart(type, lvl);
     p.x = x; p.y = y;
@@ -766,7 +768,7 @@
     p.dispA = Math.atan2(-y, -x);
     return p;
   }
-  function newGame() {
+  function newGame(opt) {
     const slots = SLOT_ANGS.map((ang, i) => ({ ang, r: SLOT_RS[i], part: null, open: START_OPEN.includes(i), unlockAnim: 0 }));
     const sv = loadSave();
     const rigId = sv.choice;
@@ -794,12 +796,13 @@
       perks: [], modsHave: [], endless: false, combo: 0, comboT: 0, bestCombo: 0, comboPop: 0, hitStop: 0, paid: { cleared: 0, kills: 0 },
       score: 0, scoreMul: 1 + hz.level * 0.25, bossKills: 0, manualT: -9,
       rigId, rigDef: def, newUnlocks: [], siteId, site: SITES[siteId],
-      slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], picksLeft: 1, ventT: 5, ventI: 0, fieldPlaced: 0,
+      slots, enemies: [], shots: [], eshots: [], shells: [], beams: [], zaps: [], marks: [], fx: [], texts: [], rings: [], decals: [], ore: [], sweeps: [], rockets: [], reads: 0, readStreak: 0, field: [], ventT: 5, ventI: 0, fieldPlaced: 0,
       plan: null, waveT: 0, waveLen: 1, shake: 0, uid: 1, kills: 0, dmgTaken: 0, bossBar: null,
       acorns: 35, slowT: 0, evolved: 0,
       dirSeed: Math.floor(Math.random() * 1e9),
-      offer: null, placing: null, tut: tutorial ? { step: 0, t: 0, rotated: 0 } : null
+      offer: null, placing: null, tut: !(opt && opt.noTut) && wantTutorial(sv) ? { step: 0, wait: 0 } : null
     };
+    tutReplay = false;
     // the first (guided) run stays as it is
     G.slots.forEach((q) => { if (q.part && q.part.type === 'shield') shieldHull(); });
     if (!G.tut) rollRunDraw(sv);
@@ -1075,7 +1078,7 @@
     const ev = G.event && WAVE_EVENTS[G.event];
     banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : ev ? `${ev.ico} ${ev.name}` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : ev ? 'good' : '');
     music(G.plan.boss ? 'boss' : 'combat');
-    if (G.tut && G.wave === 1) coach('Your rig <b>shoots on its own.</b>', 4);
+    if (G.tut) startTut();
   }
   // REPULSE: tap the rig (or R) to blast clinging enemies off and stun everything close. 12s cooldown.
   const PULSE_CD = 12;
@@ -1090,6 +1093,7 @@
     G.pulseMax = G.pulseCd;
     if (hasPerk('echo')) G.echoT = 0.6;
     pulseBlast();
+    if (G.tut && G.tut.shoo) { G.tut.shoo = false; G.tut.shooed = true; hideCoach(); }
     if (!pulseTaught) { pulseTaught = true; try { localStorage.setItem('sitin_pulse_taught', '1'); } catch (e) { /* fine */ } }
     return true;
   }
@@ -1171,6 +1175,7 @@
       if (af === 'swift') e.spd *= 1.4;
     }
     if (d.shell) { e.shell = true; e.shellHp = e.maxHp * 1.1; } // the shell also breaks on its own after enough hits
+    if (G.tut) e.spd *= 0.8; // the first run is gentle
     if (G.event === 'giants' && !d.boss && !d.crate && !d.loot && !d.egg) { e.giant = true; e.hp *= 2.2; e.maxHp *= 2.2; e.spd *= 0.85; }
     G.enemies.push(e);
     G.seen = G.seen || {};
@@ -1187,6 +1192,7 @@
   // ---- Damage ------------------------------------------------------------------------------------
   function hitEnemy(e, dmg, crit = false) {
     if (e.hp <= 0 || e.under) return;
+    if (G.tut && G.tut.w && G.tut.w.e === e && G.weak.includes(G.tut.w)) dmg = Math.min(dmg, Math.max(0, e.hp - 1)); // the first run: the lesson's person waits for your tap
     if (e.d.phalanx && e.shA !== undefined && Math.abs(angDiff(Math.atan2(-e.y, -e.x), e.shA)) < 1.0) { dmg *= 0.15; e.blockT = 0.15; }
     if (e.shell) { e.shellHp -= dmg; dmg *= 0.25; e.shellHit = 0.1; if (e.shellHp <= 0) crackShell(e, false); }
     if (e.acidUntil > G.t) dmg *= 1 + (e.acidAmp || 0.25);
@@ -2665,7 +2671,7 @@
       return;
     }
     G.tbT = (G.tbT === undefined ? 5 : G.tbT) - dt;
-    if (G.tbT > 0 || G.seq || G.state !== 'playing' || !G.slots.some((s) => s.part)) return;
+    if (G.tbT > 0 || G.seq || G.state !== 'playing' || !G.slots.some((s) => s.part) || (G.tut && !G.tut.free)) return;
     const at = beatAt(SK.treeLead());
     G.tb = { t0: RT(), at };
     teachOnce('sitin_treebeat_taught', '<b>Tree glowing? Tap the tree</b> when the rings meet.');
@@ -2679,6 +2685,7 @@
     learnTiming(off);
     const perfect = Math.abs(off) <= weakWin();
     rhGrade(perfect);
+    if (G.tut && G.tut.step === 2) G.tut.done = true;
     G.tb = null; G.tbT = SK.treeEvery();
     G.boostT = Math.max(G.boostT || 0, SK.boostLen(perfect));
     G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: perfect ? 190 : 140, life: 0.4, max: 0.4, col: P.gold });
@@ -2699,7 +2706,8 @@
       ctx.beginPath(); ctx.arc(0, 0, r0 + 6 + beatPulse() * 6, 0, TAU); ctx.stroke(); ctx.restore();
     }
     const tb = G.tb;
-    if (!tb) return;
+    const fing = G.tut && ((G.tut.step === 2 && tb) || G.tut.shoo); // the first run: a finger on the tree
+    if (!tb) { if (fing) drawFinger(0, -6); return; }
     const now = RT();
     const u = clamp((now - tb.t0) / Math.max(0.3, tb.at - tb.t0), 0, 1);
     const hot = Math.abs(now - tb.at) <= weakWin();
@@ -2711,6 +2719,7 @@
     if (!hot) { ctx.lineWidth = 3.5 * k; ctx.strokeStyle = P.gold; ctx.beginPath(); ctx.arc(0, 0, ro, 0, TAU); ctx.stroke(); }
     ctx.restore();
     tapCue(0, 0, r0, P.gold, hot, true);
+    if (fing) drawFinger(0, -6);
   }
   function skillOre(n, x, y, label, col) {
     if (hasMod('funnel') && n > 0) n += 1;
@@ -2733,7 +2742,7 @@
     G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
   function updateSkill(dt) {
-    if (G.tut || !G.weak) return;
+    if (!G.weak) return;
     // weak spots
     const rn = RT();
     G.weak.forEach((w) => { w.t = w.t0 != null ? Math.max(0, rn - w.t0) : w.t + G.rdt; if (!w.buzzed && w.t / w.life >= SK.weakPerfect()) { w.buzzed = true; buzz(12); } });
@@ -2760,7 +2769,7 @@
       }
     }
     G.weakT -= dt;
-    if (G.weakT <= 0) {
+    if (G.weakT <= 0 && (!G.tut || G.tut.free)) { // the first run's lessons bring their own targets
       G.weakT = SK.weakEvery();
       if (G.weak.length < 2 && !specialBusy()) { // calm pass: 2 at most, and none start during a special
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
@@ -2852,6 +2861,7 @@
   const cueArrows = [];
   function tapCue(x, y, r, col, hot, arrow) {
     const k = wtx();
+    if (G.tut && !G.tut.free) arrow = false; // the first run's finger points instead
     if (cueAt !== G.t) { cueAt = G.t; cueArrows.length = 0; }
     if (arrow) {
       const near = 46 / VS();
@@ -3081,9 +3091,9 @@
     }
   }
   function updateRhythm(dt) {
-    if (G.tut || !G.weak) return;
+    if (!G.weak) return;
     G.rhT = (G.rhT === undefined ? 6 : G.rhT) - dt;
-    if (G.rhT <= 0 && !specialBusy()) {
+    if (G.rhT <= 0 && !specialBusy() && (!G.tut || G.tut.free)) {
       G.rhT = RH.every() * (G.event === 'rush' ? 0.5 : 1);
       startSeq(); // Tree's Company: 1-2-3-4 only (user, build #3: the other specials made the screen hard to read)
     }
@@ -3136,6 +3146,7 @@
     }
     const perfect = off <= RH.win();
     rhGrade(perfect);
+    if (G.tut) G.tut.hits = (G.tut.hits || 0) + 1;
     n.res = perfect ? 'perfect' : 'hit';
     if (!perfect) sq.clean = false;
     G.rings.push({ x: n.x, y: n.y, r: 8, maxR: perfect ? 70 : 46, life: 0.3, max: 0.3, col: perfect ? P.gold : RW });
@@ -3160,6 +3171,12 @@
     if (!G.weak) return;
     drawBoomers();
     drawAcid();
+    if (G.tut && G.state === 'playing') { // the first run: a finger on the thing to tap
+      const t = G.tut; const r = 24 * wtx();
+      if (t.step === 1 && t.w && G.weak.includes(t.w)) { const p = weakPos(t.w); drawFinger(p.x, p.y - r - 4); }
+      const n = t.step === 3 && G.seq && G.seq.notes[G.seq.i];
+      if (n && RT() > n.at - n.lead - 0.6) drawFinger(n.x, n.y - r * 1.25 - 4);
+    }
     const k = wtx() * 1.25; // rhythm targets are drawn big so they're easy to see and hit
     // tap sequence
     if (G.seq) {
@@ -3196,6 +3213,7 @@
     const i = G.weak.indexOf(w);
     if (i < 0) return false;
     G.weak.splice(i, 1);
+    if (G.tut && G.tut.step === 1) G.tut.done = true;
     const e = w.e;
     const off = w.at != null ? tapT() - w.at : w.t - SK.weakPerfect() * w.life; // seconds from the beat the rings meet on
     learnTiming(off);
@@ -3401,13 +3419,14 @@
 
   // ---- Coach (guided first run) --------------------------------------------------------------------------
   let coachTimer = null;
-  function coach(html, secs = 0) {
+  function coach(html, secs = 0, tut = false) {
     const el = $('coach');
-    el.innerHTML = html;
+    el.innerHTML = tut ? `<span class="tut-line">${html}</span><button class="tut-skip" type="button">Skip</button>` : html;
+    el.classList.toggle('tut', tut);
     el.classList.remove('hidden');
     clearTimeout(bannerTimer); $('hud-banner').classList.add('hidden');
     // during the reward / placing screens the bottom is busy, so tips sit at the top
-    el.classList.toggle('top', !!G && (G.state === 'reward' || G.state === 'placing'));
+    el.classList.toggle('top', !!G && G.state === 'reward');
     stackCoach();
     void el.offsetWidth;
     clearTimeout(coachTimer);
@@ -3420,11 +3439,167 @@
     else el.style.top = '';
   }
   function hideCoach() { clearTimeout(coachTimer); $('coach').classList.add('hidden'); }
-  function finishTutorial() {
-    if (!G.tut) return;
+  // ---- The first run (G.tut): one thing at a time, learnt by doing, very few words -----------------------
+  // Steps: 0 the tree throws by itself · 1 one gold target · 2 the tree's own ring · 3 one 1-2-3-4 · 4 free play
+  // (with a shoo prompt if someone clings on). Each step waits until the player has done it; the wave can't end
+  // before step 4. Then the first break: the fork (only the stall can be picked) and enough acorns for one thing.
+  // A pointing ink finger (drawFinger) bobs on the beat over whatever to tap. "Skip" sits in the prompt.
+  const TUT_SAY = {
+    throws: 'The tree throws by itself.',
+    target: 'Tap when the rings meet.',
+    tree: 'Tap the tree on the beat.',
+    seq: 'Tap 1, 2, 3, 4 on the beat.',
+    free: 'That’s the job.',
+    shoo: 'Tap the tree to shoo them.',
+    fork: 'Pick where the break goes.',
+    stall: 'Tap a thing to buy it.',
+    go: 'Now tap Next wave.'
+  };
+  function tutSay(k) {
+    if (!G || !G.tut) return;
+    G.tut.said = k; coach(TUT_SAY[k], 0, true);
+    tutPlace();
+  }
+  // during the break the prompt sits just above the notebook page (render calls this while the page settles)
+  function tutPlace() {
+    const rp = G && G.tut && G.state === 'reward' && document.querySelector('#reward:not(.hidden) .reward-panel');
+    const el = $('coach');
+    if (!rp || el.classList.contains('hidden')) return;
+    const top = `${Math.max(56, Math.round(rp.getBoundingClientRect().top - el.offsetHeight - 14))}px`;
+    if (el.style.top !== top) el.style.top = top;
+  }
+  function tutQuiet() { if (G && G.tut) G.tut.said = null; hideCoach(); }
+  function startTut() {
+    // a short, gentle first wave: five small packs, further apart (the lessons keep the wave open until they're done)
+    G.plan.pushes = G.plan.pushes.slice(0, 5).map((p, k) => Object.assign(p, { t: 2 + k * 5.5, types: p.types.slice(0, 2) }));
+    G.waveLen = G.plan.len = G.plan.pushes[G.plan.pushes.length - 1].t + 4;
+    Object.assign(G.tut, { step: 0, wait: 0, done: false, armed: false, said: null, free: false });
+  }
+  function tutNext(step, wait) {
+    Object.assign(G.tut, { step, wait, done: false, armed: false, tries: 0, hits: 0, w: null });
+    tutQuiet();
+  }
+  // someone on screen to put the lesson's gold target on (the furthest, so there's time); nobody about: send one in
+  function tutPerson() {
+    const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && !e.latched && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
+    const t = G.tut;
+    if (pool.length) { t.lookSince = 0; return pool.sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]; }
+    if (!t.lookSince) t.lookSince = G.t;
+    if (G.t - t.lookSince > 1.2 && (t.sent || 0) <= G.t) { // nobody in view (a narrow phone sees little sideways): one walks in from above or below
+      t.sent = G.t + 4;
+      const a = (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2 + rand(-0.3, 0.3);
+      const r = clamp((H * 0.36) / VS(), HULL_R + 120, 380);
+      const e = spawnEnemy(((G.roster || ROSTER)[1] || ['scrap_mite'])[0], a);
+      e.x = Math.cos(a) * r; e.y = Math.sin(a) * r;
+    }
+    return null;
+  }
+  function updateTut(dt) {
+    const t = G.tut;
+    if (!t.free && G.rig.hp < G.rig.maxHp * 0.5) G.rig.hp = G.rig.maxHp * 0.5; // nobody loses the tree while learning
+    if (t.said && $('coach').classList.contains('hidden')) coach(TUT_SAY[t.said], 0, true); // back after a pause
+    t.wait -= dt;
+    if (t.step === 0) {
+      if (!t.said && G.waveT > 1.6) tutSay('throws'); // after the WAVE 1 banner
+      if (G.waveT > 6.5 && (G.kills > 0 || G.waveT > 10)) tutNext(1, 0.6);
+      return;
+    }
+    if (t.wait > 0) return;
+    if (t.step === 1) { // a gold target on the ring by the tree, for someone on screen
+      if (t.done) { G.weak = []; tutNext(2, 1.3); return; }
+      if (t.w && G.weak.includes(t.w)) return;
+      if (t.w) { t.w = null; t.wait = 0.5; return; } // missed, or its person went down: another one
+      const e = tutPerson();
+      if (!e) return;
+      addWeak(e, 2.6);
+      t.w = G.weak.find((w) => w.e === e) || null;
+      if (t.w && t.said !== 'target') tutSay('target');
+      return;
+    }
+    if (t.step === 2) { // the tree's own gold ring
+      if (t.done) { tutNext(3, 1.3); return; }
+      if (G.tb) return;
+      if (t.armed) { t.armed = false; t.wait = 0.6; return; } // missed: it comes round again
+      G.tb = { t0: RT(), at: beatAt(2.2) }; t.armed = true;
+      if (t.said !== 'tree') tutSay('tree');
+      return;
+    }
+    if (t.step === 3) { // one 1-2-3-4 on the same ring
+      if (G.seq) return;
+      if (t.armed) {
+        t.armed = false; t.tries = (t.tries || 0) + 1;
+        if ((t.hits || 0) >= 2 || t.tries >= 3) tutNext(4, 0.4); else t.wait = 0.8;
+        return;
+      }
+      t.hits = 0; t.armed = true;
+      startSeq();
+      if (t.said !== 'seq') tutSay('seq');
+      return;
+    }
+    // step 4: the lessons are done. Normal targets for the rest of the wave; a shoo prompt if anyone clings on
+    if (!t.free) { t.free = true; G.weakT = 2.5; G.rhT = 8; G.tbT = 6; tutSay('free'); t.quietAt = G.t + 2.4; return; }
+    if (t.quietAt && G.t > t.quietAt) { t.quietAt = 0; if (t.said === 'free') tutQuiet(); }
+    const cl = G.enemies.some((e) => e.latched && e.hp > 0);
+    if (cl && !t.shooed && !t.shoo && !(G.pulseCd > 0) && !t.quietAt) { t.shoo = true; tutSay('shoo'); }
+    else if (t.shoo && !cl) { t.shoo = false; t.shooed = true; tutQuiet(); } // once is enough
+  }
+  // the first break: the fork can only go to the stall, which has enough acorns for one thing
+  function tutFork() {
+    document.querySelectorAll('#reward-cards .reward-card').forEach((el) => el.classList.add(G.fork[+el.dataset.i] === 'stall' ? 'tut-pick' : 'tut-off'));
+    tutSay('fork');
+  }
+  function tutAcorns() {
+    if (G.tut.topped) return;
+    G.tut.topped = true;
+    const m = Math.min(...G.stall.items.filter((it) => stallRoom(it.k)).map((it) => stallPrice(it.k, it)));
+    if (Number.isFinite(m) && (G.acorns || 0) < m) G.acorns = m;
+  }
+  function tutStall() {
+    $('btn-reroll').classList.add('hidden');
+    $('reward-contract').classList.add('hidden');
+    if (!G.tut.bought) {
+      document.querySelectorAll('#reward-cards .reward-card').forEach((el) => { if (!el.classList.contains('poor') && !el.classList.contains('sold')) el.classList.add('tut-pick'); });
+      tutSay('stall');
+    } else { $('btn-pass').classList.add('tut-pick'); tutSay('go'); }
+  }
+  // learnt = played it through (the tips it taught are marked as seen); a skip leaves the normal tips to teach
+  function finishTutorial(learnt) {
+    if (!G || !G.tut) return;
     G.tut = null;
-    tutorial = false;
-    try { localStorage.setItem('sitin_tutorial_done', '1'); } catch (e) { /* fine */ }
+    if (!G.roster) G.roster = rollRoster(G.rng);
+    try {
+      localStorage.setItem('sitin_tut2_done', '1');
+      if (learnt) ['sitin_weak_taught', 'sitin_treebeat_taught', 'sitin_seq_taught', 'sitin_fork_taught', 'sitin_stall_taught'].forEach((k) => localStorage.setItem(k, '1'));
+    } catch (e) { /* fine */ }
+    document.querySelectorAll('.tut-pick, .tut-off').forEach((el) => el.classList.remove('tut-pick', 'tut-off'));
+    hideCoach();
+  }
+  function skipTutorial() {
+    if (!G || !G.tut) return;
+    SFX('click');
+    finishTutorial(false);
+    if (G.state === 'reward') { if (G.fork) openFork(); else if (G.stall) openStall(true); }
+  }
+  // an ink hand pointing down, its fingertip at (x, y), tapping down on every beat
+  function drawFinger(x, y) {
+    let ph;
+    try { ph = window.RigMusic.playing() ? heardPhase() : (G.t * 1.6) % 1; } catch (e) { ph = (G.t * 1.6) % 1; }
+    const k = wtx() * 1.1;
+    const lift = (4 + 14 * Math.sin(ph * Math.PI)) * k;
+    ctx.save();
+    ctx.translate(x, y - lift);
+    ctx.rotate(-0.32);
+    ctx.scale(k, k);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = GFX.ink; ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = 2.6;
+    roundRect(ctx, -10, -66, 36, 11, 3); ctx.fill(); ctx.stroke(); // cuff
+    roundRect(ctx, -8, -56, 32, 26, 9); ctx.fill(); ctx.stroke(); // fist
+    roundRect(ctx, -5.5, -40, 11, 41, 5.5); ctx.fill(); ctx.stroke(); // pointing finger
+    ctx.lineWidth = 2;
+    for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.moveTo(9 + j * 5, -31); ctx.lineTo(9 + j * 5, -38); ctx.stroke(); } // curled fingers
+    ctx.beginPath(); ctx.moveTo(-8, -46); ctx.quadraticCurveTo(-13, -40, -6, -36); ctx.stroke(); // thumb
+    ctx.beginPath(); ctx.moveTo(-2.5, -6); ctx.lineTo(2.5, -6); ctx.stroke(); // nail
+    ctx.restore();
   }
 
   // ---- Main update ------------------------------------------------------------------------------------------
@@ -3456,7 +3631,6 @@
       const step = clamp(df, -7 * dt * fm, 7 * dt * fm);
       rig.angle += step;
       rig.vel = 0;
-      noteRotate(Math.abs(step));
       if (Math.abs(df) < 0.01) rig.target = null;
     }
     if (!drag) {
@@ -3472,10 +3646,6 @@
           if (!p.boss) {
             // no banner here: the red lane + INCOMING arrow already say it, and new enemies get their own tip
             SFX('ultReady');
-            if (G.tut && G.tut.step === 0 && G.wave === 1 && G.waveT > 6) {
-              G.tut.step = 1;
-              coach('The rig aims itself. <b>Your job: tap.</b>', 4);
-            }
           }
         }
         if (G.waveT >= p.t && !p.done) {
@@ -3488,6 +3658,7 @@
       updateDrops(dt);
       updateSkill(dt);
       updateRhythm(dt);
+      if (G.tut) updateTut(dt);
       if (G.crateAt && G.waveT >= G.crateAt) {
         G.crateAt = null;
         const a = rand(0, TAU);
@@ -3510,7 +3681,7 @@
       if (G.echoT > 0 && (G.echoT -= dt) <= 0) pulseBlast();
       if (!G.pulseCd && clingers >= 3) {
         if (hasPerk('static')) repulse();
-        else if (!pulseTaught && !G.pulseHint) { G.pulseHint = true; coach('Stuck enemies? <b>Tap the rig.</b>', 4); }
+        else if (!pulseTaught && !G.pulseHint && !G.tut) { G.pulseHint = true; coach('<b>Tap the tree</b> to shoo them.', 4); }
       }
       watchBeat();
       updateParts(dt);
@@ -3545,7 +3716,7 @@
           G.seq = null; G.tb = null; if (G.weak) G.weak = [];
           betweenWaves(G.cheerBoss);
         }
-      } else if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing') {
+      } else if (G.plan.pushes.every((p) => p.done) && G.enemies.length === 0 && !G.wreck && G.state === 'playing' && !(G.tut && !G.tut.free)) {
         G.clearT = (G.clearT || 0) + dt;
         if (G.clearT > 0.6) { G.clearT = 0; waveCleared(); }
       }
@@ -3571,7 +3742,6 @@
     const want = best ? dir - best.ang : dir + Math.PI / 2;
     if (Math.abs(angDiff(want, G.rig.angle)) > 0.06) G.rig.target = want;
   }
-  function noteRotate(amount) { if (G && G.tut) G.tut.rotated += amount; }
   function waveCleared() {
     if (G.toughAdd) { G.mods.elite -= G.toughAdd; G.toughAdd = 0; } // undo this wave's fork effects (before any dare restores its own copy)
     if (G.fastAdd) { G.mods.spd /= G.fastAdd; G.fastAdd = 0; }
@@ -3579,7 +3749,6 @@
     { const g = waveGrade(); G.grades = G.grades || {}; if (g) G.grades[g] = (G.grades[g] || 0) + 1; G.gradeBonus = g === 'S' && !G.tut; if (G.gradeBonus) G.rerolls++; } // an S wave earns a free reroll
     G.event = null;
     G.seq = null; G.weak = G.weak ? [] : G.weak; G.boomers = [];
-    if (G.tut) SFX('waveClear'); // Tree's Company plays its own drum-circle sting a moment later
     addScore(100 * G.wave);
     // ghost pace: compare with the best run's score at the end of this same wave
     G.pace[G.wave - 1] = G.score;
@@ -3604,18 +3773,14 @@
     const wasBoss = G.plan && G.plan.boss;
     if (G.contract) endContract(G.contract !== 'clean' || G.dmgTaken === G.waveDmgStart);
     if (G.wave >= WAVES && !G.endless) { endRun(true); return; }
-    if (!G.tut) {
-      G.cheerHold = 1.35; G.cheerBoss = wasBoss; G.cheerUntil = G.t + 1.25;
-      let played = false;
-      if (!wasBoss) {
-        try { played = window.RigMusic.cheer('wave'); } catch (e) { /* no music */ }
-        const Q = THEME.quips && THEME.quips.wave;
-        if (Q && Q.length) noteText(0, HULL_R + 125, Q[(G.wave - 1 + (G.quipShift === undefined ? (G.quipShift = Math.floor(Math.random() * Q.length)) : G.quipShift)) % Q.length], 2.2);
-      }
-      if (!played) SFX('waveClear');
-      return;
+    G.cheerHold = 1.35; G.cheerBoss = wasBoss; G.cheerUntil = G.t + 1.25; // a short breath to enjoy the clear (update() then calls betweenWaves)
+    let played = false;
+    if (!wasBoss) {
+      try { played = window.RigMusic.cheer('wave'); } catch (e) { /* no music */ }
+      const Q = THEME.quips && THEME.quips.wave;
+      if (Q && Q.length && !G.tut) noteText(0, HULL_R + 125, Q[(G.wave - 1 + (G.quipShift === undefined ? (G.quipShift = Math.floor(Math.random() * Q.length)) : G.quipShift)) % Q.length], 2.2);
     }
-    betweenWaves(wasBoss);
+    if (!played) SFX('waveClear');
   }
   // a handwritten line on the page (deadpan captions): slower to rise, longer to read
   function noteText(x, y, text, life = 2) { G.texts.push({ x, y, text, col: P.label, size: 13, life, max: life, hand: true, rot: rand(-0.03, 0.03) }); }
@@ -3634,7 +3799,6 @@
     if (G.wave >= 2 && G.dmgTaken === G.waveDmgStart) unlock('bp', 'quake');
     if (UNLOCK_AFTER[G.wave] !== undefined) { const s = G.slots[UNLOCK_AFTER[G.wave]]; s.open = true; s.unlockAnim = 1.2; }
     G.plan = planWave(G.wave + 1);
-    G.picksLeft = (G.wave === 1 ? 3 : G.wave <= PICK2_UNTIL ? 2 : 1) + G.bonusPick + (hasPerk('workbench') ? 1 : 0);
     if (hasPerk('airdrop')) airDrop();
     G.bonusPick = 0;
     // the song keeps playing through the break (the stall can take a while; silence there felt like the music broke)
@@ -3688,6 +3852,7 @@
     return true;
   }
   function teachOnce(key, html) {
+    if (G && G.tut) return; // the first run teaches these itself
     let done = false;
     try { done = localStorage.getItem(key) === '1'; } catch (e) { done = true; }
     if (done || !tipOk()) return;
@@ -3924,8 +4089,9 @@
   }
   function openStall(keep) {
     if (!keep || !G.stall) newStall();
+    if (G.tut) tutAcorns();
     G.offer = G.stall.items.map((it) => it.k);
-    openRewardCards(true);
+    stallCards();
     const deal = !G.stall.dealt; G.stall.dealt = true;
     if (deal) pageTurn();
     if (deal) setTimeout(() => { if (G && G.stall) teachOnce('sitin_stall_taught', '<b>Tap a thing to buy it.</b> It hangs itself on the tree. Acorns you don\'t spend are kept.'); }, 500);
@@ -3948,6 +4114,7 @@
       el.classList.toggle('poor', !it.sold && (pr > (G.acorns || 0) || !room));
       el.onclick = () => buyStall(+el.dataset.i);
     });
+    if (G.tut) tutStall();
   }
   function buyStall(i) {
     if (!G || G.state !== 'reward' || !G.stall) return false;
@@ -3968,6 +4135,7 @@
     if (!ok) return false;
     G.acorns -= pr;
     it.sold = true;
+    if (G.tut) G.tut.bought = true;
     G.bought = (G.bought || 0) + 1;
     SFX('buy');
     openStall(true);
@@ -4103,9 +4271,11 @@
     choiceScreen(`WAVE ${G.wave} CLEARED${gradeHtml()}`, `Where to? <span class="purse-n">${G.acorns || 0} acorns</span>`,
       G.fork.map((k) => Object.assign({}, FORKS[k], { tag: k === 'bake' && pct < 60 ? 'BARK ' + pct + '%' : '' })), (i) => forkPick(G.fork[i]),
       bossNext ? '<span class="boss-dir">BOSS NEXT</span>' : '');
+    if (G.tut) tutFork();
   }
   function forkPick(k) {
     if (!G || G.state !== 'reward' || !G.fork || !G.fork.includes(k)) return false;
+    if (G.tut && k !== 'stall') return false; // the first break always goes to the stall
     G.fork = null; G.forkDone = true;
     if (k === 'stall') { openStall(); return true; }
     if (k === 'tough') { G.toughNext = true; G.stallDisc = 0.7; G.stallExtra = 1; openStall(); return true; }
@@ -4166,25 +4336,17 @@
   function workshopDone() { if (!G || !G.workshop) return; G.workshop = false; openStall(); }
   function nextWave() {
     G.stall = null; G.fork = null; G.event2 = null; G.workshop = false;
-    G.picksLeft = 0;
+    if (G.tut) finishTutorial(true);
     hideCoach();
     G.state = 'placing-done';
     showUI();
     startWave();
   }
-  function openReward(keep) {
-    if (!G.tut) return G.forkDone ? openStall(keep) : openFork();
-    openRewardCards(keep);
-  }
-  function openRewardCards(keep) {
+  function openReward(keep) { return G.forkDone ? openStall(keep) : openFork(); }
+  // the stall's cards (openStall adds the prices and what a tap does)
+  function stallCards() {
     G.state = 'reward';
-    $('reward').classList.remove('stall');
     flushToasts();
-    if (!keep || !G.offer) G.offer = offerFor(G.wave);
-    $('reward-title').textContent = (G.picksLeft > 1 ? `Pick a part (${G.picksLeft} left)` : 'Pick a part') + (tinkerNext() ? ' · +1 level' : '');
-    $('btn-reroll').classList.toggle('hidden', !G.rerolls);
-    $('btn-reroll').textContent = `Reroll (${G.rerolls})`;
-    $('btn-pass').classList.toggle('hidden', !!G.tut);
     $('reward-kicker').innerHTML = `WAVE ${G.wave} CLEARED${gradeHtml()}`;
     const next = G.plan;
     // the rig aims itself, so the next wave's direction order isn't shown as text (the edge arrows number the packs)
@@ -4234,38 +4396,11 @@
     }).join('');
     const dealId = (G.dealId = (G.dealId || 0) + 1);
     $('reward-cards').querySelectorAll('.reward-card').forEach((el, k) => {
-      el.onclick = () => { const k = G.offer[+el.dataset.i]; if (isMod(k)) { takeMod(k.slice(4)); return; } SFX('click'); beginPlacing(k); };
       // each card flips over in turn; evolution cards land with a flourish
       setTimeout(() => { if (G && G.dealId === dealId && G.state === 'reward') SFX(el.classList.contains('evo') ? 'merge' : 'click'); }, (0.12 + k * 0.2 + 0.22) * 1000);
     });
     renderContract();
     showUI();
-    if (G.tut && G.wave === 1) hideCoach();
-  }
-  function beginPlacing(type) {
-    G.state = 'placing';
-    G.placing = type;
-    const d = PARTS[type];
-    $('place-ico').innerHTML = `<img src="${partIcon(type, 1)}" alt="">`;
-    $('place-name').textContent = d.name;
-    if (d.field) {
-      const same = G.field.some((f) => f.type === type && f.lvl < 3);
-      const full = G.field.length >= fieldCap();
-      $('place-help').textContent = full
-        ? (same ? `Field full. Tap your ${d.name} to upgrade, or another to replace.` : 'Field full. Tap one to replace it.')
-        : same ? `Tap the glowing ring, or your ${d.name} to upgrade.` : 'Tap inside the glowing ring.';
-      showUI();
-      return;
-    }
-    const hasMatch = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl < 3);
-    const hasEmpty = G.slots.some((s) => s.open && !s.part);
-    const evoReady = G.slots.some((s) => s.part && s.part.type === type && s.part.lvl === 2);
-    $('place-help').textContent = evoReady ? `Tap your glowing ${d.name} to EVOLVE!`
-      : hasEmpty && hasMatch ? 'Tap a slot, or a match to upgrade.'
-      : hasEmpty ? 'Tap a glowing slot.'
-      : hasMatch ? 'Tap a match to upgrade.' : 'Full: tap a part to replace it.';
-    showUI();
-    if (G.tut && G.wave === 1) hideCoach();
   }
   // what happens if the current part is placed on slot i
   function placeAction(i) {
@@ -4335,28 +4470,8 @@
       }, 120 + k * 350);
     });
   }
-  function takeMod(id) {
-    if (!G || G.state !== 'reward' || !MODS[id] || hasMod(id)) return false;
-    G.modsHave.push(id);
-    if (MODS[id].apply) MODS[id].apply(G);
-    SFX('buy');
-
-    finishPlacement(false);
-    return true;
-  }
-  function finishPlacement(evolved) {
-    if (G.stallBuy) return; // bought at the stall: the stall stays open
-    G.placing = null;
-    G.picksLeft = Math.max(0, (G.picksLeft || 1) - 1);
-    G.state = 'placing-done';
-    showUI();
-    if (G.picksLeft > 0) {
-      setTimeout(() => { if (G && G.state === 'placing-done') openReward(); }, evolved ? 1500 : 380);
-      return;
-    }
-    if (G.tut && G.wave === 1) { coach('Good. <b>Next wave incoming.</b>', 3); finishTutorial(); } else hideCoach();
-    setTimeout(() => { if (G && G.state === 'placing-done') startWave(); }, evolved ? 1700 : 450);
-  }
+  // everything is placed by autoPlace (stall buys, events), which keeps the stall open and clears G.placing itself
+  function finishPlacement() { if (!G.stallBuy) G.placing = null; }
 
   function evolvePart(p, w) {
     const evo = EVO[p.type];
@@ -4694,7 +4809,7 @@
   const DANGER_RGB = '201,52,42';
   function dangerList() {
     if (G.state === 'playing') return G.plan.pushes.filter(incoming).map((p) => ({ dir: p.dir, live: true, boss: p.boss, fade: G.waveT < p.t ? 1 : clamp(1 - (G.waveT - p.t) / (p.types.length * 0.22 + 4), 0, 1) }));
-    if ((G.state === 'reward' || G.state === 'placing') && G.plan) return G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), live: false }));
+    if (G.state === 'reward' && G.plan) return G.plan.dirs.map((n) => ({ dir: DIRS.find((d) => d.name === n), live: false }));
     return [];
   }
   function drawDangerWedges() {
@@ -4741,34 +4856,7 @@
     });
   }
   // each part's coverage: a short soft fan (shields: a shimmering energy arc)
-  // while placing: a gold ghost of the new part's cone at every slot it could go, so you see what each choice covers
-  function drawGhostCones() {
-    if (G.state !== 'placing' || !G.placing) return;
-    const d = PARTS[G.placing];
-    if (!d || d.field || !d.range || !d.arc || G.placing === 'shield') return;
-    const st = stats({ type: G.placing, lvl: 1 });
-    const r = Math.min(st.range, 230);
-    const pulse = 0.5 + Math.sin(G.t * 4) * 0.2;
-    G.slots.forEach((slot, i) => {
-      const act = placeAction(i);
-      if (act !== 'add' && act !== 'replace') return;
-      const pos = slotWorld(i);
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y);
-      ctx.arc(pos.x, pos.y, r, pos.a - st.arc, pos.a + st.arc);
-      ctx.closePath();
-      ctx.fillStyle = `rgba(255,214,107,${0.07 * pulse})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255,214,107,${0.55 * pulse})`;
-      ctx.lineWidth = 2 * wtx();
-      ctx.setLineDash([5, 6]);
-      ctx.stroke();
-      ctx.restore();
-    });
-  }
   function drawCones() {
-    drawGhostCones();
     G.slots.forEach((slot, i) => {
       const p = slot.part;
       if (!p || !PARTS[p.type].range) return;
@@ -5074,15 +5162,6 @@
     }
   }
   function drawField() {
-    const placingField = G.state === 'placing' && PARTS[G.placing] && PARTS[G.placing].field;
-    if (placingField) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(255,214,110,0.08)';
-      ctx.beginPath(); ctx.arc(0, 0, FIELD_MAX_R, 0, TAU); ctx.arc(0, 0, SLOT_R + 50, 0, TAU, true); ctx.fill('evenodd');
-      ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -G.t * 30;
-      [SLOT_R + 50, FIELD_MAX_R].forEach((r) => { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); });
-      ctx.restore();
-    }
     // linked Pylons: a faint humming line shows where the lightning fence runs
     const pyl = G.field.filter((f) => f.type === 'pylon');
     if (pyl.length > 1) {
@@ -5103,10 +5182,6 @@
       ctx.translate(f.x, f.y);
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(4, 8, f.type === 'barricade' ? 40 : 16, f.type === 'barricade' ? 12 : 6, 0, 0, TAU); ctx.fill();
-      if (placingField && f.type === G.placing && f.lvl < 3) {
-        ctx.strokeStyle = P.good; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(0, 0, 30 + Math.sin(G.t * 7) * 4, 0, TAU); ctx.stroke();
-      }
       if (f.lvl >= 3) evoAura(f);
       const pop = f.anim < 1 ? 0.6 + Math.sin(f.anim * Math.PI) * 0.5 + f.anim * 0.4 : 1;
       ctx.scale(pop, pop);
@@ -5416,7 +5491,6 @@
   function drawSlot(i) {
     const s = G.slots[i];
     const pos = slotWorld(i);
-    const act = G.state === 'placing' ? placeAction(i) : null;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     if (!s.open) {
@@ -5434,12 +5508,6 @@
       ctx.strokeStyle = P.gold; ctx.lineWidth = 3; ctx.globalAlpha = s.unlockAnim / 1.2;
       ctx.beginPath(); ctx.arc(0, 0, 20 + (1.2 - s.unlockAnim) * 30, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (act) {
-      const pulse = 25 + Math.sin(G.t * 7) * 4;
-      ctx.beginPath(); ctx.arc(0, 0, pulse, 0, TAU);
-      ctx.fillStyle = act === 'upgrade' ? 'rgba(143,227,168,0.28)' : 'rgba(255,226,138,0.28)'; ctx.fill();
-      ctx.strokeStyle = act === 'upgrade' ? P.good : P.gold; ctx.lineWidth = 3; ctx.stroke();
-    }
     if (s.part && s.part.lvl >= 3) evoAura(s.part);
     ctx.save();
     ctx.rotate(pos.a);
@@ -5448,26 +5516,8 @@
     const p = s.part;
     if (!p) {
       ctx.setLineDash([3, 4]);
-      ctx.strokeStyle = act ? P.gold : P.soft; ctx.lineWidth = 2;
+      ctx.strokeStyle = P.soft; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-      if (act) { ctx.fillStyle = P.gold; ctx.font = "700 21px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, 1); }
-      // placing preview: would this slot form a neighbour link?
-      if (act === 'add') {
-        const names = [];
-        nb(i).forEach((j) => { const q = G.slots[j].part; const ln = q && linkOf(G.placing, q.type); if (ln && !names.includes(ln.name)) names.push(ln.name); });
-        if (names.length) {
-          const ox = Math.cos(pos.a) * 44;
-          const oy = Math.sin(pos.a) * 44;
-          ctx.font = `700 ${Math.round(13 * wtx())}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          const label = `LINK · ${names.join(' + ')}`;
-          const w = ctx.measureText(label).width + 12;
-          const bh = 20 * wtx();
-          ctx.fillStyle = 'rgba(30,26,23,0.85)';
-          ctx.fillRect(ox - w / 2, oy - bh / 2, w, bh);
-          ctx.strokeStyle = P.cool; ctx.lineWidth = 1.5; ctx.strokeRect(ox - w / 2, oy - bh / 2, w, bh);
-          ctx.fillStyle = P.cool; ctx.fillText(label, ox, oy + 1);
-        }
-      }
       ctx.restore();
       return;
     }
@@ -5480,12 +5530,6 @@
     // level pips
     if (p.lvl >= 3) drawStar(0, -26, 6.5);
     else for (let k = 0; k < p.lvl; k++) { ctx.beginPath(); ctx.arc(-3 * (p.lvl - 1) + k * 6, -24, 2.6, 0, TAU); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke(); }
-    if (act) {
-      ctx.font = `700 ${Math.round(14 * wtx())}px 'Big Shoulders Stencil Display', sans-serif`; ctx.textAlign = 'center';
-      ctx.lineWidth = 3; ctx.strokeStyle = P.outline;
-      const label = act === 'upgrade' ? (p.lvl === 2 ? '★ EVOLVE' : 'UPGRADE') : 'REPLACE';
-      ctx.strokeText(label, 0, 38); ctx.fillStyle = act === 'upgrade' ? P.good : P.gold; ctx.fillText(label, 0, 38);
-    }
     ctx.restore();
   }
   function drawEnemies() {
@@ -5893,7 +5937,7 @@
     if (!SHOW_LANES) return;
     let list = [];
     if (G.state === 'playing') list = G.plan.pushes.filter(incoming).map((p) => ({ a: p.dir.ang, label: p.boss ? 'BOSS' : '', big: p.boss }));
-    else if ((G.state === 'reward' || G.state === 'placing') && G.plan) {
+    else if (G.state === 'reward' && G.plan) {
       G.plan.dirs.forEach((n) => {
         const d = DIRS.find((q) => q.name === n);
         const order = G.plan.pushes.map((p, k) => (p.dir.name === n ? (p.boss ? 'B' : String(k + 1)) : null)).filter(Boolean);
@@ -5902,7 +5946,7 @@
     }
     if (!list.length) return;
     const c = viewCenter();
-    let bottomPad = G.state === 'reward' ? 300 : (G.state === 'placing' ? 110 : 48);
+    let bottomPad = G.state === 'reward' ? 300 : 48;
     if (G.state === 'reward') { // keep the arrows above the card panel (it is taller on phones)
       const top = rewardTop;
       if (top > 0 && top < H) bottomPad = clamp(H - top + 34, 120, H - c.y - 50);
@@ -6265,6 +6309,7 @@
     if (G.state === 'playing') drawCombo();
     drawBossIntro();
     if (G.state === 'playing') drawPurse();
+    if (G.tut && G.state === 'reward') tutPlace();
     drawFever();
     ghostHud();
     if (live) { // test readout, so the phone's frame rate can be reported back
@@ -6421,10 +6466,9 @@
     $('hud').classList.toggle('hidden', !(st === 'playing' || st === 'placing-done'));
     document.body.classList.toggle('in-play', st === 'playing' || st === 'placing-done');
     $('reward').classList.toggle('hidden', st !== 'reward');
-    $('place').classList.toggle('hidden', st !== 'placing');
     $('endscreen').classList.toggle('hidden', st !== 'over' && st !== 'won');
     $('pause').classList.toggle('hidden', st !== 'paused');
-    $('btn-menu-mid').classList.toggle('hidden', st !== 'reward' && st !== 'placing');
+    $('btn-menu-mid').classList.toggle('hidden', st !== 'reward');
   }
   // tree-picker portraits: each chip shows that tree from above (cached per tree)
   // each rig's signature colour (matches its trim); a theme can set RIGS.<id>.tint instead
@@ -6509,7 +6553,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-10';
+  const NEWS_VER = 'tc-2026-12-11';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6519,7 +6563,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Targets come to you.</b> Gold targets and 1-2-3-4 now sit in a ring by the tree, with a dotted line to whoever they're for. One thumb reaches them all.</li><li><b>Fewer words</b> flying about.</li><li><b>The music keeps going</b> between waves.</li></ul>`;
+      <ul><li><b>A new first run.</b> It shows you one thing at a time, with a finger. Replay it from How to play.</li><li><b>Targets come to you.</b> Gold targets and 1-2-3-4 sit in a ring by the tree.</li><li><b>The music keeps going</b> between waves.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -6783,12 +6827,8 @@
     unlockAudio();
     if (ev.pointerType === 'touch' && rhythmKeys && !inputChosen) { rhythmKeys = false; try { syncInputBtn(); } catch (e) { /* menu not built yet */ } }
     if (!G) return;
-    if (dioLive()) ev = dioEv(ev);
-    if (G.state === 'placing' && PARTS[G.placing].field) {
-      const c = viewCenter();
-      if (!fieldPlace((ev.clientX - c.x) / VS(), (ev.clientY - c.y) / VS())) SFX('click');
-      return;
-    }
+    let pev = ev; // 3D: rhythm targets are drawn on top of the raised canopy, so they're looked for on the page first
+    if (dioLive()) { pev = dioEv(ev, true); ev = dioEv(ev); }
     if (G.state === 'reward') { // inspect a part on the rig
       const i = slotUnderScreen(ev.clientX, ev.clientY);
       const p = i >= 0 && G.slots[i].part;
@@ -6802,17 +6842,12 @@
       }
       return;
     }
-    if (G.state === 'placing') {
-      const i = slotUnderScreen(ev.clientX, ev.clientY);
-      if (i >= 0 && !placeAt(i)) SFX('click');
-      return;
-    }
     if (G.state !== 'playing') return;
-    const sqn = seqAtScreen(ev.clientX, ev.clientY);
+    const sqn = seqAtScreen(pev.clientX, pev.clientY) || seqAtScreen(ev.clientX, ev.clientY);
     if (sqn) { hitSeq(sqn); return; }
-    const pick = dropAtScreen(ev.clientX, ev.clientY);
+    const pick = dropAtScreen(pev.clientX, pev.clientY) || dropAtScreen(ev.clientX, ev.clientY);
     if (pick) { grabDrop(pick); return; }
-    const wk = weakAtScreen(ev.clientX, ev.clientY);
+    const wk = weakAtScreen(pev.clientX, pev.clientY) || weakAtScreen(ev.clientX, ev.clientY);
     if (wk) { hitWeak(wk); return; }
     const shb = shellAtScreen(ev.clientX, ev.clientY);
     if (shb) { crackShell(shb, true); return; }
@@ -6872,7 +6907,7 @@
   try { window.RigMusic.onClockShift = moveRhythm; } catch (e) { /* no music */ }
   function togglePause() {
     // the menu opens mid-wave and between waves (card pick / placing); Resume goes back to the same screen
-    if (G.state === 'playing' || G.state === 'reward' || G.state === 'placing') { G.prePause = G.state; G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = G.prePause || 'playing'; G.prePause = null; if (G.state === 'playing') shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
+    if (G.state === 'playing' || G.state === 'reward') { G.prePause = G.state; G.state = 'paused'; G.pauseRT = RT(); hideCoach(); pauseInfo(); showUI(); } else if (G.state === 'paused') { G.state = G.prePause || 'playing'; G.prePause = null; if (G.state === 'playing') shiftRhythm(RT() - (G.pauseRT || RT())); showUI(); }
   }
 
   // ---- Buttons -----------------------------------------------------------------------------------------------
@@ -7022,18 +7057,14 @@
   $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
   $('btn-again').onclick = () => { SFX('click'); newGame(); startWave(); };
   $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
-  // Back: return to the same cards (the pick is NOT used up)
-  $('btn-skip').onclick = () => { if (!G || G.state !== 'placing') return; SFX('click'); G.placing = null; openReward(true); };
-  // Skip on the card screen: pass on this pick for a little ore
+  // "Next wave →" at the stall, "To the stall →" in the workshop
   $('btn-pass').onclick = () => {
     if (G && G.workshop) { SFX('click'); workshopDone(); return; }
-    if (G && G.stall) { SFX('click'); stallDone(); return; }
-    if (!G || G.state !== 'reward' || G.tut) return;
-    SFX('buy');
-    gainOre(15);
-    addText(0, -HULL_R - 40, '+15 ORE', P.gold, 18);
-    finishPlacement(false);
+    if (G && G.stall) { SFX('click'); stallDone(); }
   };
+  // the first run: "Skip" in the prompt, and "Replay tutorial" in How to play
+  $('coach').addEventListener('click', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('.tut-skip')) skipTutorial(); });
+  $('btn-tut').onclick = () => { unlockAudio(); SFX('click'); tutReplay = true; newGame(); startWave(); };
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-menu-mid').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
@@ -7086,5 +7117,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, forceEvent: (k) => { G.forceEv = k; }, takeMod, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, beginPlacing, openReward, placeAction, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, forceEvent: (k) => { G.forceEv = k; }, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, openReward, placeAction, skipTutorial, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
 })();
