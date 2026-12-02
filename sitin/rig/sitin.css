@@ -95,7 +95,8 @@ h1.logo span { color: #3F7A3A; }
 
 /* the stall's special of the day (40% off) */
 .reward-card .tag.special { left: 8px; right: auto; background: #D9483B; color: #FFFFFF; transform: rotate(-4deg); z-index: 3; }
-.reward-card .tag.special ~ .tag[class="tag"] { display: none; } /* the red ribbon says enough; a NEW tag beside it would overlap on a phone */
+.reward-card .tag.special ~ .tag[class="tag"], .reward-card .tag.special ~ .tag.pick, .reward-card .tag.special ~ .tag.field { display: none; } /* the red ribbon sits top-left; NEW / the tree's pick / FIELD beside it would overlap */
+@media (max-width: 640px) { .reward-card .tag.special { font-size: 0.62rem; padding: 2px 5px; left: 4px; letter-spacing: 0.03em; } } /* fits beside an LV tag on a phone card */
 
 /* the first run: one big handwritten prompt (with a small Skip), gold outlines on what to tap, the rest greyed out */
 .coach.tut { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px; background: #FFFDF4; color: #23264D;

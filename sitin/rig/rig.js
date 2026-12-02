@@ -717,19 +717,44 @@
   let vc = null;
   const viewCenter = () => (vc && performance.now() - camT < 250 ? vc : viewTarget()); // no frames lately (hidden tab, bot runs): no glide
   // in-world text keeps a readable size when the view is zoomed out (phones)
-  // camZ: the camera zooms in on the rig while you place a part (phones get big, easy slot targets)
+  // camZ: phones (portrait) get a closer camera, so the tree and the people are bigger (the user asked, build #6).
+  // It eases back out, never past the old view, to keep the nearest person and everyone wearing a gold target on
+  // screen, so a tap target never sits off the edge. Out quickly, back in slowly after a second's calm.
   let camZ = 1;
   let camT = 0;
   let vcW = 0, vcH = 0;
+  let zoomHold = 0;
   const VS = () => S * camZ;
+  const zoomIn = () => (W < 640 && H > W * 1.2 ? 1.4 : 1);
+  function camWant() {
+    const zi = zoomIn();
+    if (zi === 1 || !G || G.state === 'title') return 1;
+    if (G.state !== 'playing' || !G.enemies) return zi;
+    const c = viewTarget();
+    const fit = (x, y, m) => { // the most zoom that still shows (x, y) with m px to spare
+      let z = zi;
+      if (x) z = Math.min(z, (W / 2 - m) / (Math.abs(x) * S));
+      if (y < 0) z = Math.min(z, (c.y - m) / (-y * S)); else if (y > 0) z = Math.min(z, (H - c.y - m) / (y * S));
+      return z;
+    };
+    let z = zi; let near = null; let nd = Infinity;
+    G.enemies.forEach((e) => { if (e.hp <= 0 || e.under || e.d.egg) return; const d = Math.hypot(e.x, e.y); if (d < nd) { nd = d; near = e; } });
+    if (near && fit(near.x, near.y, 20) >= 1) z = Math.min(z, fit(near.x, near.y, 60)); // (only someone the old view would show)
+    (G.weak || []).forEach((w) => { if (w.e && w.e.hp > 0) z = Math.min(z, fit(w.e.x, w.e.y, 50)); });
+    return clamp(z, 1, zi);
+  }
+  function stepZoom(dt) { // in game time, so bot runs see the same camera a player does
+    const want = camWant();
+    if (want < camZ - 0.005) { camZ += (want - camZ) * Math.min(1, dt * 4); zoomHold = 1; }
+    else { zoomHold = Math.max(0, zoomHold - dt); if (zoomHold <= 0) camZ += (want - camZ) * Math.min(1, dt * 1.2); }
+    if (Math.abs(want - camZ) < 0.002) camZ = want;
+  }
   function updateCam() {
     const now = performance.now();
     const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
     const stale = !camT || now - camT > 250;
     camT = now;
-    const want = 1;
-    camZ += (want - camZ) * Math.min(1, dt * 7);
-    if (Math.abs(want - camZ) < 0.002) camZ = want;
+    if (!G || G.state === 'title') camZ = 1; // (the zoom itself steps with the game, in stepZoom)
     const tg = viewTarget();
     if (!vc || stale || !G || G.state === 'title' || vcW !== W || vcH !== H) { vc = tg; vcW = W; vcH = H; return; }
     const k = 1 - Math.exp(-dt * 7);
@@ -774,7 +799,7 @@
     } catch (e) { return { x: 0, y: -DIO_LIFT(), s: 1 }; }
   }
   function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk (the lamp casts its shadow)
-    const R = 215, k = VS() * dpr, px = Math.ceil(R * 2 * k);
+    const R = 215, k = S * zoomIn() * dpr, px = Math.ceil(R * 2 * k); // sized for the closest zoom, so it isn't re-made as the camera eases
     if (!dioR) dioR = document.createElement('canvas');
     if (dioR.width !== px) { dioR.width = px; dioR.height = px; }
     const g = dioR.getContext('2d');
@@ -2802,6 +2827,7 @@
   }
   // is this person actually on the screen (a margin inside the edges)? Gold targets never go to someone you can't see
   function onScreen(e, m = 30) { const p = toScreen(e.x, e.y); return p.x > m && p.x < W - m && p.y > m && p.y < H - m; }
+  function onScreenZ(e, m, z) { const c = viewTarget(); const v = S * z; const x = c.x + e.x * v, y = c.y + e.y * v; return x > m && x < W - m && y > m && y < H - m; } // on screen at zoom z
   // one thing per beat: a new gold target or tree ring moves on to the next beat nobody else is landing on
   // (the user: "impossible to hit everything right because multiple things appear")
   function freeBeat(at) {
@@ -2836,7 +2862,12 @@
   const chartUnit = () => { const bl = beatLenS(); return bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); };
   const chartLead = () => Math.max(1.1, chartUnit() * 3);
   function chartPool() {
-    return G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e) && !G.weak.some((w) => w.e === e));
+    const all = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e) && !G.weak.some((w) => w.e === e));
+    // phones zoom in: targets go to people inside the close view first, so the camera isn't pulled back to far-off ones
+    // (only when nobody is that close does a target go further out, and the camera pulls back to show it)
+    const zi = zoomIn(); if (zi === 1) return all;
+    const close = all.filter((e) => onScreenZ(e, 40, zi));
+    return close.length ? close : all;
   }
   function updateChart() {
     if (G.tut && !G.tut.free) return;
@@ -3781,6 +3812,7 @@
   try { const v = localStorage.getItem('sitin_fx'); calmFx = v ? v === 'calm' : !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { /* full */ }
   function update(dt) {
     if (!G || (G.state === 'playing' && !G.plan)) return; // a run that hasn't started its first wave yet
+    stepZoom(dt);
     if (G.bossIntro) { G.bossIntro.t -= dt; if (G.bossIntro.t <= 0) G.bossIntro = null; }
     // hit-stop: the whole fight freezes for a beat on big moments
     tapRT = null;
@@ -5044,11 +5076,11 @@
     for (let i = 0; i < 40; i++) { const a = rnd() * TAU; const r = 90 + rnd() * 70; g.save(); g.translate(Math.cos(a) * r, Math.sin(a) * r); g.rotate(rnd() * TAU); g.fillStyle = rnd() < 0.5 ? 'rgba(156,194,122,0.55)' : 'rgba(217,170,80,0.45)'; g.beginPath(); g.ellipse(0, 0, 5, 2.4, 0, 0, TAU); g.fill(); g.restore(); }
   }
   function groundTexture() {
-    const key = `${Math.round(spawnR)}|${S.toFixed(3)}|${siteNow}`;
+    const key = `${Math.round(spawnR)}|${S.toFixed(3)}|${zoomIn()}|${siteNow}`;
     const site = SITES[siteNow] || SITES.quarry;
     if (groundCache && groundCache.key === key) return groundCache;
     const R = Math.ceil(Math.max(spawnR, viewR));
-    const px = Math.min(2800, Math.ceil(2 * R * S));
+    const px = Math.min(2800, Math.ceil(2 * R * S * zoomIn())); // sharp at the closest zoom
     const k = px / (2 * R);
     const c = document.createElement('canvas');
     c.width = px;
@@ -7749,5 +7781,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, stallRestock, restockPrice, LOOKS, forceEvent: (k) => { G.forceEv = k; }, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, openReward, placeAction, skipTutorial, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
+  window.RIG = { get G() { return G; }, setCamZ: (z) => { camZ = z; camT = performance.now(); }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, stallRestock, restockPrice, LOOKS, forceEvent: (k) => { G.forceEv = k; }, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, openReward, placeAction, skipTutorial, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
 })();
