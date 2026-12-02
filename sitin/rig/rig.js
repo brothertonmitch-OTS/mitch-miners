@@ -20,7 +20,9 @@
   const SFX_GAP = 0.085;
   // automatic sounds that play along with the song instead (see RigMusic.tick); the player's own taps stay instant
   const ON_BEAT = { shoot: 'pluck', shotgun: 'pluck', railgun: 'pluck', cryo: 'pluck', zap: 'block', explode: 'thud', hit: 'tap' };
+  let skipping = false; // practice: the waves before the chosen one are being played in fast-forward (silent, nothing saved)
   const SFX = (name, ...args) => {
+    if (skipping) return;
     if (ON_BEAT[name]) { try { if (window.RigMusic.tick(ON_BEAT[name])) return; } catch (e) { /* plain sound */ } }
     const t = performance.now() / 1000;
     if (sfxLast[name] && t - sfxLast[name] < SFX_GAP) return;
@@ -29,6 +31,7 @@
   };
   // combat/boss waves play a random track from rig/music.js (beat-synced); menus use the classic menu tune
   const music = (mode) => {
+    if (skipping) return;
     try {
       if (window.RigMusic && (mode === 'combat' || mode === 'boss')) { if (window.RigMusic.playing() && window.RigMusic.kind() === mode) return; window.RigMusic.start(mode); } // same kind of wave: carry on with the same song
       else if (window.RigMusic) window.RigMusic.stop(mode);
@@ -538,7 +541,7 @@
     s.choice = RIGS[s.choice] && s.rigs.includes(s.choice) ? s.choice : 'prospector';
     return s;
   }
-  function writeSave(s) { try { localStorage.setItem('sitin_save', JSON.stringify(s)); } catch (e) { /* fine */ } }
+  function writeSave(s) { if (G && G.practice) return; try { localStorage.setItem('sitin_save', JSON.stringify(s)); } catch (e) { /* fine */ } } // practice runs save nothing
 
   // ---- Enemies -----------------------------------------------------------------------
   const ENEMIES = {
@@ -3902,6 +3905,7 @@
   }
   function teachOnce(key, html) {
     if (G && G.tut) return; // the first run teaches these itself
+    if (skipping) return;
     let done = false;
     try { done = localStorage.getItem(key) === '1'; } catch (e) { done = true; }
     if (done || !tipOk()) return;
@@ -3946,10 +3950,10 @@
     music('menu');
     SFX(won ? 'levelUp' : 'gameOver');
     hideCoach();
-    $('end-kicker').textContent = won ? `ALL ${WAVES} WAVES CLEARED` : `${G.endless ? 'ENDLESS · ' : ''}CUT DOWN ON WAVE ${G.wave}`;
+    $('end-kicker').textContent = (G.practice ? `PRACTICE FROM WAVE ${G.practice} · ` : '') + (won ? `ALL ${WAVES} WAVES CLEARED` : `${G.endless ? 'ENDLESS · ' : ''}CUT DOWN ON WAVE ${G.wave}`);
     const cleared = won ? WAVES : G.wave - 1;
     $('btn-endless').classList.toggle('hidden', !won);
-    try { if (cleared > (+localStorage.getItem('sitin_best') || 0)) localStorage.setItem('sitin_best', String(cleared)); } catch (e) { /* fine */ }
+    try { if (!G.practice && cleared > (+localStorage.getItem('sitin_best') || 0)) localStorage.setItem('sitin_best', String(cleared)); } catch (e) { /* fine */ }
     $('end-title').textContent = won ? 'THE TREE IS STILL UP' : G.endless ? `STILL UP AT WAVE ${G.wave}` : 'THE TREE CAME DOWN';
     if (won) { unlock('rig', 'golden'); unlock('site', 'magma'); if (G.hz.level >= 1 || loadSave().rec.wins >= 1) unlock('site', 'crystal'); if (G.siteId === 'crystal') unlock('site', 'shaft'); }
     if (won) addScore(1000 + 500 * (G.rig.hp / G.rig.maxHp));
@@ -4199,7 +4203,7 @@
     } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
     if (!ok) return false;
     // the bought thing flies off its card and lands where it went (a branch, the field, or the trunk for a mod)
-    if (from) {
+    if (from && !skipping) {
       const si = G.slots.findIndex((s, j) => s.part && (s.part !== was[j] || s.part.lvl !== wasLv[j]));
       const fi = G.field.findIndex((f, j) => j >= wasF.length || f.lvl !== wasF[j]);
       const fresh = si >= 0 ? G.slots[si].part !== was[si] && G.slots[si].part : fi >= wasF.length ? G.field[fi] : null;
@@ -6745,6 +6749,7 @@
   // Tree's Company: a wave starts with an index card that drops in and gets a red rubber stamp, landing on a beat
   let stampTimer = null;
   function waveStamp(text, sub, kind) {
+    if (skipping) return;
     let el = $('wave-stamp');
     if (!el) { el = document.createElement('div'); el.id = 'wave-stamp'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
     const LAND = 0.5; // seconds into the animation when the stamp hits the card (30% of 1.7 s, see sitin.css)
@@ -6779,6 +6784,7 @@
     stackCoach();
   }
   function unlock(kind, id) {
+    if (G && G.practice) return; // practice runs unlock nothing
     const sv = loadSave();
     const list = kind === 'bp' ? sv.bp : kind === 'site' ? sv.sites : sv.rigs;
     if (list.includes(id)) return;
@@ -7442,7 +7448,95 @@
     } catch (e) { /* no audio */ }
     syncSoundBtn();
   };
-  $('btn-start').onclick = () => { unlockAudio(); SFX('click'); newGame(); startWave(); };
+  // ---- Tree's Company: PRACTICE (start at a later wave). The waves before it are played in fast-forward by a stand-in
+  // who plays like a fair human (lets 1 in 5 targets go, taps the rest near the beat, takes the stall every break, shops
+  // evolutions > level-ups > new things), so the tree arrives built up about right. Then you take over with full bark.
+  // Nothing from a practice run is saved (writeSave and the best wave skip it).
+  const startWaveOf = () => { try { return clamp(+localStorage.getItem('sitin_startwave') || 1, 1, WAVES); } catch (e) { return 1; } };
+  function renderStartWave() {
+    const w = startWaveOf();
+    $('sw-n').textContent = `Wave ${w}`;
+    $('sw-desc').innerHTML = w > 1 ? `<b>Practice:</b> the tree plays waves 1–${w - 1} by itself and shops as it goes. Nothing is saved.` : 'From the start, as normal.';
+    $('btn-start').textContent = w > 1 ? `▶ Start at wave ${w}` : '▶ Start run';
+  }
+  function setStartWave(d) { try { localStorage.setItem('sitin_startwave', String(clamp(startWaveOf() + d, 1, WAVES))); } catch (e) { /* fine */ } SFX('click'); renderStartWave(); }
+  $('sw-down').onclick = () => setStartWave(-1);
+  $('sw-up').onclick = () => setStartWave(1);
+  renderStartWave();
+  const gaussR = () => { let u = 0; for (let k = 0; k < 6; k++) u += Math.random(); return (u - 3) / 0.7071; };
+  function practiceRun(to, done) {
+    newGame({ noTut: true });
+    G.tut = null; G.practice = to;
+    const g0 = G;
+    const M = window.RigMusic; const keepNow = M && M.now; const keepTo = M && M.toBeat;
+    let simT = 1000;
+    if (M) { M.now = () => simT; M.toBeat = (lead, every) => { const bl = M.beatLen() * (every || 1); const n = simT + (lead || 0); return Math.ceil(n / bl) * bl - simT; }; }
+    skipping = true;
+    const card = $('skip-card');
+    card.classList.remove('hidden');
+    $('skip-title').textContent = `Skipping to wave ${to}`;
+    $('skip-sub').textContent = `The tree is doing waves 1–${to - 1} without you.`;
+    startWave();
+    const aim = (o, at) => { if (o._bt === undefined) o._bt = Math.random() < 0.8 ? at + gaussR() * 0.12 : null; return o._bt !== null && simT >= o._bt; };
+    const step = () => { // one 30th of a second of the stand-in playing
+      if (G.plan) { const up = G.plan.pushes.find((p) => !p.done && p.t - G.waveT < 1.8); if (up) { G.rig.target = up.dir.ang + Math.PI / 2; G.manualT = G.t; } }
+      G.weak.slice().forEach((w) => { if (w.at != null && aim(w, w.at)) hitWeak(w); });
+      if (G.tb && Math.random() < 0.03) { tapRT = null; G.tb.at = RT(); treeTap(); }
+      if (G.seq) { const n = G.seq.notes[G.seq.i]; if (n && aim(n, n.at)) hitSeq(n); }
+      if (G.rig.hp < G.rig.maxHp * 0.3) G.rig.hp = G.rig.maxHp * 0.3; // the stand-in never loses your run
+      update(1 / 30); simT += 1 / 30;
+    };
+    const shop = () => {
+      const rank = (k) => { if (isMod(k)) return Math.random() < 0.35 ? 1 : 0; const lv = G.slots.map((q) => q.part).filter((q) => q && q.type === k && q.lvl < 3).reduce((m, q) => Math.max(m, q.lvl), 0); return lv === 2 ? 4 : lv === 1 ? 3 : PARTS[k] && PARTS[k].field ? 1.5 : 2; };
+      for (let guard = 0; guard < 10; guard++) {
+        const o = G.stall.items.map((it, i) => ({ it, i, r: rank(it.k) })).filter((q) => !q.it.sold && q.r > 0 && stallRoom(q.it.k) && stallPrice(q.it.k, q.it) <= G.acorns).sort((a, b) => b.r - a.r)[0];
+        if (!o || !buyStall(o.i)) break;
+      }
+    };
+    const finish = () => {
+      skipping = false;
+      if (M) { M.now = keepNow; M.toBeat = keepTo; }
+      document.querySelectorAll('.fly-thing').forEach((el) => el.remove());
+      card.classList.add('hidden');
+      if (G !== g0) return;
+      hideCoach(); flushToasts();
+      G.weak = []; G.tb = null; G.seq = null; G.lastRT = null; G.drops = []; G.fever = 0;
+      G.flops = []; G.fx = []; G.rings = []; G.texts = []; G.decals = []; G.beams = []; G.zaps = []; G.eshots = []; // a clean page for wave `to`
+      G.rig.hp = G.rig.maxHp;
+      G.slots.forEach((q) => { if (q.part) { q.part.anim = 1; q.part.flyNew = false; } });
+      G.field.forEach((f) => { f.anim = 1; f.flyNew = false; });
+      nextWave();
+      if (done) done();
+    };
+    const chunk = () => {
+      if (G !== g0) { skipping = false; if (M) { M.now = keepNow; M.toBeat = keepTo; } card.classList.add('hidden'); return; }
+      const t0 = performance.now();
+      while (performance.now() - t0 < 40) { // ~40 ms at a time, so the page stays alive and the card can count up
+        if (G.state === 'playing' || G.state === 'placing-done') { step(); continue; }
+        if (G.state === 'reward') {
+          G.rig.hp = G.rig.maxHp;
+          const perks = [...document.querySelectorAll('#reward-cards .reward-card.perk')];
+          if (perks.length) { perks[Math.floor(Math.random() * perks.length)].click(); continue; }
+          if (G.fork) { forkPick('stall'); continue; }
+          if (G.event2) { eventPick(Math.floor(Math.random() * G.event2.a.length)); continue; }
+          if (G.workshop) { workshopDone(); continue; }
+          if (G.stall) {
+            shop();
+            if (restockPrice() === 0 && !G.stall.restocks) { stallRestock(); shop(); }
+            if (G.wave >= to - 1) { finish(); return; }
+            stallDone();
+            continue;
+          }
+          update(1 / 30); simT += 1 / 30; continue;
+        }
+        finish(); return; // anything else (shouldn't happen): hand over as it is
+      }
+      $('skip-fill').style.width = `${Math.round(clamp((G.wave - 1 + Math.min(1, G.waveT / Math.max(1, G.waveLen || 30))) / (to - 1), 0, 1) * 100)}%`;
+      setTimeout(chunk, 0);
+    };
+    setTimeout(chunk, 30);
+  }
+  $('btn-start').onclick = () => { unlockAudio(); SFX('click'); const w = startWaveOf(); if (w > 1) { practiceRun(w); return; } newGame(); startWave(); };
   $('btn-again').onclick = () => { SFX('click'); newGame(); startWave(); };
   $('btn-endless').onclick = () => { SFX('click'); if (G && G.state === 'won') keepDigging(); };
   // "Next wave →" at the stall, "To the stall →" in the workshop
@@ -7495,7 +7589,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     if (G) watchDio(now - last);
     last = now;
-    if (G && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {
+    if (G && !skipping && G.state !== 'paused' && G.state !== 'over' && G.state !== 'won') {
       update(dt);
     }
     render();
