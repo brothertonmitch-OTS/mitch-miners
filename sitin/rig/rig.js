@@ -2827,8 +2827,12 @@
   const CHART = [
     ['x.x.x.x.', 'x.x.x.T.', 'x...x.x.', 'x.x.x...'],
     ['x.x.xxx.', 'xx.x.xT.', 'x.xxx.x.', 'x.x.x.xT'],
-    ['xxx.x.x.', 'x.xxxxT.', 'xx.xxx..', 'x.xxx.xT']
+    ['xxx.x.x.', 'x.xxxxT.', 'xx.xxx..', 'x.xxx.xT'],
+    ['xxxxx.x.', 'xx.xxxxT', 'x.xxxxx.', 'xxx.xxxT'] // the last waves: the user asked for more tapping the further you get
   ];
+  // how far into the late waves the run is: 0 up to wave 7, 1 by the last wave. Late waves ask for more tapping and
+  // pay it back: busier phrases, a 4th target allowed, and the tree leans harder on drive (slower untapped, faster tapped).
+  const lateT = () => clamp((Math.min(G.wave, WAVES) - 7) / (WAVES - 7), 0, 1);
   const chartUnit = () => { const bl = beatLenS(); return bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); };
   const chartLead = () => Math.max(1.1, chartUnit() * 3);
   function chartPool() {
@@ -2842,7 +2846,7 @@
     // plan the next phrase in time for its first count-in (none while a 1-2-3-4 is up or about to start)
     if (rn >= c.next - chartLead() - 0.3) {
       const soon = G.seq || (G.rhT !== undefined && G.rhT < u * 8); // one quiet phrase lets the 1-2-3-4 in
-      const lv = clamp((G.wave >= 10 ? 2 : G.wave >= 5 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 2);
+      const lv = clamp((G.wave >= 12 ? 3 : G.wave >= 9 ? 2 : G.wave >= 5 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 3);
       const pool = CHART.slice(0, lv + 1).flat();
       const pat = soon ? '........' : pool[Math.floor(Math.random() * pool.length)];
       for (let i = 0; i < 8; i++) if (pat[i] !== '.') c.q.push({ at: c.next + i * u, tree: pat[i] === 'T' });
@@ -2854,7 +2858,7 @@
       if (n.at - rn < 0.45 || G.seq) return false;
       const treeNote = () => { if (!G.tb && G.slots.some((q) => q.part)) G.tb = { t0: rn, at: n.at }; return false; };
       if (n.tree) return treeNote();
-      if (G.weak.length >= 3) return false;
+      if (G.weak.length >= (G.wave >= 8 ? 4 : 3)) return false;
       const pool = chartPool();
       if (!pool.length) return treeNote(); // nobody in reach: the beat goes to the tree, so the rhythm never drops out
       // every now and again a target sits out on the person instead of the ring: reach out and tap them (the user asked
@@ -2871,9 +2875,10 @@
     const L = Math.max(0.3, at - RT()) / wp;
     G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, end: at + RH.ok() + 0.08, chart: true, reach: !!reach, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
-  // DRIVE: good taps wind the tree up. It throws at 95% with nobody tapping and up to 150% at full drive; every good
+  // DRIVE: good taps wind the tree up. It throws at 95% with nobody tapping and up to 150% at full drive (85% and 190%
+  // by the last wave: lateT); every good
   // tap also sets off a volley from everything that throws. A meter of leaves round the canopy shows it.
-  const driveRate = () => (GROOVE ? 0.95 + 0.55 * (G.drive || 0) : 1);
+  const driveRate = () => (GROOVE ? 0.95 - 0.1 * lateT() + (0.55 + 0.45 * lateT()) * (G.drive || 0) : 1);
   function driveTap(perfect) {
     if (!GROOVE) return;
     G.drive = Math.min(1, (G.drive || 0) + (perfect ? 0.16 : 0.1));
@@ -7600,7 +7605,12 @@
     startWave();
     const aim = (o, at) => { if (o._bt === undefined) o._bt = Math.random() < 0.8 ? at + gaussR() * 0.12 : null; return o._bt !== null && simT >= o._bt; };
     const step = () => { // one 30th of a second of the stand-in playing
-      if (G.plan) { const up = G.plan.pushes.find((p) => !p.done && p.t - G.waveT < 1.8); if (up) { G.rig.target = up.dir.ang + Math.PI / 2; G.manualT = G.t; } }
+      if (G.plan) { // faces each pack as it comes, and otherwise whoever is closest, like a player would
+        const up = G.plan.pushes.find((p) => !p.done && p.t - G.waveT < 1.8);
+        if (up) { G.rig.target = up.dir.ang + Math.PI / 2; G.manualT = G.t; }
+        else { const e = G.enemies.filter((q) => q.hp > 0).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]; if (e) G.rig.target = Math.atan2(e.y, e.x) + Math.PI / 2; }
+      }
+      if (G.drops && G.drops.length && Math.random() < 0.04) grabDrop(G.drops[0]); // and picks up acorns now and then
       G.weak.slice().forEach((w) => { if (w.at != null && aim(w, w.at)) hitWeak(w); });
       if (G.tb && Math.random() < 0.03) { tapRT = null; G.tb.at = RT(); treeTap(); }
       if (G.seq) { const n = G.seq.notes[G.seq.i]; if (n && aim(n, n.at)) hitSeq(n); }
