@@ -705,7 +705,7 @@
     if (!G || G.state === 'title') return W >= 900 ? { x: W * 0.7, y: H / 2 } : { x: W / 2, y: H * 0.6 };
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
     if (up && rewardTop > 0 && rewardTop < H / 2 + 150) return { x: W / 2, y: Math.max(H * 0.2, rewardTop / 2 + 12) };
-    return { x: W / 2, y: H / 2 - up };
+    return { x: W / 2, y: (H > W * 1.3 && !up ? H * 0.56 : H / 2) - up };
   }
   // in-world text keeps a readable size when the view is zoomed out (phones)
   // camZ: the camera zooms in on the rig while you place a part (phones get big, easy slot targets)
@@ -819,7 +819,7 @@
     G.mix = null;
     MIX.forEach((m) => { if (n >= m.n) G.mix = m; });
     if (announce && G.mix && G.mix !== before) {
-      addText(0, -HULL_R - 56, `${G.mix.ico} ${G.mix.name.toUpperCase()}: ${G.mix.txt}`, P.gold, 16);
+      /* (no words: the variety bonus shows in the corner badge) */
       SFX('crit');
     }
   }
@@ -933,7 +933,7 @@
       if (!calmFx) for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU + rand(-0.15, 0.15); const v = rand(300, 460); G.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.26, max: 0.26, col: k % 2 ? '#FFFFFF' : P.gold, kind: 'spark' }); }
     }
     if (x !== undefined && hasMod('nova')) G.enemies.forEach((o) => { if (o.hp > 0 && !o.under && Math.hypot(o.x - x, o.y - y) < 110) hitEnemy(o, rhythmDmg(0.6)); });
-    if (hasMod('medic') && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 3); addText(0, -HULL_R - 22, '+3', P.good, 13); }
+    if (hasMod('medic') && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 3); }
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
     try { window.RigMusic.chime(G.fstreak || 0); } catch (e) { /* no music */ }
@@ -1148,8 +1148,8 @@
     if (c === 'bounty') { gainOre(Math.round(30 * m)); addScore(500 * m); }
     if (c === 'rush') addScore(300 * m);
     if (c === 'clean') { G.rerolls += Math.round(m); addScore(800 * m); }
-    addText(0, -HULL_R - 70, `CONTRACT PAID: ${CONTRACTS[c].reward}`, P.good, 18);
-    if (isRig('contractor')) { G.repN = (G.repN || 0) + 1; addText(0, -HULL_R - 92, `REPUTATION ${G.repN}: parts +${G.repN * 6}% damage`, P.gold, 15); }
+    addText(0, -HULL_R - 70, 'DARE DONE', P.good, 18);
+    if (isRig('contractor')) G.repN = (G.repN || 0) + 1;
     if (hasPerk('hazardpay')) { G.bonusPick += 1; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); }
     SFX('buy');
   }
@@ -1274,12 +1274,12 @@
     if (G.combo >= 25) unlock('bp', 'flame');
     G.comboPop = 1;
     G.bestCombo = Math.max(G.bestCombo, G.combo);
-    if (hasPerk('bloodrush') && G.combo % 10 === 0 && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 8); addText(0, -HULL_R - 22, '+8', P.good, 13); }
+    if (hasPerk('bloodrush') && G.combo % 10 === 0 && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 8); }
     if (G.combo % 25 === 0) {
       const ore = Math.min(15, G.combo / 5);
       gainOre(ore);
       addScore(G.combo * 4);
-      addText(0, -HULL_R - 70, `×${G.combo}  +${ore} ore`, P.gold, 18);
+
       SFX('crit');
     }
   }
@@ -1322,7 +1322,7 @@
     if (hasPerk('motherlode') && G.kills % 8 === 0) {
       gainOre(8);
       addScore(150);
-      addText(e.x, e.y - 24, '⛏ NUGGET +8 ore', P.gold, 14);
+
       sparks(e.x, e.y, 8, P.gold);
     }
     if (e.d.boss) G.bossKills++;
@@ -1346,7 +1346,7 @@
       else if (roll === 1) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); msg = 'hull repaired 15%'; }
       else if (roll === 2) { G.rerolls++; msg = '+1 reroll'; }
       else { addScore(400); msg = '+400 score'; }
-      addText(e.x, e.y - 30, `📦 ${msg}`, P.gold, 17);
+      addText(e.x, e.y - 30, msg, P.gold, 15);
       G.rings.push({ x: e.x, y: e.y, r: 8, maxR: 80, life: 0.4, max: 0.4, col: P.gold });
       SFX('buy');
     }
@@ -1355,7 +1355,7 @@
       unlock('bp', 'grav');
       for (let k = 0; k < 14; k++) { const a = rand(0, TAU); const v = rand(80, 220); G.ore.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, rot: rand(0, TAU) }); }
       addScore(300);
-      banner('GOBLIN CAUGHT +14 ORE', 'good');
+      banner('CAUGHT THE THIEF', 'good');
       G.zoomPunch = 0.05;
       SFX('levelUp');
     }
@@ -1603,7 +1603,7 @@
             const heal = p.lvl >= 3 ? 12 : 5 * p.lvl;
             G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + heal);
             p.fireT = 0.3;
-            addText(0, -HULL_R - 22, `+${heal}`, P.good, 13);
+
             G.zaps.push({ pts: [{ x: pos.x, y: pos.y }, { x: 0, y: 0 }], life: 0.3, max: 0.3, col: P.good, w: 3 });
           }
         }
@@ -1854,7 +1854,7 @@
       if (f.lvl >= 3) { evolved = true; evolvePart(f, { x: f.x, y: f.y }); } else {
         SFX('merge');
         G.rings.push({ x: f.x, y: f.y, r: 10, maxR: 60, life: 0.45, max: 0.45, col: P.gold });
-        addText(f.x, f.y - 30, 'UPGRADED  ●●', P.gold, 15);
+
       }
     } else {
       if (t.act === 'replace') G.field.splice(G.field.indexOf(t.f), 1);
@@ -2030,7 +2030,7 @@
         const a2 = ang + ((e.tdir || 1) * step * 0.9) / Math.max(dist, 1);
         e.x = Math.cos(a2) * rr; e.y = Math.sin(a2) * rr;
         if (Math.random() < 0.3) sparks(e.x, e.y, 1, P.gold);
-        if (leaving && dist >= spawnR) { e.hp = 0; banner('GOBLIN ESCAPED', ''); }
+        if (leaving && dist >= spawnR) { e.hp = 0; banner('THE THIEF GOT AWAY', ''); }
         continue;
       }
       // Quantum Stalker: marks a spot closer in, then teleports there
@@ -2627,7 +2627,7 @@
     };
     grabEffect(d.type, d, w);
     addText(d.x, d.y - 26, `${D.name}${G.grabStreak > 1 ? `  ×${G.grabStreak}` : ''}`, D.col, 17);
-    if (D.txt) addText(d.x, d.y - 8, D.txt, P.label, 12);
+
     SFX(d.type === 'jackpot' ? 'levelUp' : 'buy');
     return true;
   }
@@ -2683,7 +2683,7 @@
     G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: perfect ? 190 : 140, life: 0.4, max: 0.4, col: P.gold });
     sparks(0, 0, perfect ? 18 : 10, P.gold);
     addScore(perfect ? 150 : 70);
-    skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT! THROWING FASTER' : off < 0 ? 'EARLY, BUT FASTER' : 'LATE, BUT FASTER', P.gold);
+    skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT' : off < 0 ? 'EARLY' : 'LATE', P.gold);
     if (perfect) { G.hitStop = Math.max(G.hitStop || 0, 0.05); perfectTap(0, 0); } else feverMiss();
     SFX(perfect ? 'crit' : 'deploy');
     return true;
@@ -2773,13 +2773,31 @@
   }
   // fire-rate factor (COOLANT pickup, tree-beat boost, groove), used where parts count down their cooldown
   const heatRate = (p) => (p.ventT > 0 || G.boostT > 0 ? 1.5 : 1) * (G.fever > 0 ? 1.25 : 1);
+  // Tree's Company: a gold target sits on a ring close around the tree, on the side its person is coming from (a dotted
+  // line points at them), so one thumb near the middle reaches every target and your hand doesn't cover the fight.
+  // If the person is already closer than the ring, the target sits on them. Targets on the same side are spread apart.
+  const TARGET_R = 170;
+  function weakPos(w) {
+    const e = w.e;
+    const d = Math.hypot(e.x, e.y);
+    if (d <= TARGET_R + 10) return { x: e.x + w.ox * 0.5, y: e.y + w.oy * 0.5 };
+    let a = Math.atan2(e.y, e.x);
+    const i = G.weak.indexOf(w);
+    for (let j = 0; j < i; j++) { // keep a little gap between neighbouring targets
+      const o = G.weak[j]; if (Math.hypot(o.e.x, o.e.y) <= TARGET_R + 10) continue;
+      const b = o._a === undefined ? Math.atan2(o.e.y, o.e.x) : o._a;
+      const df = angDiff(a, b); if (Math.abs(df) < 0.5) a = b + (df >= 0 ? 0.5 : -0.5);
+    }
+    w._a = a;
+    return { x: Math.cos(a) * TARGET_R, y: Math.sin(a) * TARGET_R };
+  }
   function weakAtScreen(sx, sy) {
     let best = null;
     let bd = Infinity;
     (G.weak || []).forEach((w) => {
-      const p = toScreen(w.e.x + w.ox, w.e.y + w.oy);
+      const q = weakPos(w); const p = toScreen(q.x, q.y);
       const d = Math.hypot(p.x - sx, p.y - sy);
-      if (d < Math.max(46, w.e.d.r * VS() + 22) && d < bd) { bd = d; best = w; }
+      if (d < 50 && d < bd) { bd = d; best = w; } // a generous, fixed-size hit area: the badge is the same size for everyone
     });
     return best;
   }
@@ -3069,7 +3087,7 @@
     if (G.seq) {
       const sq = G.seq;
       const n = sq.notes[sq.i];
-      if (n && RT() > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; addText(n.x, n.y - 16, 'MISS', P.soft, 13); }
+      if (n && RT() > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; }
       if (sq.i >= sq.notes.length) {
         if (sq.clean) { addText(0, -HULL_R - 70, 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, hasMod('encore') ? 10 : 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
         G.seq = null;
@@ -3085,7 +3103,7 @@
     const first = barAt(1.2); // the 1-2-3-4 starts on the first beat of a bar, like the song's phrases
     const a0 = rand(0, TAU);
     const dir = Math.random() < 0.5 ? 1 : -1;
-    const R = Math.min(viewR * 0.55, 250);
+    const R = TARGET_R; // the same ring as the gold targets, within thumb reach of the tree
     const notes = [];
     for (let k = 0; k < n; k++) {
       const a = a0 + dir * k * 0.85;
@@ -3109,7 +3127,7 @@
     sq.i++;
     if (off > RH.ok()) { // way off the beat: counts as a miss
       n.res = 'miss'; sq.clean = false; feverMiss();
-      addText(n.x, n.y - 16, tapT() < n.at ? 'TOO EARLY' : 'LATE', P.danger, 13); SFX('click');
+      addText(n.x, n.y - 16, tapT() < n.at ? 'EARLY' : 'LATE', P.danger, 13); SFX('click');
       return true;
     }
     const perfect = off <= RH.win();
@@ -3120,7 +3138,7 @@
     sparks(n.x, n.y, perfect ? 12 : 6, P.gold);
     zapNearest(n.x, n.y, rhythmDmg(perfect ? 1.5 : 1), P.gold);
     addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT!' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : RW); // tells you which way to adjust
+    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : RW); // tells you which way to adjust
     if (perfect) perfectTap(n.x, n.y);
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3182,14 +3200,14 @@
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
     const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1);
-    const x = e.x + w.ox;
-    const y = e.y + w.oy;
+    const wp0 = weakPos(w); const x = wp0.x; const y = wp0.y;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
+    if (Math.hypot(e.x - x, e.y - y) > 20) G.zaps.push({ pts: [{ x, y }, { x: e.x, y: e.y }], life: 0.18, max: 0.18, col: P.gold, w: perfect ? 3 : 2 }); // the hit flies out to its person
     sparks(x, y, perfect ? 16 : 9, P.gold);
     if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = perfect ? 0.8 : 0.4; }
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
-    skillOre(perfect ? 3 : 1, x, y, perfect ? `PERFECT!${G.weakStreak > 1 ? ` ×${G.weakStreak}` : ''}` : off < 0 ? 'EARLY' : 'LATE', P.gold);
+    skillOre(perfect ? 3 : 1, x, y, perfect ? 'PERFECT' : off < 0 ? 'EARLY' : 'LATE', P.gold);
     if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
     SFX(perfect ? 'crit' : 'hit');
     return true;
@@ -3211,11 +3229,15 @@
     // weak-spot reticles: an outer ring closes in on the inner one; when they meet it's PERFECT
     G.weak.forEach((w) => {
       const e = w.e;
-      const x = e.x + w.ox;
-      const y = e.y + w.oy;
+      const wq = weakPos(w); const x = wq.x; const y = wq.y;
       const u = w.t / w.life;
       const k = wtx();
-      const r0 = Math.max(24, e.d.r * 0.95) * k * (1 + 0.1 * bp);
+      const r0 = 24 * k * (1 + 0.1 * bp);
+      if (Math.hypot(e.x - x, e.y - y) > 30) { // a dotted line out to the person this target is for
+        ctx.save(); ctx.strokeStyle = 'rgba(201,140,20,0.55)'; ctx.lineWidth = 2 * k; ctx.setLineDash([3 * k, 6 * k]);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(e.x, e.y); ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.strokeStyle = P.gold; ctx.lineWidth = 2.5 * k; ctx.beginPath(); ctx.arc(e.x, e.y, e.d.r * 1.1, 0, TAU); ctx.stroke(); ctx.restore();
+      }
       const wp = SK.weakPerfect();
       const ro = r0 * (1 + 1.6 * Math.max(0, 1 - u / wp));
       const hot = Math.abs(w.t - wp * w.life) <= weakWin(); // white = PERFECT right now (rings meet on the beat)
@@ -3357,7 +3379,7 @@
   }
   function addText(x, y, text, col, size = 13, life = 1.0) { G.texts.push({ x, y, text, col, size, life, max: life, rot: rand(-0.05, 0.05) }); }
   function damageNumber(e, n, crit) {
-    if (!crit) return; // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
+    return; // Tree's Company: no damage numbers (fewer words on screen); the hit squash and flash say it // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
     const t = e.dmgText;
     if (t && t.life > 0.5 && G.texts.includes(t)) {
       t.val += n; t.crit = t.crit || crit; t.text = `${t.val}${t.crit ? '!' : ''}`; t.life = 0.8; t.x = e.x; t.y = e.y - e.d.r - 8;
@@ -3495,7 +3517,7 @@
       const hpPct = rig.hp / rig.maxHp;
       if (hpPct < 0.25 && !G.lowWarned) {
         G.lowWarned = true;
-        banner('HULL LOW: tap the rig to knock them off', 'danger');
+        banner('TAP THE TREE!', 'danger');
       } else if (hpPct > 0.5) G.lowWarned = false;
       if (hpPct < 0.4 && Math.random() < dt * (hpPct < 0.2 ? 14 : 6)) {
         const a = rand(0, TAU);
@@ -3560,7 +3582,7 @@
     if (G.ghost && G.ghost[G.wave - 1] !== undefined) {
       const dlt = G.score - G.ghost[G.wave - 1];
       G.paceDelta = dlt;
-      addText(0, HULL_R + 70, `${dlt >= 0 ? '▲' : '▼'} ${Math.abs(dlt).toLocaleString()} ${dlt >= 0 ? 'ahead of' : 'behind'} your best`, dlt >= 0 ? P.good : P.danger, 16);
+
     }
     // celebration: a gold shock ring and sparks from the rig
     for (let k = 0; k < 2; k++) G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 380 + k * 200, life: 0.6 + k * 0.2, max: 0.6 + k * 0.2, col: P.gold });
@@ -3571,7 +3593,7 @@
     if (G.dmgTaken === G.waveDmgStart) {
       G.flawless = (G.flawless || 0) + 1;
       addScore(60 * G.wave);
-      addText(0, -HULL_R - 40, `FLAWLESS! +${Math.round(60 * G.wave * G.scoreMul)}`, P.gold, 22);
+      addText(0, -HULL_R - 40, 'FLAWLESS', P.gold, 20);
       SFX('crit');
     }
     G.rerolls += G.mods.freeReroll;
@@ -3694,7 +3716,7 @@
         if (PERKS[id].apply) PERKS[id].apply(G);
         SFX('levelUp');
         G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 260, life: 0.5, max: 0.5, col: P.gold });
-        banner(`PERK: ${PERKS[id].name.toUpperCase()}`, 'good');
+
         openReward();
       };
       setTimeout(() => { if (G && G.state === 'reward') SFX('click'); }, (0.34 + k * 0.2) * 1000);
@@ -3936,7 +3958,7 @@
         const id = it.k.slice(4);
         G.modsHave.push(id);
         if (MODS[id].apply) MODS[id].apply(G);
-        banner(`${MODS[id].ico} ${MODS[id].name}`, 'good');
+
       } else ok = autoPlace(it.k);
     } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
     if (!ok) return false;
@@ -4271,7 +4293,7 @@
       } else {
         SFX('merge');
         G.rings.push({ x: w.x, y: w.y, r: 10, maxR: 60, life: 0.45, max: 0.45, col: P.gold });
-        addText(w.x, w.y - 30, 'UPGRADED  ●●', P.gold, 15);
+
       }
     } else {
       if (s.part && s.part.type === 'shield' && specVal('shield', 'reflect')) { G.rig.maxHp -= 40; G.rig.hp = Math.min(G.rig.hp, G.rig.maxHp); }
@@ -4302,7 +4324,7 @@
       const my = (a.y + b.y) / 2 * 1.35;
       setTimeout(() => {
         if (!G) return;
-        addText(mx, my - 8, `LINK: ${ln.name.toUpperCase()}!`, P.cool, 15);
+
         G.rings.push({ x: mx, y: my, r: 6, maxR: 50, life: 0.4, max: 0.4, col: P.cool });
         sparks(mx, my, 10, P.cool);
         SFX('crit');
@@ -4314,7 +4336,7 @@
     G.modsHave.push(id);
     if (MODS[id].apply) MODS[id].apply(G);
     SFX('buy');
-    banner(`${MODS[id].ico} ${MODS[id].name}`, 'good');
+
     finishPlacement(false);
     return true;
   }
@@ -4345,10 +4367,10 @@
     p.evoT = 1.6;
     if (['acid', 'flame', 'frost'].includes(p.type)) unlock('rig', 'alchemist');
     if (p.type === 'zapper') unlock('rig', 'storm');
-    if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); addText(0, -HULL_R - 22, 'GOLD STANDARD: +25% hull', P.good, 14); }
+    if (isRig('golden')) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.25); addScore(300); }
     G.zoomPunch = 0.07;
     G.cheerUntil = G.t + 1.0; try { window.RigMusic.cheer('evo'); } catch (e) { /* no music */ }
-    setTimeout(() => { if (G) banner(`EVOLVED: ${evo.name.toUpperCase()}`, 'good'); }, 30);
+
     let foundN = 0;
     try {
       const found = JSON.parse(localStorage.getItem('sitin_evos') || '[]');
@@ -6479,7 +6501,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-09';
+  const NEWS_VER = 'tc-2026-12-10';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6489,7 +6511,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>The fight plays along.</b> The tree's throws, Gary's bites and knock-outs now land on the beat, in the song's key.</li><li><b>Today only:</b> most stalls have one thing at 40% off.</li><li><b>Six more odd things happen</b> between waves. One involves a toilet.</li><li><b>3D is the default.</b> It goes flat by itself if your phone struggles.</li></ul>`;
+      <ul><li><b>Targets come to you.</b> Gold targets and 1-2-3-4 now sit in a ring by the tree, with a dotted line to whoever they're for. One thumb reaches them all.</li><li><b>Fewer words</b> flying about.</li><li><b>The music keeps going</b> between waves.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -6636,7 +6658,7 @@
   function keyTargets() {
     const out = [];
     if (!G || G.state !== 'playing') return out;
-    (G.weak || []).forEach((w) => out.push({ o: w, kind: 'weak', x: w.e.x + w.ox, y: w.e.y + w.oy, r: w.e.d.r }));
+    (G.weak || []).forEach((w) => { const q = weakPos(w); out.push({ o: w, kind: 'weak', x: q.x, y: q.y, r: 24 }); });
     G.enemies.forEach((e) => {
       if (e.hp <= 0 || e.spawnT < 0.4) return;
       if (e.shell) out.push({ o: e, kind: 'shell', x: e.x, y: e.y, r: e.d.r });
