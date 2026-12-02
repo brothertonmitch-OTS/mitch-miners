@@ -295,6 +295,26 @@
     tone(f * 2, 'sine', t, 0.2, 0.025);
     bongo(t, n % 2, 0.12); // a drummer answers every PERFECT
   }
+  // Tree's Company: a good tap's drum hit. A tiny tick right away (so the finger feels it), then a kick, a bongo and a
+  // slap ON the beat it was aimed at (at = audio-clock time of that beat; late taps play at once). PERFECT adds a chime
+  // note that climbs the chord with the streak. Returns false when the song can't be heard (the game plays its own sound).
+  function hit(at, perfect, n) {
+    if (!cur || !cur.prog || !audible()) return false;
+    const c = getBus().ctx; const nowA = c.currentTime + 0.004;
+    const t = Math.max(nowA, at);
+    if (t - nowA > 0.03) noise(nowA, 0.025, 0.07, 3000, 1.5); // the finger's tick
+    kick(t, perfect ? 1 : 0.7);
+    bongo(t, n % 2, perfect ? 0.24 : 0.17);
+    noise(t, 0.06, perfect ? 0.2 : 0.13, 1600, 0.8);
+    if (perfect) {
+      const bar = Math.floor(Math.max(0, now() - t0) / stepLen() / 16) % 4;
+      const up = [0, 2, 4, 7, 9, 11, 14][Math.max(0, n) % 7];
+      const f = midiHz(cur.key + 24 + deg(cur, cur.prog[bar] + up));
+      tone(f, 'triangle', t, 0.4, 0.075);
+      tone(f * 2, 'sine', t, 0.2, 0.025);
+    }
+    return true;
+  }
   // Echo special: a woodblock "call" note at an exact clock time (on the grid, so it lands with the song). hi = the higher block.
   function block(t, hi) {
     if (!cur || !cur.prog || !audible()) return;
@@ -386,7 +406,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, fill, block, cheer, tick,
+    start, stop, toBeat, phase, phaseAt, latency, chime, hit, fill, block, cheer, tick,
     now: () => now(),
     beatLen: () => 60 / (cur ? cur.bpm : 120),
     playing: () => !!cur,

@@ -947,6 +947,25 @@
   // warnings get a little shorter each wave (directions can't be memorized any more, so they stay readable)
   const warnLead = () => Math.max(1.1, 2.4 - ST() * 0.18 - G.hz.warn) + (hasPerk('longsight') ? 0.6 : 0);
   // PERFECTS: every PERFECT tap (gold target, tree beat, 1-2-3-4) counts. Navigator and some perks build on them.
+  // a good tap's drum hit lands ON the beat it was aimed at (an early tap waits for it; a late one plays at once), with
+  // a small instant tick under the finger. The camera thumps when the drum lands (G.lands, run in updateSkill).
+  function tapLand(at, x, y, perfect) {
+    if (at == null) at = RT();
+    (G.lands = G.lands || []).push({ at: Math.max(at, RT()), x, y, perfect });
+    try { return window.RigMusic.hit(at, perfect, G.fstreak || 0); } catch (e) { return false; }
+  }
+  function updateLands() {
+    if (!G.lands || !G.lands.length) return;
+    const rn = RT();
+    G.lands = G.lands.filter((l) => {
+      if (rn < l.at) return true;
+      G.zoomPunch = Math.max(G.zoomPunch || 0, l.perfect ? 0.03 : 0.018);
+      G.shake = Math.max(G.shake || 0, l.perfect ? 3.5 : 2);
+      G.rings.push({ x: l.x, y: l.y, r: 12, maxR: l.perfect ? 64 : 44, life: 0.28, max: 0.28, col: GFX.ink });
+      G.lastBeatHit = G.t;
+      return false;
+    });
+  }
   function perfectTap(x, y) {
     if (G) { G.lastPerfect = G.t; G.zoomPunch = Math.max(G.zoomPunch || 0, 0.018 + Math.min(4, G.fstreak || 0) * 0.004); } // bigger as the streak grows
     if (G && G.rigDef && G.rigDef === RIGS.apple && G.state === 'playing') { // Windfall: an apple drops on the nearest person
@@ -968,8 +987,7 @@
     if (hasMod('medic') && G.rig.hp < G.rig.maxHp) { G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + 3); }
     G.reads = (G.reads || 0) + 1;
     G.perfects = (G.perfects || 0) + 1;
-    try { window.RigMusic.chime(G.fstreak || 0); } catch (e) { /* no music */ }
-    resoBlast(1);
+    resoBlast(1); // (its chime now plays with the drum hit, on the beat: tapLand)
     if (hasPerk('lockon')) G.lockT = 4;
     const bonus = Math.round(((G.rigDef.readMul || 1) - 1) * 2 + (hasPerk('oracle') ? 2 : 0));
     if (bonus) skillOre(bonus);
@@ -2722,9 +2740,9 @@
     G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: perfect ? 190 : 140, life: 0.4, max: 0.4, col: P.gold });
     sparks(0, 0, perfect ? 18 : 10, P.gold);
     addScore(perfect ? 150 : 70);
-    skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT' : off < 0 ? 'EARLY' : 'LATE', P.gold);
+    skillOre(perfect ? 2 : 1, 0, -HULL_R, perfect ? 'PERFECT' : 'GOOD', P.gold);
     if (perfect) { G.hitStop = Math.max(G.hitStop || 0, 0.05); perfectTap(0, 0); } else feverMiss();
-    SFX(perfect ? 'crit' : 'deploy');
+    if (!tapLand(tb.at, 0, 0, perfect)) SFX(perfect ? 'crit' : 'deploy');
     return true;
   }
   function drawTreeBeat() {
@@ -2764,7 +2782,7 @@
   // one thing per beat: a new gold target or tree ring moves on to the next beat nobody else is landing on
   // (the user: "impossible to hit everything right because multiple things appear")
   function freeBeat(at) {
-    const gap = Math.max(0.4, beatLenG());
+    const bl = beatLenS(); const gap = bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); // whole beats of the song (half-beats landed on the off-beat "and")
     const taken = (t) => G.weak.some((w) => w.at != null && Math.abs(w.at - t) < gap * 0.9) || (G.tb && Math.abs(G.tb.at - t) < gap * 0.9);
     for (let k = 0; k < 8 && taken(at); k++) at += gap;
     return at;
@@ -2821,6 +2839,7 @@
       }
     }
     updateTreeBeat(dt);
+    updateLands();
     G.slots.forEach((s) => { if (s.part) s.part.ventT = Math.max(0, (s.part.ventT || 0) - dt); }); // COOLANT boost
   }
   // fire-rate factor (COOLANT pickup, tree-beat boost, groove), used where parts count down their cooldown
@@ -3098,8 +3117,8 @@
   // One at a time, now and then (more taps, less 1-2-3-4: gold targets do most of the work). All judge against the beat clock.
   const RH = {
     every: () => (G.hz && G.hz.level ? rand(11, 16) : rand(14, 20)), // the Drum Season twist ('rush') halves it
-    win: () => 0.14 * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
-    ok: () => 0.3 // still a hit
+    win: () => 0.17 * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat (was 0.14; the user wanted more forgiveness)
+    ok: () => 0.36 // still a hit (was 0.3)
   };
   function specialBusy() { return !!G.seq; }
   function rhythmDmg(k) { return (25 + ST() * 10) * k; }
@@ -3192,9 +3211,9 @@
     sparks(n.x, n.y, perfect ? 12 : 6, P.gold);
     zapNearest(n.x, n.y, rhythmDmg(perfect ? 1.5 : 1), P.gold);
     addScore(perfect ? 100 : 40);
-    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT' : tapT() < n.at ? 'EARLY' : 'LATE', perfect ? P.gold : RW); // tells you which way to adjust
+    skillOre(perfect ? 2 : 1, n.x, n.y, perfect ? 'PERFECT' : 'GOOD', perfect ? P.gold : RW); // near enough is GOOD (auto sync learns which way you lean)
     if (perfect) perfectTap(n.x, n.y);
-    SFX(perfect ? 'crit' : 'hit');
+    if (!tapLand(n.at, n.x, n.y, perfect)) SFX(perfect ? 'crit' : 'hit');
     return true;
   }
   // a gold glow sweeps in from the screen edges when a rhythm special starts, so it's never missed
@@ -3247,7 +3266,7 @@
       });
     }
   }
-  const weakWin = () => Math.max(0.16, RH.win() * 1.4); // ± seconds around the beat that count as PERFECT
+  const weakWin = () => Math.max(0.19, RH.win() * 1.3); // ± seconds around the beat that count as PERFECT (0.22 s)
   function hitWeak(w) {
     const i = G.weak.indexOf(w);
     if (i < 0) return false;
@@ -3260,7 +3279,7 @@
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
-    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1) * (G.hz.weak || 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
+    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.65))) * (hasMod('hollow') ? 1.5 : 1) * (G.hz.weak || 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
     const wp0 = weakPos(w); const x = wp0.x; const y = wp0.y;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
     if (Math.hypot(e.x - x, e.y - y) > 20) G.zaps.push({ pts: [{ x, y }, { x: e.x, y: e.y }], life: 0.18, max: 0.18, col: P.gold, w: perfect ? 3 : 2 }); // the hit flies out to its person
@@ -3268,9 +3287,9 @@
     if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = perfect ? 0.8 : 0.4; }
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
-    skillOre(perfect ? 3 : 1, x, y, perfect ? 'PERFECT' : off < 0 ? 'EARLY' : 'LATE', P.gold);
+    skillOre(perfect ? 3 : 1, x, y, perfect ? 'PERFECT' : 'GOOD', P.gold);
     if (perfect) { G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
-    SFX(perfect ? 'crit' : 'hit');
+    if (!tapLand(w.at, x, y, perfect)) SFX(perfect ? 'crit' : 'hit');
     return true;
   }
   function drawSkill() {
@@ -6164,6 +6183,7 @@
     ctx.lineCap = 'round';
     G.fx.forEach((f) => {
       const a = clamp(f.life / f.max, 0, 1);
+      ctx.globalCompositeOperation = f.kind === 'spark' ? 'source-over' : 'lighter'; // on paper, light adds nothing: sparks are ink
       if (f.kind === 'flash') {
         const fg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.size);
         if (f.acid) { fg.addColorStop(0, `rgba(220,255,190,${a})`); fg.addColorStop(0.4, `rgba(140,225,90,${a * 0.6})`); fg.addColorStop(1, 'rgba(90,180,60,0)'); } else { fg.addColorStop(0, `rgba(255,248,220,${a})`); fg.addColorStop(0.4, `rgba(255,190,90,${a * 0.6})`); fg.addColorStop(1, 'rgba(255,150,60,0)'); }
@@ -6207,10 +6227,12 @@
         ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(u * 0.8);
         ctx.globalCompositeOperation = 'lighter';
         glow(0, 0, r * 1.3, '255,214,107', a * 0.8);
-        ctx.fillStyle = `rgba(255,246,210,${a})`;
+        ctx.globalCompositeOperation = 'source-over'; // a gold star with an ink edge, so it shows on paper
+        ctx.globalAlpha = Math.min(1, a * 1.6);
+        ctx.fillStyle = P.gold; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 2; ctx.lineJoin = 'round';
         ctx.beginPath();
-        for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * 0.16 : r; const aa = (k / 8) * TAU; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
-        ctx.closePath(); ctx.fill();
+        for (let k = 0; k < 8; k++) { const rr = k % 2 ? r * 0.2 : r; const aa = (k / 8) * TAU; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (f.kind === 'spark') {
         ctx.strokeStyle = f.col; ctx.globalAlpha = a; ctx.lineWidth = 2;
@@ -6218,12 +6240,14 @@
         ctx.globalAlpha = 1;
       }
     });
+    ctx.globalCompositeOperation = 'source-over'; // rings in ink and gold (they were added light, invisible on white paper)
     G.rings.forEach((r) => {
       const u = 1 - r.life / r.max;
       ctx.globalAlpha = (1 - u) * 0.9; ctx.strokeStyle = r.col; ctx.lineWidth = 4 * (1 - u) + 1;
       ctx.beginPath(); ctx.arc(r.x, r.y, r.r + (r.maxR - r.r) * u, 0, TAU); ctx.stroke();
     });
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'lighter';
     // enemy shots: hot red cores with a glow
     const shk = Math.min(1.8, wtx()); // shots stay big enough to see (and swat) on phones
     G.eshots.forEach((s) => {
@@ -6947,7 +6971,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-13';
+  const NEWS_VER = 'tc-2026-12-14';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6957,7 +6981,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Things you buy fly to their branch.</b></li><li><b>Each wave gets a rubber stamp.</b> On the beat.</li><li><b>People fall over better.</b> They see stars.</li></ul>`;
+      <ul><li><b>Every good tap lands a drum hit on the beat.</b></li><li><b>Kinder timing.</b> Near enough is GOOD.</li><li><b>Start at any wave</b> to practise (under Difficulty).</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
