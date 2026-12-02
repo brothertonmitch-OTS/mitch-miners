@@ -1235,7 +1235,7 @@
       setTimeout(() => { if (G && G.state === 'playing') coach(`<b>New enemy: ${GUIDE[type][0]}</b>. ${GUIDE[type][1]}`, 5); }, 600);
     }
     G.seen[type] = 1;
-    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.6, max: 2.6, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x), type: e.type, e }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
+    if (d.boss) { G.bossBar = e; G.bossIntro = { t: 2.2, max: 2.2, name: d.name, tip: d.tip, ang: Math.atan2(e.y, e.x), type: e.type, e }; G.slowT = Math.max(G.slowT, 0.9); SFX('bossWarn'); G.shake = Math.max(G.shake, 10); }
     return e;
   }
 
@@ -2853,15 +2853,19 @@
       if (G.weak.length >= 3) return false;
       const pool = chartPool();
       if (!pool.length) return treeNote(); // nobody in reach: the beat goes to the tree, so the rhythm never drops out
-      { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
+      // every now and again a target sits out on the person instead of the ring: reach out and tap them (the user asked
+      // for tapping people back). At most one at a time, a few seconds apart, never in the first run's lessons.
+      const far = (G.reachT || 0) < rn && !G.weak.some((w) => w.reach) && Math.random() < 0.45 ? pool.filter((e) => Math.hypot(e.x, e.y) > TARGET_R + 40 && onScreen(e, 60)) : [];
+      if (far.length) { G.reachT = rn + rand(3, 6); addWeakAt(far[Math.floor(Math.random() * far.length)], n.at, true); teachOnce('sitin_reach_taught', '<b>Some targets sit on the person.</b> Reach out and tap them.'); }
+      else { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
       return false;
     });
   }
-  function addWeakAt(e, at) {
+  function addWeakAt(e, at, reach) {
     if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
     const a = rand(0, TAU); const wp = SK.weakPerfect();
     const L = Math.max(0.3, at - RT()) / wp;
-    G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, end: at + RH.ok() + 0.08, chart: true, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
+    G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, end: at + RH.ok() + 0.08, chart: true, reach: !!reach, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
   // DRIVE: good taps wind the tree up. It throws at 95% with nobody tapping and up to 150% at full drive; every good
   // tap also sets off a volley from everything that throws. A meter of leaves round the canopy shows it.
@@ -2925,11 +2929,11 @@
   function weakPos(w) {
     const e = w.e;
     const d = Math.hypot(e.x, e.y);
-    if (d <= TARGET_R + 10) return { x: e.x + w.ox * 0.5, y: e.y + w.oy * 0.5 };
+    if (w.reach || d <= TARGET_R + 10) return { x: e.x + w.ox * 0.5, y: e.y + w.oy * 0.5 };
     let a = Math.atan2(e.y, e.x);
     const i = G.weak.indexOf(w);
     for (let j = 0; j < i; j++) { // keep a little gap between neighbouring targets
-      const o = G.weak[j]; if (Math.hypot(o.e.x, o.e.y) <= TARGET_R + 10) continue;
+      const o = G.weak[j]; if (o.reach || Math.hypot(o.e.x, o.e.y) <= TARGET_R + 10) continue;
       const b = o._a === undefined ? Math.atan2(o.e.y, o.e.x) : o._a;
       const df = angDiff(a, b); if (Math.abs(df) < 0.5) a = b + (df >= 0 ? 0.5 : -0.5);
     }
@@ -3363,7 +3367,7 @@
     if (!e.d.boss && e.hp > dmg) { e.state = 'stun'; e.stateT = perfect ? 0.8 : 0.4; }
     hitEnemy(e, dmg, true);
     addScore((perfect ? 120 : 60) * Math.min(5, G.weakStreak));
-    skillOre(perfect ? 3 : 1, x, y, perfect ? 'PERFECT' : 'GOOD', P.gold);
+    skillOre((perfect ? 3 : 1) + (w.reach ? 1 : 0), x, y, perfect ? 'PERFECT' : 'GOOD', P.gold);
     if (perfect) { if (!GROOVE) G.hitStop = Math.max(G.hitStop, 0.05); perfectTap(x, y); chainWeak(e); if (hasMod('chain2')) chainWeak(e); }
     driveTap(perfect);
     if (!tapLand(w.at, x, y, perfect)) SFX(perfect ? 'crit' : 'hit');
@@ -6445,15 +6449,12 @@
     const drop = 1 - Math.min(1, u / 0.16); // 1 → 0 as it lands
     K.setBoil(G.t);
     ctx.save();
-    // paper bars top and bottom
-    const bar = Math.round(Math.min(70, H * 0.08) * k);
-    ctx.fillStyle = 'rgba(251,250,244,0.92)';
-    ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
-    ctx.globalAlpha = k; K.pen(ctx, 2, K.INK); K.ln(ctx, 0, bar, W, bar, 2); K.ln(ctx, 0, H - bar, W, H - bar, 2);
-    // the card
-    const cw = Math.min(W * 0.92, 520);
-    const ch = Math.min(H * 0.3, cw * 0.46);
-    const cy = H * 0.3 - drop * H * 0.45;
+    // the card: a small strip near the top, so the fight stays in view (the user: the boss text covered the screen)
+    const cw = Math.min(W * 0.8, 400);
+    const ch = Math.min(H * 0.16, cw * 0.3);
+    let top = 14; // just under the stats box / pause button if the card would overlap them (phones)
+    document.querySelectorAll('.hud-left, .hud-right').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && r.right > (W - cw) / 2 && r.left < (W + cw) / 2) top = Math.max(top, r.bottom + 14); });
+    const cy = top + ch / 2 - drop * (top + ch * 1.2);
     ctx.translate(W / 2, cy);
     ctx.rotate(-0.035 + drop * 0.2);
     ctx.globalAlpha = Math.min(1, k * 1.5);
