@@ -744,9 +744,13 @@
   const DIO_LIFT = () => 105 * Math.tan((window.DIO && (innerHeight > innerWidth * 1.3 ? window.DIO.tiltTall : window.DIO.tilt)) || 0.6);
   let dioDeskCol = null;
   const dioLive = () => !!(window.SITIN_3D && window.DIO && window.DIO.ready && G && G.state !== 'title');
+  // a phone that struggles with the 3D page first gets a lighter one (fewer pixels, a smaller shadow map) before
+  // it falls back to flat (watchDio). dioLite is for this visit only.
+  let dioLite = /[?&]lite=1/.test(location.search); // ?lite=1 starts with the lighter page (for testing)
   function dioCanvas(c) {
     if (!c) c = document.createElement('canvas');
-    if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+    const w = Math.floor(W * dpr), h = Math.floor(H * dpr); // (render() lowers dpr while the 3D page draws, when lite)
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     return c;
   }
   function dioEv(ev, pageOnly) { // a tap on the tilted page, turned back into the flat-screen spot the tap code expects
@@ -6703,6 +6707,8 @@
       if (h >= 0) window.DIO.desk.material.color.setRGB(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
     }
     const screenCtx = ctx;
+    const realDpr = dpr;
+    if (live && dioLite) { dpr = 1; window.DIO.shadow = 1024; } // lighter 3D page: everything drawn for it at 1× (the screen overlays stay sharp)
     if (live) { dioW = dioCanvas(dioW); dioT = dioCanvas(dioT); ctx = dioW.getContext('2d'); window.DIO.begin(VS() * dpr > 1.2 ? 128 : 96); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = GFX.ground;
@@ -6715,7 +6721,7 @@
     ctx.scale(VS(), VS());
     ctx.drawImage(gt.c, -gt.R, -gt.R, gt.R * 2, gt.R * 2);
     ctx.restore();
-    if (!G) { drawTitleRig(); return; }
+    if (!G) { dpr = realDpr; drawTitleRig(); return; }
     ctx.save(); ctx.globalAlpha = 0.36; ctx.fillStyle = GFX.ground; ctx.fillRect(0, 0, W, H); ctx.restore();
     const sh = G.shake * (calmFx ? 0.25 : 1);
     const zp = 1 + (calmFx ? 0 : (G.zoomPunch || 0));
@@ -6744,10 +6750,11 @@
     drawKeyCaps();
     ctx = pageCtx;
     ctx.restore();
+    const pageDpr = dpr; dpr = realDpr;
     if (live) {
       ctx = screenCtx;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      window.DIO.render({ W, H, dpr, cx: c.x, cy: c.y, t: G.t, ground: dioW, top: dioT, rig: { canvas: dioR, x: c.x, y: c.y, size: 430 * VS(), lift: 105 * VS(), trunkW: 60 * VS(), hitR: (OUT_R + 34) * VS() } });
+      window.DIO.render({ W, H, dpr: pageDpr, cx: c.x, cy: c.y, t: G.t, ground: dioW, top: dioT, rig: { canvas: dioR, x: c.x, y: c.y, size: 430 * VS(), lift: 105 * VS(), trunkW: 60 * VS(), hitR: (OUT_R + 34) * VS() } });
     }
     drawDarkness();
     drawMotes();
@@ -6765,7 +6772,7 @@
     ghostHud();
     if (live) { // test readout, so the phone's frame rate can be reported back
       ctx.save(); ctx.font = "600 12px 'Shantell Sans', sans-serif"; ctx.fillStyle = 'rgba(35,38,77,0.7)'; ctx.textAlign = 'left';
-      if (/[?&]fps=1/.test(location.search)) ctx.fillText(`3D · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore(); // ?fps=1 shows the frame rate
+      if (/[?&]fps=1/.test(location.search)) ctx.fillText(`3D${dioLite ? ' lite' : ''} · ${window.DIO.fps} fps`, 10, H - 10); ctx.restore(); // ?fps=1 shows the frame rate
     }
   }
   // Tree's Company: anything in a corner (stats, pause, banners) fades to see-through
@@ -7691,9 +7698,13 @@
   function watchDio(ms) {
     if (dioWatch.done || !window.SITIN_3D || !dioLive() || G.state !== 'playing' || document.visibilityState !== 'visible' || ms > 250) return;
     dioWatch.n++; if (ms > 1000 / 40) dioWatch.slow++;
-    if (dioWatch.n < 300) return;
+    if (dioWatch.n < 240) return;
+    const slow = dioWatch.slow / dioWatch.n >= 0.5;
+    if (slow && !dioLite) { // first try a lighter 3D page, quietly, and watch again
+      dioLite = true; dioWatch.n = dioWatch.slow = 0; return;
+    }
     dioWatch.done = true;
-    if (dioWatch.slow / dioWatch.n < 0.5) return;
+    if (!slow) return;
     window.SITIN_3D = false; // this session only (Low Power Mode caps iPhones at 30 fps, so try 3D again next time)
     try { $('btn-3d').textContent = '3D page: Off'; } catch (e) { /* fine */ }
     coach('This phone was working hard on the <b>3D page</b>, so it\'s flat for now. It will try 3D again next time.', 6);
