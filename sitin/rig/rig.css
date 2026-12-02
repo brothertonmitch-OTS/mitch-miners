@@ -650,7 +650,7 @@ h1 { font-weight: 800; letter-spacing: 0.05em; }
 .grade.g-A { background: #8FE3A8; }
 .grade.g-B { background: #A8ECFF; }
 .grade.g-C { background: #D8D2C8; }
-.grade-sub { margin-left: 8px; font-size: 0.85em; color: var(--accent); }
+.grade-sub { margin-left: 8px; white-space: nowrap; display: inline-block; font-size: 0.85em; color: var(--accent); }
 @keyframes grade-pop { from { transform: rotate(-6deg) scale(0); } }
 @media (prefers-reduced-motion: reduce) { .grade { animation: none; } }
 

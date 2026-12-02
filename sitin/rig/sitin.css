@@ -84,6 +84,8 @@ h1.logo span { color: #3F7A3A; }
   .reward-panel.panel { padding-left: 20px !important; padding-right: 10px !important; }
   .reward-panel.panel, .title-card.panel { background-image: linear-gradient(90deg, transparent 12px, rgba(217,72,59,0.28) 12px, rgba(217,72,59,0.28) 13.5px, transparent 13.5px), repeating-linear-gradient(180deg, transparent 0 25px, rgba(80,120,200,0.13) 25px 26.5px); }
   #reward.stall .reward-btns .btn { padding: 6px 8px; white-space: nowrap; font-size: 0.95rem; }
+  #reward.stall .reward-btns { flex-wrap: wrap; } /* a narrow phone: Next wave drops under Restock instead of running off the page */
+  #reward.stall .reward-btns .btn { min-width: max-content; }
   #reward.stall .reward-card .ico { width: 34px; height: 34px; }
   #reward.stall .reward-cards .reward-card { padding: 11px 6px 28px; }
   #reward.stall .reward-card .ds { -webkit-line-clamp: 1; }
@@ -93,6 +95,7 @@ h1.logo span { color: #3F7A3A; }
 
 /* the stall's special of the day (40% off) */
 .reward-card .tag.special { left: 8px; right: auto; background: #D9483B; color: #FFFFFF; transform: rotate(-4deg); z-index: 3; }
+.reward-card .tag.special ~ .tag[class="tag"] { display: none; } /* the red ribbon says enough; a NEW tag beside it would overlap on a phone */
 
 /* the first run: one big handwritten prompt (with a small Skip), gold outlines on what to tap, the rest greyed out */
 .coach.tut { display: flex; align-items: center; gap: 12px; padding: 10px 14px 9px; background: #FFFDF4; color: #23264D;

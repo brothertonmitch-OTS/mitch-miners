@@ -67,7 +67,13 @@ window.MM = window.MM || {};
       ctx = new AC();
       masterGain = ctx.createGain();
       masterGain.gain.value = 1.0;
-      masterGain.connect(ctx.destination);
+      // a safety limiter on everything (the louder music plus a burst of taps could clip into crackle on phone speakers);
+      // it only touches the loudest peaks, so normal play sounds the same
+      if (ctx.createDynamicsCompressor) {
+        const lim = ctx.createDynamicsCompressor();
+        lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.08;
+        masterGain.connect(lim); lim.connect(ctx.destination);
+      } else masterGain.connect(ctx.destination);
 
       // SFX bus: dry + a short cave reverb, then gentle tape saturation and a
       // soft top cut so every effect shares the same gritty, underground space.

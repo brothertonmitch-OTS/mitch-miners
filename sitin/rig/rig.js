@@ -1207,7 +1207,7 @@
     if (c === 'bounty') { gainOre(Math.round(30 * m)); addScore(500 * m); }
     if (c === 'rush') addScore(300 * m);
     if (c === 'clean') { G.rerolls += Math.round(m); addScore(800 * m); }
-    addText(0, -HULL_R - 70, 'DARE DONE', P.good, 18);
+    addText(0, overTree(), 'DARE DONE', P.good, 18);
     if (isRig('contractor')) G.repN = (G.repN || 0) + 1;
     if (hasPerk('hazardpay')) { G.bonusPick += 1; G.rig.hp = Math.min(G.rig.maxHp, G.rig.hp + G.rig.maxHp * 0.15); }
     SFX('buy');
@@ -1362,7 +1362,7 @@
   function koQuip(e) {
     const Q = THEME.quips;
     if (!Q || G.state !== 'playing' || e.d.loot || G.t - (G.quipT || -9) < 3.2 || Math.random() > 0.22) return null;
-    if (G.flops.some((f) => f.say && f.t < 1.4)) return null;
+    if (G.flops.some((f) => f.say && f.t < 1.4) || !onScreen(e, 50)) return null; // nobody talks off the edge of the page
     G.quipT = G.t;
     const own = Q.koType && Q.koType[e.type];
     const pool = own && Math.random() < 0.5 ? own : Q.ko;
@@ -3249,7 +3249,7 @@
       const n = sq.notes[sq.i];
       if (n && RT() > n.at + RH.ok()) { n.res = 'miss'; feverMiss(); sq.i++; sq.clean = false; }
       if (sq.i >= sq.notes.length) {
-        if (sq.clean) { addText(0, -HULL_R - 70, 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, hasMod('encore') ? 10 : 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
+        if (sq.clean) { addText(0, overTree(), 'FULL COMBO!', P.gold, 20); chainBlast(0, 0, hasMod('encore') ? 10 : 6, rhythmDmg(1.6)); addScore(400); SFX('crit'); G.shake = Math.max(G.shake, 5); }
         G.seq = null;
       }
     }
@@ -3570,6 +3570,7 @@
       G.fx.push({ x, y, vx: Math.cos(s) * rand(120, 240), vy: Math.sin(s) * rand(120, 240), life: 0.12, max: 0.12, col: P.shot, size: 2.4, kind: 'spark' });
     }
   }
+  const overTree = () => -Math.max(HULL_R + 125, 110 / VS()); // a spot clear above the canopy (on a zoomed-out phone the 3D canopy covers a lot more)
   function addText(x, y, text, col, size = 13, life = 1.0) { G.texts.push({ x, y, text, col, size, life, max: life, rot: rand(-0.05, 0.05) }); }
   function damageNumber(e, n, crit) {
     return; // Tree's Company: no damage numbers (fewer words on screen); the hit squash and flash say it // calm pass (PC build #8): only big hits get a number; the rest was a cloud of digits around the rig
@@ -3937,7 +3938,7 @@
     if (G.dmgTaken === G.waveDmgStart) {
       G.flawless = (G.flawless || 0) + 1;
       addScore(60 * G.wave);
-      addText(0, -HULL_R - 40, 'FLAWLESS', P.gold, 20);
+      addText(0, overTree(), 'FLAWLESS', P.gold, 20);
       SFX('crit');
     }
     G.rerolls += G.mods.freeReroll;
@@ -6083,15 +6084,18 @@
     ctx.translate(x, y - u * 10 * k); ctx.scale(pop, pop); ctx.rotate(-0.04);
     ctx.font = `600 ${Math.round(12 * k)}px 'Shantell Sans', 'Comic Sans MS', sans-serif`;
     const w = ctx.measureText(text).width + 14 * k; const h = 20 * k;
+    // keep the bubble on the page: slide it sideways (the tail stays on the person) when they're near the edge
+    const m = ctx.getTransform(); const sx = Math.hypot(m.a, m.b) || 1; const cw = ctx.canvas.width; const pad = 8 * sx;
+    const bx = clamp(Math.max(0, (pad - (m.e - (sx * w) / 2)) / sx) - Math.max(0, (m.e + (sx * w) / 2 - (cw - pad)) / sx), -(w / 2 - 12 * k), w / 2 - 12 * k);
     const K = window.STICK;
     ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = K ? K.INK : P.line; ctx.lineWidth = 1.6 * k; ctx.lineJoin = 'round';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(-w / 2, -h - 8 * k, w, h, 8 * k); else ctx.rect(-w / 2, -h - 8 * k, w, h);
+    if (ctx.roundRect) ctx.roundRect(bx - w / 2, -h - 8 * k, w, h, 8 * k); else ctx.rect(bx - w / 2, -h - 8 * k, w, h);
     ctx.moveTo(-4 * k, -8 * k - 0.5); ctx.lineTo(-7 * k, 0); ctx.lineTo(3 * k, -8 * k - 0.5);
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-3 * k, -9.5 * k, 5.5 * k, 2.5 * k); // hide the join where the tail meets the bubble
     ctx.fillStyle = K ? K.INK : P.line; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, 0, -h / 2 - 8 * k + 0.5);
+    ctx.fillText(text, bx, -h / 2 - 8 * k + 0.5);
     ctx.restore();
   }
   function drawFlops(vk) {
@@ -6494,11 +6498,22 @@
     }
     ctx.restore();
   }
+  // the top of the free space under the stats box / pause button / a coach line, in the middle column (re-measured twice a second)
+  let hudLow = { y: 14, at: -1, w: 0 };
+  function hudBottom(half) {
+    const now = performance.now();
+    if (now - hudLow.at > 500 || hudLow.w !== half) {
+      let top = 14;
+      document.querySelectorAll('.hud-left, .hud-right, .coach:not(.hidden)').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && r.bottom < H / 2 && r.right > W / 2 - half && r.left < W / 2 + half) top = Math.max(top, r.bottom); });
+      hudLow = { y: top, at: now, w: half };
+    }
+    return hudLow.y;
+  }
   function drawCombo() {
-    if (!G || G.combo < 5 || !G.comboT) return;
-    const c = viewCenter();
-    const x = c.x;
-    const y = Math.max(70, c.y - 190 * VS());
+    if (!G || G.combo < 5 || !G.comboT || G.bossIntro) return;
+    // a fixed spot near the top of the screen, clear of the tree and its PERFECTs (it used to sit over the canopy on phones)
+    const x = W / 2;
+    const y = hudBottom(90) + 30;
     const k = G.combo;
     const pop = 1 + G.comboPop * 0.25;
     const fade = Math.min(1, G.comboT / 0.4);
@@ -6520,7 +6535,7 @@
   }
   function drawBossBar() {
     const b = G.bossBar;
-    if (!b || b.hp <= 0) return;
+    if (!b || b.hp <= 0 || G.state === 'over' || G.state === 'won') return; // not under the end-of-run page
     // a slim strip on the bottom edge (it used to be a big box over the field): name + thin bar
     const narrow = W < 640;
     const x = narrow ? 150 : (W - Math.min(420, W - 300)) / 2;
