@@ -260,7 +260,7 @@ window.RIG_THEME = {
     'Reinforced': { name: 'Thick Bark', desc: '+30% bark, but 15% fewer acorns.' },
     'Gold Fever': { name: 'Good Year for Acorns', desc: 'Acorn years come often.' },
     'Land of Giants': { name: 'Big Lads', desc: 'Large men come often.' },
-    'Drum Season': { desc: 'Drum solos come often.' }
+    'Drum Season': { desc: 'The 1-2-3-4 comes round twice as often.' }
   },
   events: {
     gold: { name: 'ACORN YEAR' },

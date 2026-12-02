@@ -728,6 +728,7 @@
   // The world is still drawn in 2D, into off-screen canvases that the 3D scene lays on a desk and stands up.
   let dioW = null, dioT = null, dioR = null; // the page, the rhythm layer on top of it, the raised canopy
   const DIO_LIFT = () => 105 * Math.tan((window.DIO && (innerHeight > innerWidth * 1.3 ? window.DIO.tiltTall : window.DIO.tilt)) || 0.6);
+  let dioDeskCol = null;
   const dioLive = () => !!(window.SITIN_3D && window.DIO && window.DIO.ready && G && G.state !== 'title');
   function dioCanvas(c) {
     if (!c) c = document.createElement('canvas');
@@ -2718,7 +2719,10 @@
     gainOre(n);
     if (label) addText(x, y - 24, label, col || P.gold, 16);
   }
+  // is this person actually on the screen (a margin inside the edges)? Gold targets never go to someone you can't see
+  function onScreen(e, m = 30) { const p = toScreen(e.x, e.y); return p.x > m && p.x < W - m && p.y > m && p.y < H - m; }
   function addWeak(e, life) {
+    if (!e || !onScreen(e)) return;
     if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
     const a = rand(0, TAU);
     // rhythm: the rings meet exactly on a beat (at wp of the life); PERFECT is a short window around that moment
@@ -2759,7 +2763,7 @@
     if (G.weakT <= 0) {
       G.weakT = SK.weakEvery();
       if (G.weak.length < 2 && !specialBusy()) { // calm pass: 2 at most, and none start during a special
-        const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30);
+        const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
         if (pool.length) {
           // prefer tougher enemies (they're worth it)
           pool.sort((a, b) => b.hp - a.hp);
@@ -2809,7 +2813,7 @@
     G.enemies.forEach((e) => {
       if (e === from || e.hp <= 0 || e.d.egg || e.d.crate || e.under || e.spawnT <= 0.5 || G.weak.some((w) => w.e === e)) return;
       const d = Math.hypot(e.x - from.x, e.y - from.y);
-      if (d < bd && Math.hypot(e.x, e.y) < viewR * 0.85) { bd = d; best = e; }
+      if (d < bd && Math.hypot(e.x, e.y) < viewR * 0.85 && onScreen(e)) { bd = d; best = e; }
     });
     if (!best) return;
     addWeak(best, SK.weakLife() * 0.9);
@@ -6200,6 +6204,10 @@
     ctx = cvCtx; // if a frame ever stopped part-way, never keep drawing into an off-screen canvas
     const live = dioLive();
     if (window.DIO && window.DIO.ready) window.DIO.show(live);
+    if (live && window.DIO.desk && dioDeskCol !== GFX.ground) { // the paper around the page is the same paper as the page
+      dioDeskCol = GFX.ground; const h = parseInt(String(GFX.ground).slice(1), 16);
+      if (h >= 0) window.DIO.desk.material.color.setRGB(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
+    }
     const screenCtx = ctx;
     if (live) { dioW = dioCanvas(dioW); dioT = dioCanvas(dioT); ctx = dioW.getContext('2d'); window.DIO.begin(VS() * dpr > 1.2 ? 128 : 96); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -212,7 +212,7 @@
       var b = document.getElementById('btn-3d');
       b.textContent = '3D page: ' + (window.SITIN_3D ? 'On' : 'Off');
       b.onclick = function () { try { localStorage.setItem('sitin_diorama', window.SITIN_3D ? '0' : '1'); } catch (e) {} location.reload(); };
-      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=3'; s.onload = function () { if (window.DIO) { window.DIO.tilt = 32 * Math.PI / 180; window.DIO.tiltTall = 22 * Math.PI / 180; } }; document.body.appendChild(s); } // tilt: a little flatter than before, so far-away people stay readable
+      if (window.SITIN_3D) { var s = document.createElement('script'); s.src = 'rig/diorama.js?v=4'; s.onload = function () { if (window.DIO) { window.DIO.tilt = 32 * Math.PI / 180; window.DIO.tiltTall = 22 * Math.PI / 180; window.DIO.vig = 0.08; } }; document.body.appendChild(s); } // tilt: a little flatter than before, so far-away people stay readable
     })();
   </script>
   <script>
