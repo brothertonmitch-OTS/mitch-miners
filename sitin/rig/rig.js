@@ -331,7 +331,7 @@
     { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.04, warn: 0.2 },
     { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.08, dmg: 1.12, hp: 1.05 },
     { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.06, spd: 1.03, hp: 1.04, packs: 1 },
-    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.06 }
+    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.1, hp: 1.1, weak: 0.78 } // 2026-12-01: more gold targets made Challenge easy; their hits do 22% less here (hp alone didn't bite: they hit for a share of health) (2026-12-01): more gold targets had made Challenge too easy
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -340,6 +340,7 @@
       const h = HAZ[k];
       if (h.hp) m.hp *= h.hp;
       if (h.spd) m.spd *= h.spd;
+      if (h.weak) m.weak = (m.weak || 1) * h.weak; // gold-target damage
       if (h.warn) m.warn += h.warn;
       if (h.elite) m.elite = Math.max(m.elite, h.elite);
       if (h.heal) m.heal += h.heal;
@@ -3219,7 +3220,7 @@
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
-    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
+    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1) * (G.hz.weak || 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
     const wp0 = weakPos(w); const x = wp0.x; const y = wp0.y;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
     if (Math.hypot(e.x - x, e.y - y) > 20) G.zaps.push({ pts: [{ x, y }, { x: e.x, y: e.y }], life: 0.18, max: 0.18, col: P.gold, w: perfect ? 3 : 2 }); // the hit flies out to its person
