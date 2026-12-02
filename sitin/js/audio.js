@@ -40,7 +40,7 @@ window.MM = window.MM || {};
   let sfxMix = 1; // a game can sit its effects lower under the music (Salvage Rig does)
   function applyVolumes() {
     if (sfxGain) sfxGain.gain.value = sfxEnabled ? sfxVolume * 0.34 * sfxMix : 0;
-    if (musicGain) musicGain.gain.value = musicEnabled ? musicVolume * 0.16 : 0;
+    if (musicGain) musicGain.gain.value = musicEnabled ? musicVolume * 0.27 : 0; // Tree's Company: the song was too quiet under the taps (was 0.16)
   }
 
   // A short, dark stereo impulse: the sound of a small rock chamber.

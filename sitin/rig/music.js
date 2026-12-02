@@ -291,9 +291,9 @@
     const bar = Math.floor(Math.max(0, now() - t0) / stepLen() / 16) % 4;
     const up = [0, 2, 4, 7, 9, 11, 14][Math.max(0, n) % 7];
     const f = midiHz(cur.key + 24 + deg(cur, cur.prog[bar] + up));
-    tone(f, 'triangle', t, 0.55, 0.14);
-    tone(f * 2, 'sine', t, 0.28, 0.05);
-    bongo(t, n % 2, 0.1); // a drummer answers every PERFECT
+    tone(f, 'triangle', t, 0.4, 0.075); // softer and shorter than before (0.14 / 0.55 s): it was louder than the song
+    tone(f * 2, 'sine', t, 0.2, 0.025);
+    bongo(t, n % 2, 0.12); // a drummer answers every PERFECT
   }
   // Echo special: a woodblock "call" note at an exact clock time (on the grid, so it lands with the song). hi = the higher block.
   function block(t, hi) {

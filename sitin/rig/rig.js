@@ -747,6 +747,22 @@
     const p = window.DIO.unproject(ev.clientX, ev.clientY, pageOnly); // pageOnly: the page under the raised canopy
     return { clientX: p.x, clientY: p.y, rawX: ev.clientX, rawY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, timeStamp: ev.timeStamp, preventDefault: () => ev.preventDefault() };
   }
+  // where the raised canopy shows, as a spot on the flat page (world offset from the tree + scale), so page-layer
+  // drawings like the tree's gold ring sit exactly over it. Uses last frame's camera (one frame late is invisible).
+  function canopyOnPage(c) {
+    const D = window.DIO; const v = VS(); const R = HULL_R * v;
+    try {
+      const g = D.canopy && D.canopy();
+      if (!g || !g.on) throw 0;
+      const fx = g.cx + W / 2, fy = H / 2 - g.cy; // the canopy plane is level with the page, raised to g.cz
+      const a = D.project(fx, fy, g.cz), b = D.project(fx + R, fy, g.cz);
+      const pa = D.unproject(a.x, a.y, true), pb = D.unproject(b.x, b.y, true);
+      if (!pa || !pb) throw 0;
+      const s = Math.hypot(pb.x - pa.x, pb.y - pa.y) / R;
+      if (!(s > 0.3 && s < 3)) throw 0;
+      return { x: (pa.x - c.x) / v, y: (pa.y - c.y) / v, s };
+    } catch (e) { return { x: 0, y: -DIO_LIFT(), s: 1 }; }
+  }
   function drawRigDio() { // the tree goes on its own canvas, which floats over the page on a trunk (the lamp casts its shadow)
     const R = 215, k = VS() * dpr, px = Math.ceil(R * 2 * k);
     if (!dioR) dioR = document.createElement('canvas');
@@ -755,7 +771,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px);
     g.setTransform(k, 0, 0, k, px / 2, px / 2);
     const keep = ctx; ctx = g;
-    try { drawRig(); } finally { ctx = keep; }
+    try { drawTree(); } finally { ctx = keep; } // the tree's gold ring goes on the rhythm layer instead (no lamp shadow; see render)
   }
 
 
@@ -2684,7 +2700,7 @@
     }
     G.tbT = (G.tbT === undefined ? 5 : G.tbT) - dt;
     if (G.tbT > 0 || G.seq || G.state !== 'playing' || !G.slots.some((s) => s.part) || (G.tut && !G.tut.free)) return;
-    const at = beatAt(SK.treeLead());
+    const at = freeBeat(beatAt(SK.treeLead()));
     G.tb = { t0: RT(), at };
     teachOnce('sitin_treebeat_taught', '<b>Tree glowing? Tap the tree</b> when the rings meet.');
   }
@@ -2742,6 +2758,14 @@
   }
   // is this person actually on the screen (a margin inside the edges)? Gold targets never go to someone you can't see
   function onScreen(e, m = 30) { const p = toScreen(e.x, e.y); return p.x > m && p.x < W - m && p.y > m && p.y < H - m; }
+  // one thing per beat: a new gold target or tree ring moves on to the next beat nobody else is landing on
+  // (the user: "impossible to hit everything right because multiple things appear")
+  function freeBeat(at) {
+    const gap = Math.max(0.4, beatLenG());
+    const taken = (t) => G.weak.some((w) => w.at != null && Math.abs(w.at - t) < gap * 0.9) || (G.tb && Math.abs(G.tb.at - t) < gap * 0.9);
+    for (let k = 0; k < 8 && taken(at); k++) at += gap;
+    return at;
+  }
   function addWeak(e, life) {
     if (!e || !onScreen(e)) return;
     if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
@@ -2749,7 +2773,7 @@
     // rhythm: the rings meet exactly on a beat (at wp of the life); PERFECT is a short window around that moment
     const base = life || SK.weakLife();
     const wp = SK.weakPerfect();
-    const at = beatAt(base * wp * 0.85); // music-clock time of the beat the rings meet on
+    const at = freeBeat(beatAt(base * wp * 0.85)); // music-clock time of the beat the rings meet on (never one already taken)
     const L = Math.max(0.3, at - RT()) / wp;
     G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
   }
@@ -2783,7 +2807,7 @@
     G.weakT -= dt;
     if (G.weakT <= 0 && (!G.tut || G.tut.free)) { // the first run's lessons bring their own targets
       G.weakT = SK.weakEvery();
-      if (G.weak.length < 3 && !specialBusy()) { // up to 3 at once (spread round the ring by weakPos), none during a special
+      if (G.weak.length < 2 && !specialBusy()) { // up to 2 at once (spread round the ring by weakPos, each on its own beat), none during a special
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
         if (pool.length) {
           // prefer tougher enemies (they're worth it)
@@ -6598,6 +6622,7 @@
     const pageCtx = ctx;
     if (live) { const m = ctx.getTransform(); ctx = dioT.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, dioT.width, dioT.height); ctx.setTransform(m); }
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
+    if (live && G.tb !== undefined) { const ov = canopyOnPage(c); ctx.save(); ctx.translate(ov.x, ov.y); ctx.scale(ov.s, ov.s); drawTreeBeat(); ctx.restore(); } // over the raised canopy, but casts no shadow
     drawKeyCaps();
     ctx = pageCtx;
     ctx.restore();
