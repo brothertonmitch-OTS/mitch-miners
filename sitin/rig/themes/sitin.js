@@ -129,23 +129,23 @@ window.RIG_THEME = {
   },
 
   rigs: {
-    prospector: { name: 'Oak', blurb: 'The all-rounder. Hang lots of different things on it.' },
-    bastion: { name: 'Baobab', blurb: 'Thick bark that heals between waves, and signs that hit back.' },
-    overclocker: { name: 'Bamboo', blurb: 'Grows while you watch. Everything on it throws 15% faster. Thin bark.' },
-    tinker: { name: 'Banyan', blurb: 'All branches. More choice, faster upgrades, pigeons and pamphlets.' },
-    golden: { name: 'Ginkgo', blurb: 'The show-off. Starts with a squirrel-fed slingshot.' },
-    navigator: { name: 'Redwood', blurb: 'Tall. Hits harder up front, and every PERFECT brings acorns.' },
-    trapper: { name: 'Willow', blurb: 'Friends in deckchairs, wasp nests and wind turbines out in the field.' },
-    contractor: { name: 'Eucalyptus', blurb: 'Risky. Dares every wave, and things go off big.' },
+    prospector: { name: 'Oak', blurb: 'The all-rounder. Mix things; a free restock every stall.' },
+    bastion: { name: 'Baobab', blurb: 'Thick bark that mends well. Never far from a bake sale.' },
+    overclocker: { name: 'Bamboo', blurb: 'Grows while you watch. Everything on it throws 20% faster.' },
+    tinker: { name: 'Banyan', blurb: 'All branches. Bigger stalls and the odd free level-up.' },
+    golden: { name: 'Ginkgo', blurb: 'The show-off. Starts evolved, and evolves cheaply.' },
+    navigator: { name: 'Redwood', blurb: 'Tall and patient. Big gold-target hits; PERFECTs pay acorns.' },
+    trapper: { name: 'Willow', blurb: 'Friends in deckchairs and wasp nests out in the field.' },
+    contractor: { name: 'Eucalyptus', blurb: 'Risky. Dares every wave, tough crowds, and big bangs.' },
     pulsar: { name: 'Monkey Puzzle', blurb: 'Prickly. Shooing people off is its main weapon.' },
     sequoia: { name: 'Sequoia', blurb: 'Enormous bark. Turns very slowly. Has seen worse.' },
     apple: { name: 'Apple Tree', blurb: 'Every PERFECT drops an apple on the nearest person.' },
     cactus: { name: 'Cactus', blurb: 'Technically not a tree. Anyone clinging takes triple damage.' },
-    xmas: { name: 'Christmas Tree', blurb: 'Already decorated: starts with three random things. Thin bark.' },
+    xmas: { name: 'Christmas Tree', blurb: 'Already decorated, and there is always a present. Thin bark.' },
     conductor: { name: 'Jacaranda', blurb: 'Plays along. Lives for PERFECTs and the groove.' },
     alchemist: { name: 'Yew', blurb: 'Mildly poisonous. Chips, bees and chimes make each other worse.' },
     storm: { name: 'Lightning-Struck Elm', blurb: 'Has been hit before. Every 10th knock-out calls lightning.' },
-    daredevil: { name: 'Bonsai', blurb: 'Tiny and fragile. Close-range things and huge combos.' }
+    daredevil: { name: 'Bonsai', blurb: 'Tiny, fragile and cheap to keep. Close-range things, huge combos.' }
   },
   sites: {
     quarry: { name: 'The Cul-de-Sac', twist: 'The tree is in the way of a turning circle. No surprises.', ink: { ground: '#FBFAF4', ground2: '#EEEBDD', groundL: '#FFFFFF', rock: '#E6E2D3', rockD: '#CFC9B4', rockL: '#F4F1E6', crystal: '#9CC27A', crystalD: '#6E9A50' } },

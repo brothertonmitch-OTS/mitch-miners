@@ -775,8 +775,11 @@
 
   // ---- the title screen: the tree from the side ----------------------------------------------------------
   // About 420 wide and 380 tall, centred on 0,0 with the ground at y = +150. bt = beats since start (fractional).
-  function titleScene(ctx, t, bt) {
+  // look (optional, the chosen tree): { leaf, leafD, trunk, w (trunk width), deco, small } (see TITLE_LOOK in rig.js)
+  function titleScene(ctx, t, bt, look) {
     setBoil(t);
+    var L = look || {};
+    var leafC = L.leaf || LEAF, leafDC = L.leafD || LEAFD, trunkC = L.trunk || WOOD, tw = L.w || 1;
     var beat = bt % 1, onBeat = Math.max(0, 1 - beat * 4); // 1 right on the beat, fading fast
     var GY = 112;
     ctx.save();
@@ -785,19 +788,36 @@
     [-180, -140, 120, 175, -60, 55].forEach(function (x, i) { pen(ctx, 1.4); ln(ctx, x, GY, x - 3, GY - 7 - (i % 2) * 3, 0.2); ln(ctx, x + 3, GY, x + 5, GY - 8, 0.2); });
     // trunk
     pen(ctx, 2.6);
-    ctx.beginPath(); ctx.moveTo(-24, GY + 1); ctx.quadraticCurveTo(-12 + jit(1, 2) * 3, 50, -14, -30); ctx.lineTo(14, -30); ctx.quadraticCurveTo(12 + jit(3, 4) * 3, 50, 26, GY + 1); ctx.closePath();
-    ctx.fillStyle = WOOD; ctx.fill(); ctx.stroke();
-    pen(ctx, 1.3); ln(ctx, -6, 95, -4, 60, 1); ln(ctx, 6, 40, 5, 0, 1); ln(ctx, -3, 20, -5, -10, 1);
-    ctx.beginPath(); ctx.ellipse(4, 72, 4, 6, 0, 0, TAU); ctx.stroke(); // a knot
+    ctx.beginPath(); ctx.moveTo(-24 * tw, GY + 1); ctx.quadraticCurveTo((-12 + jit(1, 2) * 3) * tw, 50, -14 * tw, -30); ctx.lineTo(14 * tw, -30); ctx.quadraticCurveTo((12 + jit(3, 4) * 3) * tw, 50, 26 * tw, GY + 1); ctx.closePath();
+    ctx.fillStyle = trunkC; ctx.fill(); ctx.stroke();
+    if (L.deco === 'bamboo') { pen(ctx, 1.6); [88, 58, 28, -2].forEach(function (y) { ln(ctx, -15 * tw, y, 15 * tw, y + 1, 0.3); }); } // segments
+    else {
+      pen(ctx, 1.3); ln(ctx, -6, 95, -4, 60, 1); ln(ctx, 6, 40, 5, 0, 1); ln(ctx, -3, 20, -5, -10, 1);
+      ctx.beginPath(); ctx.ellipse(4, 72, 4, 6, 0, 0, TAU); ctx.stroke(); // a knot
+    }
+    if (L.deco === 'patches') { [[-8, 80, '#B8C2A6'], [7, 50, '#D9A982'], [-6, 10, '#9FAFA0']].forEach(function (q) { pen(ctx, 1); oval(ctx, q[0] * tw, q[1], 6, 10, 0.2, q[2]); }); }
+    if (L.deco === 'scorch') { pen(ctx, 2.2); ctx.beginPath(); ctx.moveTo(2, -26); ctx.lineTo(-6, 0); ctx.lineTo(4, 22); ctx.lineTo(-4, 50); ctx.lineTo(3, 70); ctx.lineTo(-2, 70); ctx.lineTo(-9, 50); ctx.lineTo(-1, 22); ctx.lineTo(-11, 0); ctx.lineTo(-3, -26); ctx.closePath(); ctx.fillStyle = '#3D3B4A'; ctx.fill(); ctx.stroke(); }
     // branches
     pen(ctx, 6, INK); ln(ctx, -4, -10, -78, -62, 1); ln(ctx, 4, -16, 84, -70, 1);
     pen(ctx, 3.6, WOOD); ln(ctx, -4, -10, -78, -62, 1); ln(ctx, 4, -16, 84, -70, 1);
     // canopy: outlines first, then fills, so it reads as one cloud of leaves
-    var blobs = [[0, -120, 72], [-66, -92, 50], [68, -100, 52], [-34, -168, 48], [38, -166, 46], [0, -66, 40], [-92, -128, 34], [96, -138, 32]];
+    var blobs = L.small ? [[-60, -96, 34], [62, -104, 32], [0, -150, 38], [-28, -70, 26], [34, -72, 24]] // the Bonsai: separate cloud pads
+      : L.deco === 'flat' ? [[0, -112, 54], [-70, -100, 40], [72, -104, 40], [-120, -94, 26], [122, -96, 26]] // the Baobab: a flat, sparse top
+        : [[0, -120, 72], [-66, -92, 50], [68, -100, 52], [-34, -168, 48], [38, -166, 46], [0, -66, 40], [-92, -128, 34], [96, -138, 32]];
     var sway = Math.sin(t * 0.9) * 2;
+    if (L.deco === 'strands' || L.deco === 'roots') { // the Willow's strands and the Banyan's roots hang down behind the leaves
+      for (var s = 0; s < 15; s++) {
+        var sx = -126 + s * 18 + sway, sy = -96 + Math.abs(s - 7) * 3;
+        if (L.deco === 'roots') { if (s % 2) continue; pen(ctx, 1.6, '#7A5236'); ln(ctx, sx, sy, sx + jit(s, 1) * 4, s % 4 ? sy + 70 + (s % 3) * 20 : GY, 0.5); }
+        else { var sw = Math.sin(t * 1.1 + s * 0.7) * 5; pen(ctx, 2.8); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + sw * 0.4, sy + 50, sx + sw, sy + 92 + (s % 3) * 12); ctx.stroke(); pen(ctx, 1.6, leafDC); ctx.stroke(); }
+      }
+    }
     pen(ctx, 5); blobs.forEach(function (b) { circ(ctx, b[0] + sway, b[1], b[2]); });
-    ctx.lineWidth = 0.01; blobs.forEach(function (b) { ctx.beginPath(); ctx.arc(b[0] + sway, b[1], b[2] * 0.985, 0, TAU); ctx.fillStyle = LEAF; ctx.fill(); });
-    pen(ctx, 1.4, LEAFD); [[-40, -130], [20, -110], [-10, -175], [55, -150], [-70, -95], [70, -95], [0, -80]].forEach(function (p, i) { ctx.beginPath(); ctx.arc(p[0] + sway, p[1], 9, 0.3 + i, 2.2 + i); ctx.stroke(); });
+    ctx.lineWidth = 0.01; blobs.forEach(function (b) { ctx.beginPath(); ctx.arc(b[0] + sway, b[1], b[2] * 0.985, 0, TAU); ctx.fillStyle = leafC; ctx.fill(); });
+    var spots = [[-40, -130], [20, -110], [-10, -175], [55, -150], [-70, -95], [70, -95], [0, -80]];
+    if (L.small || L.deco === 'flat') spots = blobs.map(function (b) { return [b[0], b[1]]; });
+    pen(ctx, 1.4, leafDC); spots.forEach(function (p, i) { ctx.beginPath(); ctx.arc(p[0] + sway, p[1], 9, 0.3 + i, 2.2 + i); ctx.stroke(); });
+    titleDeco(ctx, L.deco, spots, sway, t);
     // the platform, hung from the branches
     pen(ctx, 1.4); ln(ctx, -46, -30, -40, -78, 0.5); ln(ctx, 46, -30, 42, -82, 0.5);
     pen(ctx, 2.2); box(ctx, -50, -32, 100, 8, WOOD);
@@ -840,6 +860,26 @@
     ctx.save(); ctx.translate(-120 + lf * 150 + Math.sin(t * 2) * 14, -60 + lf * 200); ctx.rotate(Math.sin(t * 3) * 0.8);
     pen(ctx, 1.2); oval(ctx, 0, 0, 5, 2.6, 0, LEAFD); ctx.restore();
     ctx.restore();
+  }
+
+  // the chosen tree's own bits on the title canopy (apples, baubles, blossom...): a few marks, drawn after the leaves
+  function titleDeco(ctx, d, spots, sway, t) {
+    if (!d) return;
+    spots.forEach(function (p, i) {
+      var x = p[0] + sway + 14, y = p[1] + 8;
+      if (d === 'acorns') { if (i % 2 === 0) acorn(ctx, x, y, 8, 0.3); }
+      else if (d === 'apples') { pen(ctx, 1.3); circ(ctx, x, y, 7, RED); dot(ctx, x + 2, y - 2, 1.8, '#FFFFFF'); }
+      else if (d === 'baubles') { pen(ctx, 1.3); circ(ctx, x, y, 6.5, [RED, GOLD, '#4A7BD1'][i % 3]); ln(ctx, x, y - 6.5, x, y - 11, 0.1); }
+      else if (d === 'blossom') { for (var k = 0; k < 4; k++) dot(ctx, x + Math.cos(k * 1.7 + i) * 7, y + Math.sin(k * 1.7 + i) * 6, 3.2, k ? '#9B6FD0' : '#7C4FB8'); }
+      else if (d === 'berries') { dot(ctx, x, y, 3.8, '#D3352E'); dot(ctx, x + 7, y + 4, 3.2, '#D3352E'); dot(ctx, x + 1, y - 1, 1.1, '#FFFFFF'); }
+      else if (d === 'fans') { pen(ctx, 1); for (var j = 0; j < 2; j++) { var fx = x + j * 9, fa = -1.2 + j; ctx.beginPath(); ctx.moveTo(fx, y); ctx.arc(fx, y, 9, fa - 0.7, fa + 0.7); ctx.closePath(); ctx.fillStyle = j ? '#FFF0B8' : '#E3B23C'; ctx.fill(); ctx.stroke(); } }
+      else if (d === 'spines' || d === 'tufts') { pen(ctx, 1.4); for (var q = 0; q < 4; q++) { var a = q * 1.6 + i; ln(ctx, x + Math.cos(a) * 6, y + Math.sin(a) * 6, x + Math.cos(a) * 13, y + Math.sin(a) * 13, 0); } }
+      else if (d === 'needles' || d === 'gum') { pen(ctx, 1.2); ln(ctx, x - 8, y + 4, x + 8, y - 4, 0.3); ln(ctx, x - 6, y - 5, x + 6, y + 5, 0.3); }
+      else if (d === 'bamboo') { pen(ctx, 1); oval(ctx, x, y, 12, 3, -0.5, '#7FB45A'); }
+    });
+    if (d === 'baubles') { ctx.save(); ctx.setLineDash([6, 5]); pen(ctx, 2.4, GOLD); ctx.beginPath(); ctx.moveTo(-90 + sway, -110); ctx.quadraticCurveTo(0 + sway, -70, 90 + sway, -120); ctx.stroke(); ctx.restore(); }
+    if (d === 'blossom') { for (var b = 0; b < 9; b++) { var ph = (t * 0.18 + b * 0.11) % 1; pen(ctx, 0.8, 'rgba(35,38,77,0.5)'); oval(ctx, -150 + b * 37 + Math.sin(t + b) * 6, -60 + ph * 170, 3, 1.8, t + b, '#C2A6EA'); } } // blossom drifting down
+    if (d === 'scorch') { pen(ctx, 2.2); ln(ctx, 40 + sway, -200, 58 + sway, -228, 0.6); ln(ctx, 50 + sway, -214, 66 + sway, -212, 0.3); ln(ctx, -50 + sway, -196, -70 + sway, -222, 0.6); }
   }
 
   // shared kit for the tree, the protester, the drum circle and the paper world (used from rig.js)

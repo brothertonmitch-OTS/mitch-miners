@@ -35,6 +35,10 @@ h1.logo span { color: #3F7A3A; }
 @keyframes stall-nope { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .purse-n { font: 600 0.8em 'Shantell Sans', 'Comic Sans MS', sans-serif; margin-left: 8px; padding: 0 8px; border: 1.5px solid #23264D; border-radius: 10px; background: #FFF6D8; white-space: nowrap; }
 #btn-reroll.poor { opacity: 0.5; }
+/* a tree's own signature (Oak's free restock, Bonsai's prices, Willow/Ginkgo discounts): a small gold ink tag */
+.sig { display: inline-block; font: 700 0.72em 'Shantell Sans', 'Comic Sans MS', sans-serif; margin-left: 6px; padding: 0 6px; border: 1.5px solid #23264D; border-radius: 8px 3px 8px 3px;
+  background: linear-gradient(90deg, #FFE28A, #FFC24A); color: #1E1A17; white-space: nowrap; transform: rotate(-3deg); vertical-align: middle; }
+.reward-card .price s { opacity: 0.55; font-weight: 400; margin-right: 2px; }
 .reward-cards .reward-card { padding-bottom: 28px; }
 #reward.stall .reward-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 #reward.stall .reward-title { margin-bottom: 4px; }

@@ -243,7 +243,7 @@
   const RIGS = {
     prospector: { name: 'Prospector', icon: ['cannon', 1], hp: 500, start: ['cannon'], blurb: 'The all-rounder. Mix lots of different parts.' },
     bastion: { name: 'Bastion', icon: ['shield', 2], hp: 650, heal: 0.4, start: ['cannon', null, 'shield'], how: 'Clear wave 6', blurb: 'The fortress. Shields that hit back, and a thick hull that patches up more between waves.' },
-    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 400, odMul: 0.7, start: ['cannon'], how: 'Clear wave 8', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
+    overclocker: { name: 'Overclocker', icon: ['magnet', 1], hp: 480, odMul: 0.7, start: ['cannon'], how: 'Clear wave 8', blurb: 'Lives on Overdrive. Thin hull, fast charge.' },
     tinker: { name: 'Tinker', icon: ['zapper', 1], hp: 540, cards: 4, start: ['zapper'], how: 'Find 3 evolutions', blurb: 'The gadgeteer. More choice, faster upgrades, drones and gravity.' },
     conductor: { name: 'Conductor', icon: ['metro', 2], hp: 480, start: ['cannon', null, 'metro'], how: 'Start Fever 3 times in one run', blurb: 'The band leader. Lives for PERFECTs and Fever.' },
     alchemist: { name: 'Alchemist', icon: ['acid', 2], hp: 470, start: ['cannon', null, 'acid'], how: 'Evolve Acid, Flame or Frost', blurb: 'The chemist. Soak, burn and freeze them, then watch them melt.' },
@@ -253,9 +253,9 @@
     trapper: { name: 'Trapper', icon: ['mine', 1], hp: 540, fieldCap: 2, fieldDmg: 1.3, start: ['cannon'], field: [['sentry', -Math.PI / 2, 240], ['mine', Math.PI / 2, 250]], how: 'Place 10 field defenses (all runs)', blurb: 'The field engineer. Turrets, mines and pylons out in the dig site.' }
   };
   RIGS.contractor = { name: 'Contractor', icon: ['mortar', 1], hp: 520, contracts: 2, start: ['cannon'], how: 'Complete 5 contracts (all runs)', blurb: 'The risk taker. Contracts every wave and big explosions.' };
-  RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 500, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'The bruiser. Repulse is its main weapon.' };
+  RIGS.pulsar = { name: 'Pulsar', icon: ['quake', 2], hp: 410, pulseCd: 0.55, start: ['quake'], how: 'Hit 6 enemies with one Repulse', blurb: 'The bruiser. Repulse is its main weapon.' };
   // Tree's Company: four more trees, each with its own trick (all available from the start)
-  RIGS.sequoia = { name: 'Sequoia', icon: ['rail', 1], hp: 900, turn: 0.55, start: ['cannon', null, 'rail'], blurb: 'Enormous bark. Turns very slowly.' };
+  RIGS.sequoia = { name: 'Sequoia', icon: ['rail', 1], hp: 800, turn: 0.55, start: ['cannon', null, 'rail'], blurb: 'Enormous bark. Turns very slowly.' };
   RIGS.apple = { name: 'Apple Tree', icon: ['cannon', 1], hp: 480, start: ['cannon'], blurb: 'Every PERFECT drops an apple on the nearest person.' };
   RIGS.cactus = { name: 'Cactus', icon: ['saw', 1], hp: 520, spikes: true, start: ['saw', null, 'cannon'], blurb: 'Technically not a tree. Anyone clinging takes triple damage.' };
   RIGS.xmas = { name: 'Christmas Tree', icon: ['shield', 1], hp: 400, randomStart: 3, start: [], blurb: 'Already decorated: starts with three random things. Thin bark.' };
@@ -263,39 +263,39 @@
   // ---- Rig identities: every rig has a signature trait, specialty parts (offered more often, with a twist only
   // that rig gets) and two rig-only boss perks (see PERKS, `rig:`), so each one pushes toward its own kind of build
   const IDENT = {
-    prospector: { plan: 'Mix lots of different parts for Mix bonuses.', trait: ['Prospector’s Eye', 'Mix bonuses need one fewer part type.'],
+    prospector: { plan: 'Mix lots of different parts for Mix bonuses.', trait: ['Steady', 'One free restock at every stall. Mixes need one fewer kind.'],
       spec: { cannon: { txt: 'shots pierce one extra enemy', pierce: 1 }, magnet: { txt: 'its ore bonus is doubled', magnet2: 1 } } },
-    bastion: { plan: 'Build a wall of Shields and Repair Bays and outlast everything.', trait: ['Mirror Plating', 'Shields bounce shots back. +40 hull each.'],
+    bastion: { plan: 'Build a wall of Shields and Repair Bays and outlast everything.', trait: ['Mirror Bark', 'Signs bounce shots back. A bake sale every break, mending 50%.'],
       spec: { shield: { txt: 'bounces shots back from level 1, +40 hull', reflect: 1 }, repair: { txt: 'repairs 40% faster', rate: 0.4 } } },
-    overclocker: { plan: 'Stack fast throwers and keep the bark up.', trait: ['Growth Spurt', 'Everything on it throws 15% faster.'],
+    overclocker: { plan: 'Stack fast throwers and keep the bark up.', trait: ['Growth Spurt', 'Everything on it throws 20% faster.'],
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, zapper: { txt: 'fires 25% faster', rate: 0.25 } } },
-    tinker: { plan: 'Let Drones and Gravity Wells do the work.', trait: ['Tinkerer', '4 cards to pick from. Every 4th part arrives a level up.'],
+    tinker: { plan: 'Let Drones and Gravity Wells do the work.', trait: ['All Branches', 'One extra stall item. Every 4th thing arrives a level up.'],
       spec: { drone: { txt: 'launches one extra drone', drones: 1 }, grav: { txt: 'pulls 40% harder over a wider area', pull: 1.4 } } },
-    navigator: { plan: 'Hit PERFECTs; put Lasers and Rockets up front.', trait: ['Spotlight', 'Front slots hit 25% harder. PERFECT gives +2 ore.'],
+    navigator: { plan: 'Hit PERFECTs; put Lasers and Rockets up front.', trait: ['Spotlight', 'Gold targets hit 30% harder. PERFECT gives +2 acorns.'],
       spec: { laser: { txt: 'charges and fires 30% faster', rate: 0.3, charge: 0.6 }, rocket: { txt: 'fires one extra rocket', rockets: 1 } } },
-    trapper: { plan: 'Build out into the field with Sentries, Mines and Pylons.', trait: ['Fieldcraft', 'Starts with a Sentry and Mine. Stronger field defenses.'],
+    trapper: { plan: 'Build out into the field with Sentries, Mines and Pylons.', trait: ['Fieldcraft', 'Starts with two field things. Field things hit harder, cost 30% less.'],
       spec: { sentry: { txt: 'reaches 25% further', range: 0.25 }, mine: { txt: 'blasts set enemies on fire', burn: 1 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 } } },
-    contractor: { plan: 'Take every contract; Mortars and Flak for big booms.', trait: ['Reputation', 'A contract every wave, paying double. Each one done: +6% damage.'],
+    contractor: { plan: 'Take every contract; Mortars and Flak for big booms.', trait: ['Reputation', 'Double dares every wave, each +6% damage. Tough crowds always offered.'],
       spec: { mortar: { txt: 'blasts are 30% bigger', blast: 0.3 }, flak: { txt: 'fires 3 extra pellets', pellets: 3 } } },
-    pulsar: { plan: 'Let them close in, then Repulse. Shockwave and Frost hold them.', trait: ['Nova', 'Repulse recharges 2× faster and hits harder.'],
+    pulsar: { plan: 'Let them close in, then Repulse. Shockwave and Frost hold them.', trait: ['Nova', 'Shoo recharges twice as fast and hits harder.'],
       spec: { quake: { txt: 'reaches 20% further', qr: 0.2 }, frost: { txt: 'slows 15% more', slow: 0.15 } } },
-    daredevil: { plan: 'Fight up close and keep the combo alive.', trait: ['Adrenaline', 'Combo makes parts fire faster (up to +40%).'],
+    daredevil: { plan: 'Fight up close and keep the combo alive.', trait: ['Adrenaline', 'Combos make things throw faster. Stall 20% cheaper. Tiny bark.'],
       spec: { saw: { txt: 'hurls saw discs from level 2', disc: 1 }, flame: { txt: 'burns last 50% longer', burnT: 0.5 } } },
-    conductor: { plan: 'Hit every beat, stack rhythm parts and live in Fever.', trait: ['Showtime', 'Fever needs 3 fewer PERFECTs and lasts 3s longer.'],
+    conductor: { plan: 'Hit every beat, stack rhythm parts and live in Fever.', trait: ['Showtime', 'Groove needs 3 fewer PERFECTs and lasts 3s longer.'],
       spec: { reso: { txt: 'hits 40% harder', dmg: 0.4 }, ricochet: { txt: 'fires 25% faster', rate: 0.25 } } },
-    alchemist: { plan: 'Mix Acid, Flame and Frost: each one makes the others hurt more.', trait: ['Catalyst', 'Burning, soaked or slowed enemies take 25% more damage.'],
+    alchemist: { plan: 'Mix Acid, Flame and Frost: each one makes the others hurt more.', trait: ['Catalyst', 'Stung, chipped or slowed people take 25% more damage.'],
       spec: { acid: { txt: 'sprays 30% faster', rate: 0.3 }, flame: { txt: 'hits 25% harder', dmg: 0.25 }, frost: { txt: 'reaches 25% further', range: 0.25 } } },
-    storm: { plan: 'Kill fast and often: every 10th kill brings a lightning strike. Zappers and Pylons.', trait: ['Thunderhead', 'Every 10th kill calls lightning on the toughest enemy.'],
+    storm: { plan: 'Kill fast and often: every 10th kill brings a lightning strike. Zappers and Pylons.', trait: ['Thunderhead', 'Every 10th knock-out calls lightning on the toughest person.'],
       spec: { zapper: { txt: 'fires 25% faster', rate: 0.25 }, pylon: { txt: 'arcs reach 30% further', range: 0.3 }, ricochet: { txt: 'hits 20% harder', dmg: 0.2 } } },
-    sequoia: { plan: 'Soak everything up and line up long shots. Turn early.', trait: ['Old Growth', 'Huge bark, but turns at half speed.'],
+    sequoia: { plan: 'Soak everything up and line up long shots. Turn early.', trait: ['Old Growth', 'Huge bark, but swings round to aim at half speed.'],
       spec: { rail: { txt: 'hits 25% harder', dmg: 0.25 }, mortar: { txt: 'blasts are 25% bigger', blast: 0.25 } } },
     apple: { plan: 'Hit PERFECTs: each one drops an apple on someone.', trait: ['Windfall', 'Every PERFECT drops an apple on the nearest person.'],
       spec: { cannon: { txt: 'fires 20% faster', rate: 0.2 }, flak: { txt: 'fires 3 extra acorns', pellets: 3 } } },
     cactus: { plan: 'Let them cling, then let the spines and brambles work.', trait: ['Spines', 'Anyone clinging takes triple damage.'],
       spec: { saw: { txt: 'hurls thorns from level 2', disc: 1 }, quake: { txt: 'reaches 20% further', qr: 0.2 } } },
-    xmas: { plan: 'Make the most of whatever you unwrapped.', trait: ['Pre-Decorated', 'Starts with three random things on its branches.'],
+    xmas: { plan: 'Make the most of whatever you unwrapped.', trait: ['Pre-Decorated', 'Starts with three random things. A present at every break.'],
       spec: { booster: { txt: 'neighbours also hit 15% harder', boostDmg: 0.15 }, magnet: { txt: 'its acorn bonus is doubled', magnet2: 1 } } },
-    golden: { plan: 'Evolve parts fast: every evolution heals.', trait: ['Gold Standard', 'Every evolution repairs 25% hull.'],
+    golden: { plan: 'Evolve parts fast: every evolution heals.', trait: ['Gold Standard', 'Evolving costs 25% less, and every evolution mends 25% bark.'],
       spec: { cannon: { txt: 'hits 20% harder', dmg: 0.2 }, laser: { txt: 'hits 20% harder', dmg: 0.2 } } }
   };
   const specOf = (type) => (G && G.rigId && IDENT[G.rigId] && IDENT[G.rigId].spec[type]) || null;
@@ -839,7 +839,6 @@
     if (sp) { if (sp.dmg) s.dmg *= 1 + sp.dmg; if (sp.range) s.range *= 1 + sp.range; }
     if (G && G.idDmg) s.dmg *= G.idDmg;
     if (G && G.fever > 0 && hasMod('hotstreak')) s.dmg *= 1.2;
-    if (p._spot) s.dmg *= 1.25;
     if (G && G.lockT > 0) s.dmg *= 1.3;
     if (p.lvl >= 3 && hasPerk('proto')) s.dmg *= 1.3;
     return s;
@@ -853,11 +852,10 @@
     if (hasPerk('gilded')) m *= 1 + 0.12 * parts.filter((q) => q.lvl >= 3).length;
     G.idDmg = m;
     let r = 1;
-    if (isRig('overclocker')) r *= 1.15;
+    if (isRig('overclocker')) r *= 1.2;
     if (isRig('daredevil') && G.comboT > 0) r *= 1 + Math.min(0.4, G.combo * 0.01);
     if (G.surgeT > 0) r *= 1.4;
     G.idRate = r;
-    G.slots.forEach((s, i) => { if (s.part) s.part._spot = isRig('navigator') && (i === 0 || i === 1 || i === 7 || i === 8 || i === 11); });
   }
   // Bastion: every Shield on the rig adds hull
   function shieldHull(n = 1) {
@@ -2643,7 +2641,7 @@
   //  - GOLD TARGETS (weak spots): a gold reticle locks onto an enemy and shrinks. Tap it for a crit; tap when the rings meet for PERFECT.
   //  - the TREE BEAT ring, 1-2-3-4 sequences, hard hats, clingers and pickups.
   const SK = {
-    weakEvery: () => rand(1.5, 2.5) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
+    weakEvery: () => rand(0.9, 1.6) * (G.fever > 0 ? 0.5 : 1) * (hasMod('goldrush') ? 0.7 : 1),
     feverNeed: () => 8 - (hasMod('fevchip') ? 2 : 0) - (isRig('conductor') ? 3 : 0),
     feverLen: 7,
     weakLife: () => Math.max(1.2, 1.7 - ST() * 0.03),
@@ -2655,7 +2653,7 @@
   };
   function startSkill() {
     G.weak = [];
-    G.seq = null; G.rhT = 6; G.boomers = [];
+    G.seq = null; G.rhT = 8; G.boomers = [];
     G.fever = 0;
     try { window.RigMusic.setFever(false); } catch (e) { /* fine */ }
     G.weakT = 3;
@@ -2771,7 +2769,7 @@
     G.weakT -= dt;
     if (G.weakT <= 0 && (!G.tut || G.tut.free)) { // the first run's lessons bring their own targets
       G.weakT = SK.weakEvery();
-      if (G.weak.length < 2 && !specialBusy()) { // calm pass: 2 at most, and none start during a special
+      if (G.weak.length < 3 && !specialBusy()) { // up to 3 at once (spread round the ring by weakPos), none during a special
         const pool = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e));
         if (pool.length) {
           // prefer tougher enemies (they're worth it)
@@ -3056,9 +3054,9 @@
     });
   }
   // ---- Rhythm specials: tap sequences ------------------------------------------
-  // One at a time, every 5-8s. All of them judge against the beat clock (game seconds).
+  // One at a time, now and then (more taps, less 1-2-3-4: gold targets do most of the work). All judge against the beat clock.
   const RH = {
-    every: () => (G.hz && G.hz.level ? rand(4.5, 7) : rand(6, 9)), // Normal leaves room to breathe between specials
+    every: () => (G.hz && G.hz.level ? rand(11, 16) : rand(14, 20)), // the Drum Season twist ('rush') halves it
     win: () => 0.14 * (hasPerk('longsight') ? 1.25 : 1) * (hasMod('fork') ? 1.2 : 1), // PERFECT: within this of the beat
     ok: () => 0.3 // still a hit
   };
@@ -3221,7 +3219,7 @@
     rhGrade(perfect);
     G.weakStreak = (G.weakStreak || 0) + 1;
     G.weakHits = (G.weakHits || 0) + 1;
-    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1);
+    const dmg = (e.d.boss ? e.maxHp * (perfect ? 0.08 : 0.04) : Math.max(30, e.maxHp * (perfect ? 0.9 : 0.5))) * (hasMod('hollow') ? 1.5 : 1) * (isRig('navigator') ? 1.3 : 1); // the Redwood's gold targets hit 30% harder
     const wp0 = weakPos(w); const x = wp0.x; const y = wp0.y;
     G.rings.push({ x, y, r: 6, maxR: perfect ? 80 : 50, life: 0.35, max: 0.35, col: P.gold });
     if (Math.hypot(e.x - x, e.y - y) > 20) G.zaps.push({ pts: [{ x, y }, { x: e.x, y: e.y }], life: 0.18, max: 0.18, col: P.gold, w: perfect ? 3 : 2 }); // the hit flies out to its person
@@ -3783,7 +3781,9 @@
     if (!played) SFX('waveClear');
   }
   // a handwritten line on the page (deadpan captions): slower to rise, longer to read
-  function noteText(x, y, text, life = 2) { G.texts.push({ x, y, text, col: P.label, size: 13, life, max: life, hand: true, rot: rand(-0.03, 0.03) }); }
+  function noteText(x, y, text, life = 2) { // one handwritten note per spot: a newer one replaces it
+    for (let i = G.texts.length - 1; i >= 0; i--) { const q = G.texts[i]; if (q.hand && q.x === x && q.y === y) G.texts.splice(i, 1); }
+    G.texts.push({ x, y, text, col: P.label, size: 13, life, max: life, hand: true, rot: rand(-0.03, 0.03) }); }
   function betweenWaves(wasBoss) {
     G.contract = null;
     G.contractOffer = (G.wave >= 2 || G.rigDef.contracts) && !G.tut ? Object.keys(CONTRACTS)[Math.floor((G.rng || Math.random)() * 4)] : null;
@@ -4065,9 +4065,16 @@
     const list = d.field ? G.field : G.slots.filter((s2) => s2.part).map((s2) => s2.part);
     return list.filter((p) => p.type === k && p.lvl < 3).reduce((m, p) => Math.max(m, p.lvl), 0);
   }
-  function stallPrice(k, it) {
+  // a tree's own price break on this item (Willow: field things; Ginkgo: evolving), as a multiplier
+  function sigDisc(k) {
+    if (isMod(k) || !PARTS[k]) return 1;
+    if (isRig('trapper') && PARTS[k].field) return 0.7;
+    if (isRig('golden') && stallLevel(k) === 2) return 0.75;
+    return 1;
+  }
+  function stallPrice(k, it, noSig) {
     const u = stallUnit();
-    const disc = (G.stallDisc || 1) * (it && it.special ? 0.6 : 1);
+    const disc = (G.stallDisc || 1) * (it && it.special ? 0.6 : 1) * (isRig('daredevil') ? 0.8 : 1) * (noSig ? 1 : sigDisc(k)); // the Bonsai's stall is 20% cheaper
     if (isMod(k)) return Math.round(u * 0.9 * disc);
     const lv = stallLevel(k);
     return Math.round(u * (lv === 2 ? 1.25 : lv === 1 ? 0.8 : 1) * disc);
@@ -4078,7 +4085,8 @@
     if (stallLevel(k)) return true;
     return d.field ? G.field.length < fieldCap() : G.slots.some((s2) => s2.open && !s2.part);
   }
-  const restockPrice = () => (G.rerolls > 0 ? 0 : Math.round(stallUnit() * 0.3) + 4 * (G.stall ? G.stall.restocks : 0));
+  const oakFree = () => isRig('prospector') && !!G.stall && !G.stall.oakUsed; // the Oak: the first restock at every stall is free
+  const restockPrice = () => (G.rerolls > 0 || oakFree() ? 0 : Math.round(stallUnit() * 0.3) + 4 * (G.stall ? G.stall.restocks : 0));
   function newStall(restocks) {
     const items = [];
     const cap = 5 + (G.stallExtra || 0) + (G.mods.cards || 0) + Math.max(0, ((G.rigDef && G.rigDef.cards) || 3) - 3); // Browsing, Window Shopping, Big Lunch and the Banyan add stock
@@ -4099,7 +4107,8 @@
     $('reward-title').innerHTML = `The stall <span class="purse-n">${G.acorns || 0} acorns</span>`;
     const rp = restockPrice();
     $('btn-reroll').classList.remove('hidden');
-    $('btn-reroll').textContent = rp ? `Restock · ${rp}` : `Restock (free ×${G.rerolls})`;
+    $('btn-reroll').innerHTML = rp ? `Restock · ${rp}` : oakFree() ? `Restock · free <span class="sig">★ ${RIGS[G.rigId].name}</span>` : `Restock (free ×${G.rerolls})`;
+    if (isRig('daredevil')) $('reward-title').insertAdjacentHTML('beforeend', ` <span class="sig">★ ${RIGS[G.rigId].name} −20%</span>`);
     $('btn-reroll').classList.toggle('poor', rp > (G.acorns || 0));
     $('btn-pass').classList.remove('hidden');
     $('btn-pass').textContent = 'Next wave →';
@@ -4109,7 +4118,8 @@
       const pr = stallPrice(it.k, it);
       const room = stallRoom(it.k);
       if (it.special && !it.sold) el.insertAdjacentHTML('afterbegin', '<span class="tag special">TODAY ONLY</span>');
-      el.insertAdjacentHTML('beforeend', `<span class="price">${it.sold ? 'SOLD' : room ? `${pr} acorns` : 'no room'}</span>`);
+      const was = sigDisc(it.k) < 1 ? stallPrice(it.k, it, true) : 0; // Willow / Ginkgo: show the price it would have been
+      el.insertAdjacentHTML('beforeend', `<span class="price">${it.sold ? 'SOLD' : room ? `${was ? `<s>${was}</s> ` : ''}${pr} acorns` : 'no room'}</span>`);
       el.classList.toggle('sold', it.sold);
       el.classList.toggle('poor', !it.sold && (pr > (G.acorns || 0) || !room));
       el.onclick = () => buyStall(+el.dataset.i);
@@ -4180,9 +4190,12 @@
     if (!G || G.state !== 'reward' || !G.stall) return;
     const rp = restockPrice();
     if (rp > (G.acorns || 0)) { SFX('click'); return; }
-    if (G.rerolls > 0) G.rerolls--; else G.acorns -= rp;
+    const oak = oakFree();
+    if (oak) { /* the Oak's free one */ } else if (G.rerolls > 0) G.rerolls--; else G.acorns -= rp;
+    const used = oak || G.stall.oakUsed;
     SFX('click');
     newStall(G.stall.restocks + 1);
+    G.stall.oakUsed = used;
     openStall(true);
   }
   // ---- Tree's Company: THE FORK. After each wave (and its perk, after bosses) you choose where the break goes:
@@ -4192,6 +4205,7 @@
     stall: { ico: '⌂', name: 'The stall', desc: 'Spend acorns on things for the tree.' },
     tough: { ico: '‼', name: 'Tough crowd', desc: 'Stall is 30% cheaper with an extra item. Next wave brings more elites.' },
     bake: { ico: '◒', name: 'Bake sale', desc: 'No stall. Mend 35% bark and take some acorns.' },
+    present: { ico: '✱', name: 'Unwrap a present', desc: 'Something for the tree, then the stall. The tag just says “tree”.' },
     event: { ico: '?', name: 'Something odd', desc: 'No stall. Someone wants something.' },
     shop: { ico: '⚒', name: 'Workshop', desc: 'Sell things back for acorns, then the stall.' }
   };
@@ -4253,7 +4267,7 @@
     $('btn-reroll').classList.add('hidden');
     $('btn-pass').classList.add('hidden');
     $('reward-next').innerHTML = note || '';
-    $('reward-cards').innerHTML = cards.map((c, i) => `<button class="reward-card perk-like fork dealt" data-i="${i}" style="--d:${(0.08 + i * 0.14).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${c.tag ? `<span class="tag">${c.tag}</span>` : ''}${c.img ? `<div class="ico"><img src="${c.img}" alt=""></div>` : c.ico ? `<div class="ico perk-ico">${c.ico}</div>` : ''}<div><div class="nm">${c.name}</div><div class="ds">${c.desc}</div></div></button>`).join('');
+    $('reward-cards').innerHTML = cards.map((c, i) => `<button class="reward-card perk-like fork dealt" data-i="${i}" style="--d:${(0.08 + i * 0.14).toFixed(2)}s"><span class="card-back" aria-hidden="true"></span>${c.tag ? `<span class="tag">${c.tag}</span>` : ''}${c.sig ? `<span class="tag pick">★ ${c.sig}</span>` : ''}${c.img ? `<div class="ico"><img src="${c.img}" alt=""></div>` : c.ico ? `<div class="ico perk-ico">${c.ico}</div>` : ''}<div><div class="nm">${c.name}</div><div class="ds">${c.desc}</div></div></button>`).join('');
     $('reward-cards').querySelectorAll('.reward-card').forEach((el) => { el.onclick = () => { SFX('click'); pick(+el.dataset.i); }; });
     showUI();
   }
@@ -4262,14 +4276,18 @@
     if (!G.fork) {
       const things = G.slots.filter((s2) => s2.part).length;
       const pool = ['tough', 'bake', 'event', 'shop'].filter((k) => !(bossNext && k === 'tough') && !(k === 'shop' && things < 3));
-      const two = [];
+      // some trees always get one signpost of their own: Baobab a bake sale, Eucalyptus a tough crowd, Christmas Tree a present
+      const own = forkSig();
+      const two = own ? [own] : [];
+      if (own && pool.includes(own)) pool.splice(pool.indexOf(own), 1);
       while (two.length < 2 && pool.length) two.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       G.fork = ['stall'].concat(two);
     }
     const pct = Math.round((G.rig.hp / G.rig.maxHp) * 100);
     setTimeout(() => { if (G && G.fork) teachOnce('sitin_fork_taught', '<b>Where to?</b> Pick how this break goes. The stall is always one of them.'); }, 500);
     choiceScreen(`WAVE ${G.wave} CLEARED${gradeHtml()}`, `Where to? <span class="purse-n">${G.acorns || 0} acorns</span>`,
-      G.fork.map((k) => Object.assign({}, FORKS[k], { tag: k === 'bake' && pct < 60 ? 'BARK ' + pct + '%' : '' })), (i) => forkPick(G.fork[i]),
+      G.fork.map((k) => Object.assign({}, FORKS[k], { tag: k === 'bake' && pct < 60 ? 'BARK ' + pct + '%' : '', sig: k === forkSig() ? RIGS[G.rigId].name : '' },
+        k === 'bake' && isRig('bastion') ? { desc: 'No stall. Mend 50% bark and take some acorns.' } : {})), (i) => forkPick(G.fork[i]),
       bossNext ? '<span class="boss-dir">BOSS NEXT</span>' : '');
     if (G.tut) tutFork();
   }
@@ -4282,15 +4300,38 @@
     if (k === 'shop') { openWorkshop(); return true; }
     if (k === 'bake') {
       const n = Math.round(stallUnit() * 0.7);
-      heal(0.35); gainOre(n);
+      const hf = isRig('bastion') ? 0.5 : 0.35; // the Baobab's bake sales go further
+      heal(hf); gainOre(n);
       G.rings.push({ x: 0, y: 0, r: HULL_R, maxR: 220, life: 0.5, max: 0.5, col: P.good });
-      noteText(0, HULL_R + 125, `Lemon drizzle. +35% bark, +${n} acorns.`, 2.4);
+      noteText(0, HULL_R + 125, `Lemon drizzle. +${Math.round(hf * 100)}% bark, +${n} acorns.`, 2.4);
       SFX('buy');
       nextWave();
       return true;
     }
     if (k === 'event') { openEvent(); return true; }
+    if (k === 'present') { unwrapPresent(); openStall(); return true; }
     return false;
+  }
+  function forkSig() {
+    if (isRig('bastion')) return 'bake';
+    if (isRig('contractor') && !(G.plan && G.plan.boss)) return 'tough';
+    if (isRig('xmas')) return 'present';
+    return null;
+  }
+  // the Christmas Tree's present: a random thing (a new one if there's room) hangs itself on the tree for free
+  function unwrapPresent() {
+    const pool = [];
+    for (let k = 0; k < 3; k++) offerFor(G.wave).forEach((x) => { if (!isMod(x) && !pool.includes(x) && stallRoom(x)) pool.push(x); });
+    const fresh = pool.filter((x) => !stallLevel(x));
+    const pick = fresh.length && Math.random() < 0.7 ? fresh : pool;
+    if (!pick.length) { levelRandom(); noteText(0, HULL_R + 125, 'It’s a voucher. Something goes up a level.', 2.4); SFX('buy'); return; }
+    const k = pick[Math.floor(Math.random() * pick.length)];
+    const lv = stallLevel(k);
+    G.stallBuy = true;
+    try { autoPlace(k); } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
+    const nm = PARTS[k].name;
+    noteText(0, HULL_R + 125, lv ? `Inside: ${nm}, again. It goes up a level.` : `Inside: ${nm}. It fits.`, 2.4);
+    SFX('buy');
   }
   function openEvent() {
     const pool = EVENTS.filter((e) => e !== G.lastEvent);
@@ -4902,6 +4943,180 @@
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = GFX.metalL; ctx.fill();
     ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1; ctx.stroke();
   }
+  // ---- Tree's Company: every tree has its own canopy, seen from above, in the same ink. Drawn every frame, so each
+  // look is a handful of cheap paths: lumps (most trees), stalks (Bamboo), pads (Bonsai), strands (Willow), tufts (Monkey Puzzle).
+  // fill/alt: leaf colours; N/R/lr: how many lumps, how far out, how big; deco: what sits on the lumps; bark: a ring of
+  // trunk showing round the platform; shadow: [dx, dy, size] of the ground shadow (tall trees cast longer ones).
+  const LOOKS = {
+    prospector: { deco: 'acorns' },
+    sequoia: { fill: '#A9CC86', alt: '#93BD72', big: 1.12, N: 20, deco: 'needles', bark: ['#B4643F', 'fibre'], shadow: [16, 24, 1.12] },
+    apple: { deco: 'apples' },
+    cactus: { fill: '#B9D99A', alt: '#A3CB80', deco: 'spines' },
+    xmas: { fill: '#86B77F', alt: '#73A86C', deco: 'baubles', tinsel: 1 },
+    bastion: { kind: 'baobab', shadow: [12, 16, 1.06] },
+    overclocker: { kind: 'bamboo' },
+    tinker: { fill: '#B5D395', alt: '#A2C682', roots: 1, shadow: [10, 16, 1.1] },
+    navigator: { fill: '#8FB879', alt: '#7DA968', N: 26, R: 55, lr: 14, big: 1.04, bark: ['#A0522D', 'fibre'], shadow: [26, 34, 1] },
+    trapper: { kind: 'willow', fill: '#D5E6A6', alt: '#C6DC92', N: 14, R: 42, lr: 15 },
+    contractor: { fill: '#BCD0C9', alt: '#A7BFB8', deco: 'gum', bark: ['#E8E1CF', 'patches'] },
+    pulsar: { kind: 'tufts' },
+    daredevil: { kind: 'bonsai', shadow: [8, 12, 0.8] },
+    conductor: { fill: '#D3C3EA', alt: '#BFA9E0', deco: 'blossom', petals: 1 },
+    alchemist: { fill: '#5E7F57', alt: '#4C6B46', deco: 'berries' },
+    storm: { fill: '#C6D4AB', alt: '#B1C293', scorch: 0.9 },
+    golden: { fill: '#F2DC86', alt: '#E8C85C', deco: 'fans' }
+  };
+  const lookOf = (id) => LOOKS[id] || LOOKS.prospector;
+  const HURT_LEAF = '#F2C9BF';
+  const bareRank = (k, N) => (k * 11) % N; // which lumps go bare first as the bark drops (spread round the ring)
+  function twig(K, x, y, a) { K.pen(ctx, 2, K.INK); K.ln(ctx, x * 0.6, y * 0.6, x * 1.15, y * 1.15, 0.8); K.ln(ctx, x, y, x + Math.cos(a + 0.8) * 10, y + Math.sin(a + 0.8) * 10, 0.4); }
+  function lumpDeco(K, L, k, x, y, lr, a) {
+    const d = L.deco;
+    if (d === 'acorns') { if (k % 2 === 1) K.acorn(ctx, x + Math.cos(a) * 4, y + Math.sin(a) * 4, 8, a + 1.2); }
+    else if (d === 'apples') { if (k % 2 === 0) { K.dot(ctx, x + 6, y - 2, 4.2, '#D9483B'); K.dot(ctx, x + 7.5, y - 3.5, 1.2, '#FFFFFF'); } }
+    else if (d === 'spines') { K.pen(ctx, 1.2, K.INK); for (let j = 0; j < 3; j++) { const sa = a + (j - 1) * 0.5; K.ln(ctx, x + Math.cos(sa) * lr * 0.9, y + Math.sin(sa) * lr * 0.9, x + Math.cos(sa) * (lr + 6), y + Math.sin(sa) * (lr + 6), 0); } }
+    else if (d === 'baubles') { if (k % 2 === 1) { K.pen(ctx, 1.2, K.INK); K.circ(ctx, x + 4, y + 4, 3.6, ['#D9483B', '#E9B634', '#4A7BD1'][k % 3]); } }
+    else if (d === 'needles') { K.pen(ctx, 1, 'rgba(35,38,77,0.45)'); for (let j = -1; j <= 1; j++) { const sa = a + j * 0.55; K.ln(ctx, x, y, x + Math.cos(sa) * lr * 0.7, y + Math.sin(sa) * lr * 0.7, 0); } }
+    else if (d === 'gum') { K.pen(ctx, 1, K.INK); K.oval(ctx, x + Math.cos(a + 1) * 5, y + Math.sin(a + 1) * 5, 8, 2.2, a + 0.5, '#93ADA6'); if (k % 2) K.oval(ctx, x - Math.cos(a + 1) * 6, y - Math.sin(a + 1) * 6, 7, 2, a - 0.4, '#DCE7E2'); }
+    else if (d === 'blossom') { for (let j = 0; j < 3; j++) { const sa = k * 2.1 + j * 2.1; K.dot(ctx, x + Math.cos(sa) * lr * 0.5, y + Math.sin(sa) * lr * 0.5, 2.6, j ? '#9B6FD0' : '#7C4FB8'); } K.dot(ctx, x + 2, y - 1, 1.3, '#FFFFFF'); }
+    else if (d === 'berries') { if (k % 2 === 0) { K.dot(ctx, x + 5, y + 2, 3, '#D3352E'); K.dot(ctx, x - 3, y + 6, 2.6, '#D3352E'); K.dot(ctx, x + 5.8, y + 1.2, 0.9, '#FFFFFF'); } }
+    else if (d === 'fans') { // ginkgo leaves: little gold fans
+      K.pen(ctx, 0.9, K.INK);
+      for (let j = 0; j < 2; j++) { const fa = a + (j ? 2.4 : -0.8) + k; const fx = x + Math.cos(fa) * lr * 0.45, fy = y + Math.sin(fa) * lr * 0.45; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.arc(fx, fy, 6.5, fa - 0.7, fa + 0.7); ctx.closePath(); ctx.fillStyle = j ? '#FFF0B8' : '#E3B23C'; ctx.fill(); ctx.stroke(); }
+    }
+  }
+  // the usual canopy: a lumpy ring of leaves; lumps go bare (twigs) as the bark drops
+  function canopyLumps(K, L, pct, t, hurt) {
+    const N = L.N || 18, R0 = L.R || 50, LR = L.lr || 19;
+    const leafy = Math.ceil(N * (0.35 + pct * 0.65));
+    const fill = L.fill || K.LEAF, alt = L.alt || '#BFD99F';
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * TAU + 0.1;
+      const r = R0 + Math.sin(k * 2.3) * 4;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      const scar = L.scorch !== undefined && Math.abs(angDiff(a, L.scorch)) < 0.42; // the Elm's lightning split stays bare
+      if (scar || bareRank(k, N) >= leafy) { twig(K, x, y, a); continue; }
+      const lr = LR + Math.sin(k * 1.7) * 3 + Math.sin(t * 2 + k) * 0.8;
+      K.pen(ctx, 2.2, K.INK);
+      K.circ(ctx, x, y, lr, hurt ? HURT_LEAF : k % 3 ? fill : alt);
+      if (!hurt && L.deco) decoQ.push([k, x, y, lr, a]);
+    }
+    ctx.fillStyle = hurt ? HURT_LEAF : fill; ctx.beginPath(); ctx.arc(0, 0, R0, 0, TAU); ctx.fill(); // the middle, so the lumps read as one canopy
+    for (let i = 0; i < decoQ.length; i++) { const q = decoQ[i]; lumpDeco(K, L, q[0], q[1], q[2], q[3], q[4]); } // apples, baubles etc. sit on top
+    decoQ.length = 0;
+  }
+  const decoQ = [];
+  function drawCanopy(K, id, pct, t, hurt) {
+    const L = lookOf(id);
+    const kind = L.kind;
+    if (kind === 'bamboo') { // segmented green stalks, fanning out; bare ones yellow and stubby
+      const M = 16; const leafy = Math.ceil(M * (0.35 + pct * 0.65));
+      ctx.fillStyle = hurt ? HURT_LEAF : '#C9DFA6'; ctx.beginPath(); ctx.arc(0, 0, 38, 0, TAU); ctx.fill();
+      for (let k = 0; k < M; k++) {
+        const a = (k / M) * TAU + Math.sin(k * 3.1) * 0.12 + Math.sin(t * 0.9 + k) * 0.012;
+        const bare = bareRank(k, M) >= leafy;
+        const len = bare ? 50 : 70 + Math.sin(k * 1.9) * 9;
+        const c = Math.cos(a), s = Math.sin(a);
+        K.pen(ctx, 7.5, K.INK); K.ln(ctx, c * 28, s * 28, c * len, s * len, 0.25);
+        K.pen(ctx, 4.6, hurt ? HURT_LEAF : bare ? '#D9CF8F' : k % 3 ? '#9CC66C' : '#86B65A'); K.ln(ctx, c * 28, s * 28, c * len, s * len, 0.25);
+        K.pen(ctx, 1.3, K.INK); // the rings on the stalk
+        for (let d = 40; d < len - 4; d += 13) K.ln(ctx, c * d - s * 3.6, s * d + c * 3.6, c * d + s * 3.6, s * d - c * 3.6, 0);
+        if (!bare) { K.pen(ctx, 1, K.INK); K.oval(ctx, c * (len + 4) - s * 5, s * (len + 4) + c * 5, 9, 2.4, a + 0.7, '#7FB45A'); K.oval(ctx, c * (len + 2) + s * 5, s * (len + 2) - c * 5, 8, 2.2, a - 0.7, '#A8D07C'); }
+      }
+      return;
+    }
+    if (kind === 'baobab') { // a fat, pale trunk with a flat, sparse crown of small leaf clumps on stubby branches
+      K.pen(ctx, 2.4, K.INK); K.circ(ctx, 0, 0, 52, hurt ? '#F1D3C8' : '#DCCAB2');
+      K.pen(ctx, 1.1, 'rgba(35,38,77,0.4)'); for (let k = 0; k < 7; k++) { const a = k * 0.9; ctx.beginPath(); ctx.arc(0, 0, 41 + (k % 3) * 3.5, a, a + 0.7); ctx.stroke(); }
+      const M = 9; const leafy = Math.ceil(M * (0.35 + pct * 0.65));
+      for (let k = 0; k < M; k++) {
+        const a = (k / M) * TAU + 0.3; const c = Math.cos(a), s = Math.sin(a);
+        K.pen(ctx, 5, K.INK); K.ln(ctx, c * 48, s * 48, c * 64, s * 64, 0.5); K.pen(ctx, 3, '#C9B497'); K.ln(ctx, c * 48, s * 48, c * 64, s * 64, 0.5);
+        if (bareRank(k, M) >= leafy) continue;
+        K.pen(ctx, 1.8, K.INK); K.oval(ctx, c * 68, s * 68, 13 + Math.sin(k * 1.3) * 2, 9, a + Math.PI / 2, hurt ? HURT_LEAF : k % 2 ? '#B9CF8C' : '#A9C27A');
+      }
+      return;
+    }
+    if (kind === 'bonsai') { // a small tree of round cloud pads on twisty little branches
+      const pads = [[0.5, 50, 17], [1.75, 54, 15], [2.9, 48, 16], [4.1, 55, 15], [5.3, 50, 17]];
+      const leafy = Math.ceil(pads.length * (0.35 + pct * 0.65));
+      ctx.fillStyle = hurt ? HURT_LEAF : '#C9DFA6'; ctx.beginPath(); ctx.arc(0, 0, 37, 0, TAU); ctx.fill();
+      pads.forEach(([a, r, pr], k) => {
+        const c = Math.cos(a), s = Math.sin(a); const x = c * r, y = s * r;
+        K.pen(ctx, 5, K.INK); K.ln(ctx, c * 28, s * 28, x, y, 2); K.pen(ctx, 3, '#A27852'); K.ln(ctx, c * 28, s * 28, x, y, 2);
+        if (bareRank(k, pads.length) >= leafy) { twig(K, x, y, a); return; }
+        K.pen(ctx, 2.2, K.INK); K.circ(ctx, x, y, pr, hurt ? HURT_LEAF : '#9EC47B');
+        K.pen(ctx, 1.4, K.INK); K.circ(ctx, x - c * 3, y - s * 3, pr * 0.62, hurt ? HURT_LEAF : '#B7D594');
+        K.pen(ctx, 1, 'rgba(35,38,77,0.5)'); ctx.beginPath(); ctx.arc(x, y, pr * 0.35, a + 2, a + 3.6); ctx.stroke();
+      });
+      return;
+    }
+    if (kind === 'tufts') { // Monkey Puzzle: layers of spiky, dark tufts
+      const layer = (N, R0, lr, off, f1, f2) => {
+        const leafy = Math.ceil(N * (0.35 + pct * 0.65));
+        for (let k = 0; k < N; k++) {
+          const a = (k / N) * TAU + off; const x = Math.cos(a) * R0, y = Math.sin(a) * R0;
+          if (bareRank(k, N) >= leafy) { twig(K, x, y, a); continue; }
+          ctx.beginPath();
+          for (let j = 0; j <= 18; j++) { const sa = a + k + (j / 18) * TAU; const rr = j % 2 ? lr * 0.5 : lr + 3 + K.jit(j, k) * 2; ctx[j ? 'lineTo' : 'moveTo'](x + Math.cos(sa) * rr, y + Math.sin(sa) * rr); }
+          ctx.closePath(); ctx.fillStyle = hurt ? HURT_LEAF : k % 2 ? f1 : f2; ctx.fill(); K.pen(ctx, 1.6, K.INK); ctx.stroke();
+        }
+      };
+      ctx.fillStyle = hurt ? HURT_LEAF : '#94BA7C'; ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
+      layer(14, 60, 14, 0.1, '#7FA86A', '#6F9A5C');
+      layer(11, 44, 13, 0.35, '#9CC283', '#8BB575');
+      return;
+    }
+    if (kind === 'willow') { // long strands hanging out past the edge, swaying; then a softer crown on top
+      const S = 30; const leafy = Math.ceil(S * (0.35 + pct * 0.65));
+      for (let k = 0; k < S; k++) {
+        if (bareRank(k, S) >= leafy) continue;
+        const a = (k / S) * TAU + Math.sin(k * 2.7) * 0.06; const c = Math.cos(a), s = Math.sin(a);
+        const len = 84 + Math.sin(k * 2.7) * 9; const sw = Math.sin(t * 1.1 + k * 0.7) * 4;
+        const ex = c * len - s * sw, ey = s * len + c * sw, mx = c * len * 0.7 - s * sw * 0.4 + s * 5, my = s * len * 0.7 + c * sw * 0.4 - c * 5;
+        K.pen(ctx, 2.6, K.INK); ctx.beginPath(); ctx.moveTo(c * 44, s * 44); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+        K.pen(ctx, 1.4, hurt ? HURT_LEAF : k % 2 ? '#A9CC6E' : '#C3DC8A'); ctx.stroke();
+        K.pen(ctx, 1.1, '#7FA650'); for (let j = 1; j <= 2; j++) { const q = 0.55 + j * 0.15; const lx = c * len * q - s * sw * q, ly = s * len * q + c * sw * q; K.ln(ctx, lx, ly, lx + Math.cos(a + 0.6) * 5, ly + Math.sin(a + 0.6) * 5, 0); }
+      }
+      canopyLumps(K, L, pct, t, hurt);
+      return;
+    }
+    // everyone else: lumps, plus their own extras
+    if (L.roots) { // Banyan: roots dropped from the branches have become little trunks of their own
+      [0.4, 1.6, 2.7, 3.9, 5.1].forEach((a, k) => { K.pen(ctx, 1.8, K.INK); K.circ(ctx, Math.cos(a) * 82, Math.sin(a) * 82, 5 + (k % 2), hurt ? '#F1D3C8' : '#C9A27A'); });
+    }
+    if (L.petals) { // Jacaranda: blossom on the ground round the tree
+      for (let k = 0; k < 14; k++) { const a = k * 2.39; const r = 78 + (k * 7) % 22; K.pen(ctx, 0.8, 'rgba(35,38,77,0.5)'); K.oval(ctx, Math.cos(a) * r, Math.sin(a) * r, 2.6, 1.6, a * 3, '#C2A6EA'); }
+    }
+    canopyLumps(K, L, pct, t, hurt);
+    if (L.roots) { // the aerial roots hanging from the edge
+      K.pen(ctx, 1.4, '#7A5236');
+      for (let k = 0; k < 22; k++) { const a = (k / 22) * TAU + 0.2; const c = Math.cos(a), s = Math.sin(a); const r2 = 76 + (k % 3) * 5 + Math.sin(t * 0.8 + k) * 0.8; K.ln(ctx, c * 62, s * 62, c * r2 + s * 2, s * r2 - c * 2, 0.6); K.dot(ctx, c * r2 + s * 2, s * r2 - c * 2, 1.4, '#7A5236'); }
+    }
+    if (L.tinsel) { // Christmas Tree: a loop of gold tinsel
+      ctx.save(); ctx.setLineDash([5, 4]); K.pen(ctx, 2.2, '#E9B634');
+      ctx.beginPath(); for (let k = 0; k <= 48; k++) { const a = (k / 48) * TAU; const r = 58 + Math.sin(a * 9) * 4; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke();
+      ctx.restore();
+    }
+    if (L.scorch !== undefined) { // Lightning-Struck Elm: a charred split from the middle out, with a burnt edge
+      const a = L.scorch; const c = Math.cos(a), s = Math.sin(a);
+      ctx.fillStyle = 'rgba(60,58,70,0.18)'; ctx.beginPath(); ctx.ellipse(c * 55, s * 55, 30, 16, a, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(c * 30 - s * 5, s * 30 + c * 5);
+      const zz = [[44, -3], [52, 5], [62, -4], [72, 3], [82, 0]];
+      zz.forEach(([d, w]) => ctx.lineTo(c * d - s * w, s * d + c * w));
+      zz.slice().reverse().forEach(([d, w]) => ctx.lineTo(c * (d - 4) - s * (w - 4), s * (d - 4) + c * (w - 4)));
+      ctx.lineTo(c * 30 + s * 5, s * 30 - c * 5); ctx.closePath();
+      ctx.fillStyle = '#3D3B4A'; ctx.fill(); K.pen(ctx, 1.4, K.INK); ctx.stroke();
+    }
+  }
+  // a band of trunk showing round the platform (Redwood: red fibrous bark; Eucalyptus: peeling patches)
+  function drawBarkBand(K, id, hurt) {
+    const L = lookOf(id);
+    if (!L.bark) return;
+    K.pen(ctx, 2, K.INK); K.circ(ctx, 0, 0, 41, hurt ? '#F1D3C8' : L.bark[0]);
+    if (L.bark[1] === 'fibre') { K.pen(ctx, 1.1, 'rgba(35,38,77,0.55)'); for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU; K.ln(ctx, Math.cos(a) * 34, Math.sin(a) * 34, Math.cos(a + 0.05) * 40, Math.sin(a + 0.05) * 40, 0); } }
+    else { [['#B8C2A6', 0.3], ['#D9A982', 1.5], ['#9FAFA0', 2.6], ['#E3C9A8', 3.9], ['#B8C2A6', 5.1]].forEach(([col, a]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, 40, a, a + 0.55); ctx.arc(0, 0, 34, a + 0.5, a + 0.05, true); ctx.closePath(); ctx.fill(); }); }
+  }
   // Sit-In: the tree (seen from above), with the protester on a plank platform and the drum circle at the base
   const treeChips = [];
   let treeHurtSeen = 0;
@@ -4918,8 +5133,7 @@
       for (let k = 0; k < 3; k++) { const a = rand(0, TAU); treeChips.push({ x: Math.cos(a) * 50, y: Math.sin(a) * 50, vx: Math.cos(a) * rand(80, 160), vy: Math.sin(a) * rand(80, 160) - 60, r: rand(0, 6), vr: rand(-12, 12), life: 0.8 }); }
     }
     // the trunk's shadow
-    ctx.fillStyle = 'rgba(35,38,77,0.12)';
-    ctx.beginPath(); ctx.ellipse(10, 16, 112, 100, 0, 0, TAU); ctx.fill();
+    { const sh = lookOf(G.rigId).shadow || [10, 16, 1]; ctx.fillStyle = 'rgba(35,38,77,0.12)'; ctx.beginPath(); ctx.ellipse(sh[0], sh[1], 112 * sh[2], 100 * sh[2], 0, 0, TAU); ctx.fill(); }
     // the lower the bark, the more the whole tree leans
     const lean = (1 - pct) * 9;
     const sway = Math.sin(t * 1.3) * 1.5 + beatPulse() * 1.2;
@@ -4940,33 +5154,13 @@
       ctx.restore();
     });
     ctx.restore();
-    // the canopy: a lumpy ring of leaves. Lumps go bare as the bark drops.
-    const N = 18;
-    const leafy = Math.ceil(N * (0.35 + pct * 0.65));
-    const order = [0, 9, 4, 13, 2, 11, 6, 15, 1, 10, 5, 14, 3, 12, 7, 16, 8, 17];
-    const bare = new Set(order.slice(leafy));
-    const TS = { sequoia: { fill: '#A9CC86', alt: '#93BD72', big: 1.1 }, apple: { apples: 1 }, cactus: { fill: '#B9D99A', alt: '#A3CB80', spines: 1 }, xmas: { fill: '#86B77F', alt: '#73A86C', baubles: 1 } }[G.rigId] || {};
-    const pump = G.state === 'playing' ? beatPulse() * (G.fever > 0 ? 0.05 : 0.022) : 0; // the canopy breathes on the beat
-    const bloom = (TS.big || 1) * (1 + pump);
+    // the canopy: each tree has its own (see LOOKS); it breathes on the beat
+    const pump = G.state === 'playing' ? beatPulse() * (G.fever > 0 ? 0.05 : 0.022) : 0;
+    const bloom = (lookOf(G.rigId).big || 1) * (G.rigId === 'daredevil' ? 0.86 : 1) * (1 + pump);
     ctx.save(); ctx.scale(bloom, bloom);
-    for (let k = 0; k < N; k++) {
-      const a = (k / N) * TAU + 0.1;
-      const r = 50 + Math.sin(k * 2.3) * 4;
-      const x = Math.cos(a) * r, y = Math.sin(a) * r;
-      const lr = 19 + Math.sin(k * 1.7) * 3 + Math.sin(t * 2 + k) * 0.8;
-      if (bare.has(k)) { // a bare twig instead
-        K.pen(ctx, 2, K.INK); K.ln(ctx, x * 0.6, y * 0.6, x * 1.15, y * 1.15, 0.8); K.ln(ctx, x, y, x + Math.cos(a + 0.8) * 10, y + Math.sin(a + 0.8) * 10, 0.4);
-        continue;
-      }
-      K.pen(ctx, 2.2, K.INK);
-      K.circ(ctx, x, y, lr, hurt ? '#F2C9BF' : (k % 3 ? TS.fill || K.LEAF : TS.alt || '#BFD99F'));
-      if (TS.apples && k % 2 === 0) { K.dot(ctx, x + 6, y - 2, 4.2, '#D9483B'); K.dot(ctx, x + 7.5, y - 3.5, 1.2, '#FFFFFF'); }
-      if (TS.spines) { K.pen(ctx, 1.2, K.INK); for (let j = 0; j < 3; j++) { const sa = a + (j - 1) * 0.5; K.ln(ctx, x + Math.cos(sa) * lr * 0.9, y + Math.sin(sa) * lr * 0.9, x + Math.cos(sa) * (lr + 6), y + Math.sin(sa) * (lr + 6), 0); } }
-      if (TS.baubles && k % 2 === 1) { K.pen(ctx, 1.2, K.INK); K.circ(ctx, x + 4, y + 4, 3.6, ['#D9483B', '#E9B634', '#4A7BD1'][k % 3]); }
-    }
-    // fill the middle so the lumps read as one canopy
-    ctx.fillStyle = hurt ? '#F2C9BF' : TS.fill || K.LEAF; ctx.beginPath(); ctx.arc(0, 0, 50, 0, TAU); ctx.fill();
+    drawCanopy(K, G.rigId, pct, t, hurt);
     ctx.restore();
+    drawBarkBand(K, G.rigId, hurt);
     // the plank platform
     K.pen(ctx, 2.2, K.INK);
     K.circ(ctx, 0, 0, 33, K.WOOD);
@@ -6343,7 +6537,30 @@
   // Tree's Company: the title shows the tree from the side (protester, sign, Gary, the drum circle, a logger who is early),
   // big beside the card on wide screens, in the small emblem beside the logo on phones. The drummers play to the music.
   let titleBeatN = 0; let titleLastPh = 0;
+  // the title tree wears the chosen tree's colours and bits (stick.js titleScene `look`)
+  const TITLE_LOOK = {
+    prospector: { deco: 'acorns' },
+    sequoia: { leaf: '#A9CC86', leafD: '#7FA862', trunk: '#C27A55', w: 1.35, deco: 'needles' },
+    apple: { deco: 'apples' },
+    cactus: { leaf: '#B9D99A', leafD: '#86AE66', deco: 'spines' },
+    xmas: { leaf: '#86B77F', leafD: '#5E8F58', deco: 'baubles' },
+    bastion: { leaf: '#B9CF8C', leafD: '#8EA862', trunk: '#DCCAB2', w: 1.9, deco: 'flat' },
+    overclocker: { leaf: '#B9DA8C', leafD: '#7FB45A', trunk: '#A8CF7A', w: 0.75, deco: 'bamboo' },
+    tinker: { leaf: '#B5D395', leafD: '#86AE66', deco: 'roots' },
+    navigator: { leaf: '#8FB879', leafD: '#64905A', trunk: '#B0603E', w: 1.1, deco: 'needles' },
+    trapper: { leaf: '#D5E6A6', leafD: '#8DB35E', deco: 'strands' },
+    contractor: { leaf: '#BCD0C9', leafD: '#839F98', trunk: '#E8E1CF', deco: 'patches' },
+    pulsar: { leaf: '#8DB577', leafD: '#5E8A4C', deco: 'tufts' },
+    daredevil: { leaf: '#A9CC86', leafD: '#7FA862', trunk: '#A27852', w: 0.8, small: 1 },
+    conductor: { leaf: '#D3C3EA', leafD: '#9B7FC9', deco: 'blossom' },
+    alchemist: { leaf: '#5E7F57', leafD: '#3F5C3A', trunk: '#A0705A', deco: 'berries' },
+    storm: { leaf: '#C6D4AB', leafD: '#8FA270', trunk: '#C9B79C', deco: 'scorch' },
+    golden: { leaf: '#F2DC86', leafD: '#C9A33C', deco: 'fans' }
+  };
+  let titleTree = null; // the chosen tree's id (kept up to date by renderRigPicker)
   function drawTitleScene() {
+    if (titleTree === null) { try { titleTree = loadSave().choice || 'prospector'; } catch (e) { titleTree = 'prospector'; } }
+    const look = TITLE_LOOK[titleTree];
     let ph;
     try { ph = window.RigMusic.playing() ? heardPhase() : (G.t / 0.6) % 1; } catch (e) { ph = (G.t / 0.6) % 1; }
     if (ph < titleLastPh - 0.5) titleBeatN++;
@@ -6354,7 +6571,7 @@
       const c = viewCenter();
       const k = Math.min(H * 0.8 / 400, W * 0.5 / 440);
       ctx.save(); ctx.translate(c.x + k * 30, c.y + k * 10); ctx.scale(k, k);
-      try { K.titleScene(ctx, G.t, bt); } finally { ctx.restore(); }
+      try { K.titleScene(ctx, G.t, bt, look); } finally { ctx.restore(); }
       return;
     }
     const el = document.getElementById('title-emblem');
@@ -6367,7 +6584,7 @@
     e.setTransform(1, 0, 0, 1, 0, 0); e.clearRect(0, 0, el.width, el.height);
     const k = (sz * dpr) / 420;
     e.translate(el.width / 2, el.height / 2 + 4 * k); e.scale(k, k);
-    try { K.titleScene(e, G.t, bt); } finally { e.setTransform(1, 0, 0, 1, 0, 0); }
+    try { K.titleScene(e, G.t, bt, look); } finally { e.setTransform(1, 0, 0, 1, 0, 0); }
   }
   let emblemCtx = null;
   // the stand-in game state for the title scene, part icons and tree thumbnails
@@ -6526,7 +6743,6 @@
     const d = IDENT[id];
     if (!d) return '';
     return `<span class="rig-ident"><span><i>★ ${d.trait[0]}</i> ${d.trait[1]}</span>`
-      + (d.plan ? `<span class="ri-plan">${d.plan}</span>` : '')
       + `<span class="ri-best"><i>BEST THINGS</i>${Object.entries(d.spec).map(([k, v]) => `<span class="ri-part"><img src="${partIcon(k, 1)}" alt=""><b>${PARTS[k].name}</b><em>${v.txt}</em></span>`).join('')}</span></span>`;
   }
   // phones show chip lists as one swipeable row: keep where it was, and on first show bring the chosen chip into view
@@ -6544,6 +6760,7 @@
       return `<button class="rig-chip${got ? '' : ' locked'}${sv.choice === id ? ' on' : ''}" data-rig="${id}"><img class="rig-thumb" src="${rigThumb(id)}" alt=""><b>${got ? r.name : '🔒'}</b><span>${got ? `${r.hp} hull` : 'locked'}</span>${got && sv.hzWin[id] !== undefined ? `<i class="stars" title="${sv.hzWin[id] >= 5 ? 'Won on Challenge' : 'Won'}">${sv.hzWin[id] >= 5 ? '★★' : '★'}</i>` : ''}${got && masteryLevel(sv.mastery[id] || 0) > 1 ? `<em class="mastery">M${masteryLevel(sv.mastery[id] || 0)}</em>` : ''}</button>`;
     }).join('');
     const cur = RIGS[sv.choice];
+    titleTree = sv.choice;
     $('rig-blurb').innerHTML = `<b>${cur.name}:</b> ${cur.blurb}${identHtml(sv.choice)}`;
     $('rig-list').querySelectorAll('.rig-chip:not(.locked)').forEach((el) => {
       el.onclick = () => { const s = loadSave(); s.choice = el.dataset.rig; writeSave(s); SFX('click'); renderRigPicker(); };
@@ -6553,7 +6770,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-11';
+  const NEWS_VER = 'tc-2026-12-12';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6563,7 +6780,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>A new first run.</b> It shows you one thing at a time, with a finger. Replay it from How to play.</li><li><b>Targets come to you.</b> Gold targets and 1-2-3-4 sit in a ring by the tree.</li><li><b>The music keeps going</b> between waves.</li></ul>`;
+      <ul><li><b>Every tree looks and plays a bit differently.</b> Check the ★ on each one.</li><li><b>More taps, less 1-2-3-4.</b> Gold targets come more often, up to three at once.</li><li><b>A new first run</b>, with a finger. Replay it from How to play.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
@@ -7117,5 +7334,5 @@
   requestAnimationFrame(frame);
 
   // test hook for automated checks (harmless in play)
-  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, forceEvent: (k) => { G.forceEv = k; }, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, openReward, placeAction, skipTutorial, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
+  window.RIG = { get G() { return G; }, botTreeTap: () => { tapRT = null; if (!G || !G.tb) return false; G.tb.at = RT(); return treeTap(); }, WAVE_EVENTS, hitEnemy, stallBuy: buyStall, stallDone, forkPick, eventPick, workshopSell, workshopDone, stallPrice, stallRoom, stallRestock, restockPrice, LOOKS, forceEvent: (k) => { G.forceEv = k; }, MODS, startSeq, hitSeq, startFever, setChallenge: (o) => Object.assign(CHALLENGE, o), hitWeak, SK, WAVES, nb, PAIRS, stageOf, grabDrop, toScreen, spawnDrop, DROPS, fieldPlace, fieldTarget, SITES, applySite, HAZ, hazardMods, EVO, RIGS, loadSave, writeSave, newGame, startWave, update, render, placeAt, openReward, placeAction, skipTutorial, PARTS, shareText, shareCard, repulse, linkOf, LINKS, ENEMIES, spawnEnemy, planWave, renderGoals, openPerks, PERKS, THEME };
 })();
