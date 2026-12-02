@@ -701,24 +701,34 @@
   let G = null;
   // in the reward screen the rig sits a little higher so the cards don't cover it
   let rewardTop = 0;
-  function viewCenter() {
+  function viewTarget() {
     if (!G || G.state === 'title') return W >= 900 ? { x: W * 0.7, y: H / 2 } : { x: W / 2, y: H * 0.6 };
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
     if (up && rewardTop > 0 && rewardTop < H / 2 + 150) return { x: W / 2, y: Math.max(H * 0.2, rewardTop / 2 + 12) };
     return { x: W / 2, y: (H > W * 1.3 && !up ? H * 0.56 : H / 2) - up };
   }
+  // the view glides (updateCam eases vc towards viewTarget), so the tree slides up for the stall and back down for the wave
+  let vc = null;
+  const viewCenter = () => (vc && performance.now() - camT < 250 ? vc : viewTarget()); // no frames lately (hidden tab, bot runs): no glide
   // in-world text keeps a readable size when the view is zoomed out (phones)
   // camZ: the camera zooms in on the rig while you place a part (phones get big, easy slot targets)
   let camZ = 1;
   let camT = 0;
+  let vcW = 0, vcH = 0;
   const VS = () => S * camZ;
   function updateCam() {
     const now = performance.now();
     const dt = Math.min(0.05, camT ? (now - camT) / 1000 : 0);
+    const stale = !camT || now - camT > 250;
     camT = now;
     const want = 1;
     camZ += (want - camZ) * Math.min(1, dt * 7);
     if (Math.abs(want - camZ) < 0.002) camZ = want;
+    const tg = viewTarget();
+    if (!vc || stale || !G || G.state === 'title' || vcW !== W || vcH !== H) { vc = tg; vcW = W; vcH = H; return; }
+    const k = 1 - Math.exp(-dt * 7);
+    vc = { x: vc.x + (tg.x - vc.x) * k, y: vc.y + (tg.y - vc.y) * k };
+    if (Math.abs(tg.x - vc.x) + Math.abs(tg.y - vc.y) < 0.3) vc = tg;
   }
   const wtx = () => Math.max(1, 0.95 / VS());
   const toScreen = (x, y) => { const c = viewCenter(); return { x: c.x + x * VS(), y: c.y + y * VS() }; };
@@ -1048,7 +1058,7 @@
     if (G.wave === 0 && G.rigDef.field && !G.field.length) G.rigDef.field.forEach(([t, a, r]) => G.field.push(newField(t, Math.cos(a) * r, Math.sin(a) * r)));
     G.wave++;
     refreshMix(false);
-    if (G.wave === 1 && G.twist) { const g0 = G; setTimeout(() => { if (G === g0 && G.state === 'playing') { G.tipWave = G.wave; coach(runDrawHtml(), 5); } }, 400); }
+    if (G.wave === 1 && G.twist) { const g0 = G; setTimeout(() => { if (G === g0 && G.state === 'playing') { G.tipWave = G.wave; coach(runDrawHtml(), 5); } }, 1900); } // after the wave stamp
     G.plan = G.plan && G.plan.w === G.wave ? G.plan : planWave(G.wave);
     G.waveT = 0;
     G.waveLen = G.plan.len;
@@ -1075,8 +1085,9 @@
     G.field.forEach((f) => { if (f.type === 'barricade') f.hp = f.maxHp; });
     showUI();
     const ev = G.event && WAVE_EVENTS[G.event];
-    banner(G.plan.boss ? `WAVE ${G.wave} · BOSS` : ev ? `${ev.ico} ${ev.name}` : `WAVE ${G.wave}`, G.plan.boss ? 'danger' : ev ? 'good' : '');
     music(G.plan.boss ? 'boss' : 'combat');
+    if (G.tut) $('hud-banner').classList.add('hidden');
+    else waveStamp(`WAVE ${G.wave}`, G.plan.boss ? 'BOSS' : ev ? `${ev.ico} ${ev.name}` : !G.endless && G.wave === WAVES ? 'LAST ONE' : '', G.plan.boss ? 'danger' : ev ? 'good' : '');
     if (G.tut) startTut();
   }
   // REPULSE: tap the rig (or R) to blast clinging enemies off and stun everything close. 12s cooldown.
@@ -1207,6 +1218,7 @@
     e.hurtT = 2; // Regen elites stop healing for a moment after each hit
     if (!e.latched && !e.d.boss) { const ka = Math.atan2(e.y, e.x); e.kx = Math.cos(ka) * 4; e.ky = Math.sin(ka) * 4; }
     damageNumber(e, final, crit);
+    if (e.hp > 0 && (crit || final >= e.maxHp * 0.15)) inkTick(e, crit);
     if (e.d.boss && !e.enraged && e.hp > 0 && e.hp < e.maxHp * 0.5) enrage(e);
     if (e.hp <= 0) killEnemy(e);
   }
@@ -1313,7 +1325,7 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function killEnemy(e) {
-    if (!e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, say: koQuip(e) });
+    if (!e.d.boss && !e.d.crate && !e.d.egg && G.flops) G.flops.push({ type: e.type, x: e.x + (e.kx || 0), y: e.y + (e.ky || 0), id: e.id, d: e.d, giant: e.giant, t: 0, face: e.x > 0 ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, say: koQuip(e), ka: Math.atan2(e.y, e.x) });
     if (e.elite && hasMod('bounty') && G.drops && G.state === 'playing') { try { spawnDrop(pickDrop()); } catch (err) { /* fine */ } }
     G.kills++;
     bumpCombo();
@@ -1339,7 +1351,8 @@
     SFX(e.d.boss ? 'barrel' : 'explode');
     burst(e.x, e.y, e.d.boss ? 40 : 9, e.d.boss ? P.gold : P.line, e.d.boss ? 260 : 140);
     burst(e.x, e.y, e.d.boss ? 16 : 4, GFX.rock, e.d.boss ? 200 : 110);
-    G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.16, max: 0.16, kind: 'flash', size: e.d.r * 2.2 });
+    if (e.d.boss) G.fx.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.16, max: 0.16, kind: 'flash', size: e.d.r * 2.2 });
+    else inkPow(e.x, e.y - e.d.r * 0.4, e.d.r * (e.giant ? 2.2 : 1.7), 0.22);
     if (e.d.boss) { for (let k = 0; k < 6; k++) fire(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(14, 22)); startWreck(e); }
     decal(e.x, e.y, e.d.r * 1.3, 'splat');
     G.rings.push({ x: e.x, y: e.y, r: 6, maxR: e.d.r * 2.4, life: 0.32, max: 0.32, col: P.line });
@@ -3369,6 +3382,17 @@
       G.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.25, 0.55), max: 0.55, col, size: rand(2, 4.5), kind: 'chip' });
     }
   }
+  // Tree's Company: ink impact marks (drawn with normal blending, so they read on white paper). At most 14 at once.
+  const inkCount = () => { let n = 0; for (const f of G.fx) if (f.kind === 'pow' || f.kind === 'tick') n++; return n; };
+  function inkPow(x, y, size, life) { // a spiky hand-drawn star that pops out and fades (knock-outs)
+    if (inkCount() >= 14) return;
+    G.fx.push({ x, y, vx: 0, vy: 0, life, max: life, kind: 'pow', size, rot: rand(0, TAU) });
+  }
+  function inkTick(e, big) { // three short strokes on the side the hit came from
+    if (inkCount() >= 14) return;
+    const a = Math.atan2(-e.y, -e.x); // towards the tree
+    G.fx.push({ x: e.x + Math.cos(a) * e.d.r * 0.7, y: e.y + Math.sin(a) * e.d.r * 0.7 - e.d.r * 0.4, vx: 0, vy: 0, life: 0.14, max: 0.14, kind: 'tick', size: e.d.r * (big ? 1.25 : 0.9), rot: a });
+  }
   function sparks(x, y, n, col) {
     for (let k = 0; k < n; k++) {
       const a = rand(0, TAU);
@@ -4134,6 +4158,12 @@
     const pr = stallPrice(it.k, it);
     if (pr > (G.acorns || 0) || !stallRoom(it.k)) { SFX('click'); const el = $('reward-cards').querySelector(`[data-i="${i}"]`); if (el) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); } return false; }
     let ok = true;
+    const cardEl = $('reward-cards').querySelector(`[data-i="${i}"] .ico`);
+    const from = cardEl && cardEl.getBoundingClientRect();
+    const img = cardEl && cardEl.querySelector('img');
+    const was = G.slots.map((s) => s.part);
+    const wasLv = G.slots.map((s) => s.part && s.part.lvl);
+    const wasF = G.field.map((f) => f.lvl);
     G.stallBuy = true;
     try {
       if (isMod(it.k)) {
@@ -4144,6 +4174,14 @@
       } else ok = autoPlace(it.k);
     } finally { G.stallBuy = false; G.placing = null; G.state = 'reward'; }
     if (!ok) return false;
+    // the bought thing flies off its card and lands where it went (a branch, the field, or the trunk for a mod)
+    if (from) {
+      const si = G.slots.findIndex((s, j) => s.part && (s.part !== was[j] || s.part.lvl !== wasLv[j]));
+      const fi = G.field.findIndex((f, j) => j >= wasF.length || f.lvl !== wasF[j]);
+      const fresh = si >= 0 ? G.slots[si].part !== was[si] && G.slots[si].part : fi >= wasF.length ? G.field[fi] : null;
+      const at = si >= 0 ? Object.assign(slotWorld(si), { up: true, slot: si }) : fi >= 0 ? { x: G.field[fi].x, y: G.field[fi].y, field: fi } : { x: 0, y: 0, up: true };
+      flyToTree(img ? img.src : null, from, at, fresh, isMod(it.k) ? MODS[it.k.slice(4)].ico : '');
+    }
     G.acorns -= pr;
     it.sold = true;
     if (G.tut) G.tut.bought = true;
@@ -4151,6 +4189,47 @@
     SFX('buy');
     openStall(true);
     return true;
+  }
+  // where a world spot shows on screen (up: on the raised canopy of the 3D page)
+  function worldToClient(x, y, up) {
+    const s = toScreen(x, y);
+    if (dioLive() && window.DIO.project) return window.DIO.project(s.x, s.y, up ? 105 * VS() : 0);
+    return s;
+  }
+  // a bought thing's icon arcs from its card to where it went; a new thing stays hidden on its branch until it lands
+  const FLY_T = 0.55;
+  function flyToTree(src, from, at, fresh, glyph) {
+    const to = worldToClient(at.x, at.y, at.up);
+    const el = document.createElement('div');
+    el.className = 'fly-thing';
+    el.innerHTML = src ? `<img src="${src}" alt="">` : `<span>${glyph || '✱'}</span>`;
+    const w = from.width || 40;
+    el.style.cssText = `left:${from.left}px;top:${from.top}px;width:${w}px;height:${w}px`;
+    document.body.appendChild(el);
+    // anim counts up at 2.2/s and drives the pop; below 0 it waits for the landing (a new thing isn't drawn until then)
+    const tgt = fresh || (at.slot !== undefined && G.slots[at.slot].part) || (at.field !== undefined && G.field[at.field]);
+    if (tgt) { tgt.anim = -FLY_T * 2.2; tgt.flyNew = !!fresh; }
+    const dx = to.x - (from.left + w / 2), dy = to.y - (from.top + w / 2);
+    const lift = Math.min(160, 60 + Math.abs(dx) * 0.4); // arc up and over, like a lob
+    const end = Math.max(0.35, 30 / w);
+    const kf = [];
+    for (let k = 0; k <= 8; k++) {
+      const u = k / 8;
+      kf.push({ transform: `translate(${(dx * u).toFixed(1)}px,${(dy * u - lift * 4 * u * (1 - u)).toFixed(1)}px) rotate(${(u * (dx < 0 ? -200 : 200)).toFixed(0)}deg) scale(${(1 + 0.25 * Math.sin(u * Math.PI) - (1 - end) * u).toFixed(3)})`, offset: u });
+    }
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anim = el.animate(kf, { duration: reduce ? 1 : FLY_T * 1000, easing: 'cubic-bezier(.45,.05,.7,1)', fill: 'forwards' });
+    const g0 = G;
+    const land = () => {
+      if (!el.isConnected) return;
+      el.remove();
+      if (G !== g0) return;
+      if (tgt) { tgt.anim = Math.max(0, tgt.anim); tgt.flyNew = false; }
+      G.rings.push({ x: at.x, y: at.y, r: 6, maxR: 52, life: 0.4, max: 0.4, col: P.gold });
+      sparks(at.x, at.y, 8, P.line);
+    };
+    anim.onfinish = land;
+    setTimeout(() => { if (el.isConnected) land(); }, FLY_T * 1000 + 400); // hidden tabs may not finish animations
   }
   // hang a bought thing on the best branch: an upgrade goes on the copy you own; a new one goes where it links the most
   function autoPlace(k) {
@@ -5378,7 +5457,7 @@
       ctx.fillStyle = P.shadow;
       ctx.beginPath(); ctx.ellipse(4, 8, f.type === 'barricade' ? 40 : 16, f.type === 'barricade' ? 12 : 6, 0, 0, TAU); ctx.fill();
       if (f.lvl >= 3) evoAura(f);
-      const pop = f.anim < 1 ? 0.6 + Math.sin(f.anim * Math.PI) * 0.5 + f.anim * 0.4 : 1;
+      const pop = f.anim < 0 ? (f.flyNew ? 0 : 1) : f.anim < 1 ? 0.6 + Math.sin(f.anim * Math.PI) * 0.5 + f.anim * 0.4 : 1;
       ctx.scale(pop, pop);
       if (down) ctx.globalAlpha = 0.3;
       const face = f.type === 'barricade' ? Math.atan2(-f.y, -f.x) + Math.PI : (f.dispA || 0);
@@ -5716,7 +5795,8 @@
       ctx.restore();
       return;
     }
-    const pop = p.anim < 1 ? 0.6 + Math.sin(p.anim * Math.PI) * 0.5 + p.anim * 0.4 : 1;
+    if (p.anim < 0 && p.flyNew) { ctx.restore(); return; } // still flying in from the stall
+    const pop = p.anim < 0 ? 1 : p.anim < 1 ? 0.6 + Math.sin(p.anim * Math.PI) * 0.5 + p.anim * 0.4 : 1;
     ctx.save();
     ctx.scale(pop, pop);
     ctx.rotate(p.dispA === null || p.dispA === undefined ? pos.a : p.dispA);
@@ -5867,7 +5947,9 @@
   }
   function drawFlops(vk) {
     if (!G.flops) G.flops = [];
-    const dt = G.state === 'playing' ? 1 / 60 : 0;
+    const now = performance.now(); // real frame time (a fixed 1/60 ran twice as fast on 120 Hz phones)
+    const dt = G.state === 'playing' && !(G.hitStop > 0) ? clamp((now - (G.flopT || now)) / 1000, 0, 0.05) : 0;
+    G.flopT = now;
     G.flops = G.flops.filter((f) => (f.t += dt) < 1.5);
     if (G.flops.length > 40) G.flops.splice(0, G.flops.length - 40);
     G.flops.forEach((f) => {
@@ -5877,15 +5959,27 @@
       const k = Math.min(1, f.t / 0.35);
       const hop = Math.sin(Math.min(1, f.t / 0.45) * Math.PI) * size * 0.35;
       const sq = f.t > 0.35 && f.t < 0.5 ? 1 - Math.sin(((f.t - 0.35) / 0.15) * Math.PI) * 0.18 : 1;
+      const slide = f.ka === undefined ? 0 : (1 - Math.pow(1 - Math.min(1, f.t / 0.4), 3)) * size * 0.3; // knocked back, away from the tree
+      const fx = f.x + (slide && Math.cos(f.ka) * slide), fy = f.y + (slide && Math.sin(f.ka) * slide);
       ctx.save();
       ctx.globalAlpha = f.t > 1 ? Math.max(0, 1 - (f.t - 1) / 0.5) : 1;
-      ctx.translate(f.x, f.y - hop + size * 0.25 * k);
+      ctx.translate(fx, fy - hop + size * 0.25 * k);
       ctx.scale(f.face, sq);
       ctx.rotate(-f.spin * (Math.PI / 2) * (1 - Math.pow(1 - k, 3)));
       fn(ctx, { type: f.type, d: f.d, id: f.id, hp: 0, maxHp: 1, state: 'stun', latched: false, bob: 0, x: f.x, y: f.y }, { size, t: G.t, flash: 0, face: f.face, colors: P, world: GFX });
       ctx.restore();
-      if (f.t < 0.6 && f.t > 0.3) { ctx.save(); ctx.globalAlpha = 0.7 * (1 - (f.t - 0.3) / 0.3); window.STICK.puff(ctx, f.x, f.y + size * 0.3, size * 0.12); ctx.restore(); }
-      if (f.say && f.t > 0.25) drawQuip(f.x, f.y - size * 0.25, f.say, f.t - 0.25, 1.25);
+      if (f.t < 0.6 && f.t > 0.3) { ctx.save(); ctx.globalAlpha = 0.7 * (1 - (f.t - 0.3) / 0.3); window.STICK.puff(ctx, fx, fy + size * 0.3, size * 0.12); ctx.restore(); }
+      if (f.t > 0.45 && f.t < 1.4 && !f.say) { // three little stars go round over them
+        const u = (f.t - 0.45) / 0.95; const hx = fx + f.spin * f.face * size * 0.28, hy = fy + size * 0.12; const rr = size * 0.2;
+        ctx.save(); ctx.globalAlpha = Math.min(1, u * 5, (1 - u) * 4) * 0.85; ctx.strokeStyle = GFX.ink; ctx.lineWidth = 1.4 * Math.min(1.6, vk); ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let j = 0; j < 3; j++) {
+          const aa = f.t * 5 + (j / 3) * TAU; const sx = hx + Math.cos(aa) * rr, sy = hy - size * 0.12 + Math.sin(aa) * rr * 0.35; const sr = size * 0.045;
+          ctx.moveTo(sx - sr, sy); ctx.lineTo(sx + sr, sy); ctx.moveTo(sx, sy - sr); ctx.lineTo(sx, sy + sr);
+        }
+        ctx.stroke(); ctx.restore();
+      }
+      if (f.say && f.t > 0.25) drawQuip(fx, fy - size * 0.25, f.say, f.t - 0.25, 1.25);
     });
   }
   // Fuse Tick: a spark fizzing on the fuse, faster and hotter as it nears the hull
@@ -5954,6 +6048,25 @@
         ctx.globalAlpha = a * 0.45;
         ctx.fillStyle = f.col;
         ctx.beginPath(); ctx.arc(f.x, f.y, f.size * (1.8 - a), 0, TAU); ctx.fill();
+      } else if (f.kind === 'pow' || f.kind === 'tick') {
+        const u = 1 - a; const k = wtx();
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+        ctx.strokeStyle = GFX.ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.globalAlpha = a < 0.5 ? a * 2 : 1;
+        if (f.kind === 'pow') {
+          const r = f.size * (0.55 + 0.45 * (1 - (1 - u) * (1 - u))) * Math.min(1.6, k);
+          ctx.lineWidth = 2.2 * Math.min(1.6, k);
+          ctx.fillStyle = '#FFFDF6';
+          ctx.beginPath();
+          for (let j = 0; j < 14; j++) { const rr = j % 2 ? r * 0.5 : r * (j % 4 ? 0.85 : 1); const aa = (j / 14) * TAU; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(aa) * rr, Math.sin(aa) * rr); }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else {
+          const L = f.size * Math.min(1.6, k); ctx.lineWidth = 2 * Math.min(1.6, k);
+          ctx.beginPath();
+          for (let j = -1; j <= 1; j++) { const aa = j * 0.55; const r0 = L * (0.25 + u * 0.35); const r1 = L * (0.7 + u * 0.35) * (j ? 0.8 : 1); ctx.moveTo(Math.cos(aa) * r0, Math.sin(aa) * r0); ctx.lineTo(Math.cos(aa) * r1, Math.sin(aa) * r1); }
+          ctx.stroke();
+        }
+        ctx.restore();
       } else if (f.kind === 'casing') {
         ctx.globalAlpha = a;
         ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot + G.t * 14);
@@ -6604,6 +6717,28 @@
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => b.classList.add('hidden'), 2600);
   }
+  // Tree's Company: a wave starts with an index card that drops in and gets a red rubber stamp, landing on a beat
+  let stampTimer = null;
+  function waveStamp(text, sub, kind) {
+    let el = $('wave-stamp');
+    if (!el) { el = document.createElement('div'); el.id = 'wave-stamp'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+    const LAND = 0.5; // seconds into the animation when the stamp hits the card (30% of 1.7 s, see sitin.css)
+    let wait = 0;
+    try { if (window.RigMusic && RigMusic.playing()) wait = Math.max(0, Math.min(0.9, RigMusic.toBeat(LAND) - LAND)); } catch (e) { /* no music clock */ }
+    el.className = 'hidden';
+    clearTimeout(stampTimer);
+    stampTimer = setTimeout(() => {
+      el.innerHTML = `<div class="ws-card"><div class="ws-ink ${kind}">${text}</div>${sub ? `<div class="ws-sub ${kind}">${sub}</div>` : ''}</div>`;
+      el.className = '';
+      void el.offsetWidth;
+      el.className = 'go';
+      stampTimer = setTimeout(() => {
+        if (window.RigMusic && RigMusic.tick) RigMusic.tick('thud');
+        if (G) G.zoomPunch = Math.max(G.zoomPunch || 0, 0.012);
+        stampTimer = setTimeout(() => { el.className = 'hidden'; }, 1300);
+      }, LAND * 1000 - 40);
+    }, wait * 1000);
+  }
   let toastTimer = null;
   function toast(html) {
     // mid-wave pop-ups cover the field: hold them for the next break between waves
@@ -6677,15 +6812,25 @@
     if (!top.length) return '';
     return `<div class="kicker">SO CLOSE</div>${top.map((q) => `<div class="goal"><span>${q.label}</span><i><b style="width:${Math.round((q.cur / q.max) * 100)}%"></b></i><em>${q.cur} / ${q.max}</em></div>`).join('')}`;
   }
+  // screens leave with a short exit (.leaving in sitin.css) instead of vanishing; taps pass through while they go
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function showScreen(id, on) {
+    const el = $(id);
+    if (on) { clearTimeout(el._outT); el.classList.remove('leaving', 'hidden'); return; }
+    if (el.classList.contains('hidden') || el.classList.contains('leaving')) return;
+    if (calm() || document.hidden) { el.classList.add('hidden'); return; }
+    el.classList.add('leaving');
+    el._outT = setTimeout(() => { el.classList.remove('leaving'); el.classList.add('hidden'); }, 230);
+  }
   function showUI() {
     const st = G ? G.state : 'title';
-    $('title').classList.toggle('hidden', st !== 'title');
+    showScreen('title', st === 'title');
     if (st === 'title') renderTitleMeta();
     $('hud').classList.toggle('hidden', !(st === 'playing' || st === 'placing-done'));
     document.body.classList.toggle('in-play', st === 'playing' || st === 'placing-done');
-    $('reward').classList.toggle('hidden', st !== 'reward');
-    $('endscreen').classList.toggle('hidden', st !== 'over' && st !== 'won');
-    $('pause').classList.toggle('hidden', st !== 'paused');
+    showScreen('reward', st === 'reward');
+    showScreen('endscreen', st === 'over' || st === 'won');
+    showScreen('pause', st === 'paused');
     $('btn-menu-mid').classList.toggle('hidden', st !== 'reward');
   }
   // tree-picker portraits: each chip shows that tree from above (cached per tree)
@@ -6771,7 +6916,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-12';
+  const NEWS_VER = 'tc-2026-12-13';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -6781,7 +6926,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Every tree looks and plays a bit differently.</b> Check the ★ on each one.</li><li><b>More taps, less 1-2-3-4.</b> Gold targets come more often, up to three at once.</li><li><b>A new first run</b>, with a finger. Replay it from How to play.</li></ul>`;
+      <ul><li><b>Things you buy fly to their branch.</b></li><li><b>Each wave gets a rubber stamp.</b> On the beat.</li><li><b>People fall over better.</b> They see stars.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {
