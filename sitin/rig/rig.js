@@ -707,10 +707,16 @@
   let G = null;
   // in the reward screen the rig sits a little higher so the cards don't cover it
   let rewardTop = 0;
+  let rewardLeft = 0;
   function viewTarget() {
     if (!G || G.state === 'title') return W >= 900 ? { x: W * 0.7, y: H / 2 } : { x: W / 2, y: H * 0.6 };
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
-    if (up && rewardTop > 0 && rewardTop < H / 2 + 150) return { x: W / 2, y: Math.max(H * 0.2, rewardTop / 2 + 12) };
+    if (up && rewardTop > 0 && rewardTop < H / 2 + 150) {
+      // a wide screen with a tall card (the stall) has no room above it: the tree sits in the open paper beside it
+      const need = (HULL_R + 70) * VS() * 2; // the tree, its ring of things and a caption
+      if (rewardTop - hudBottom(60) < need && rewardLeft > need) return { x: rewardLeft / 2, y: H / 2 };
+      return { x: W / 2, y: Math.max(H * 0.2, (hudBottom(60) + rewardTop) / 2 + 6) }; // between a tip line at the top and the cards
+    }
     return { x: W / 2, y: (H > W * 1.3 && !up ? H * 0.56 : H / 2) - up };
   }
   // the view glides (updateCam eases vc towards viewTarget), so the tree slides up for the stall and back down for the wave
@@ -3360,7 +3366,7 @@
     drawAcid();
     if (G.tut && G.state === 'playing') { // the first run: a finger on the thing to tap
       const t = G.tut; const r = 24 * wtx();
-      if (t.step === 1 && t.w && G.weak.includes(t.w)) { const p = weakPos(t.w); drawFinger(p.x, p.y - r - 4); }
+      if (t.step === 1 && t.w && G.weak.includes(t.w)) { const p = weakPos(t.w); if (p.y > 0) drawFinger(p.x, p.y + r + 4, true); else drawFinger(p.x, p.y - r - 4); } // below the tree: point up from underneath, so the hand doesn't cover the tree
       const n = t.step === 3 && G.seq && G.seq.notes[G.seq.i];
       if (n && RT() > n.at - n.lead - 0.6) drawFinger(n.x, n.y - r * 1.25 - 4);
     }
@@ -3793,14 +3799,14 @@
     if (G.state === 'reward') { if (G.fork) openFork(); else if (G.stall) openStall(true); }
   }
   // an ink hand pointing down, its fingertip at (x, y), tapping down on every beat
-  function drawFinger(x, y) {
+  function drawFinger(x, y, fromBelow) {
     let ph;
     try { ph = window.RigMusic.playing() ? heardPhase() : (G.t * 1.6) % 1; } catch (e) { ph = (G.t * 1.6) % 1; }
     const k = wtx() * 1.1;
     const lift = (4 + 14 * Math.sin(ph * Math.PI)) * k;
     ctx.save();
-    ctx.translate(x, y - lift);
-    ctx.rotate(-0.32);
+    ctx.translate(x, fromBelow ? y + lift : y - lift);
+    ctx.rotate(fromBelow ? Math.PI - 0.32 : -0.32);
     ctx.scale(k, k);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.strokeStyle = GFX.ink; ctx.fillStyle = '#FFFFFF'; ctx.lineWidth = 2.6;
@@ -4213,7 +4219,7 @@
     if (hzNote) toast(`<div><small>UNLOCKED</small><b>${hzNote}</b><span>Pick it on the title screen</span></div>`);
     $('end-unlocks').innerHTML = G.newUnlocks.length ? `<div class="kicker">UNLOCKED THIS RUN</div>${G.newUnlocks.map((u) => `<div class="unlock-line">★ ${u}</div>`).join('')}` : '';
     $('end-stats').innerHTML = [['Waves', `${G.endless ? G.wave - 1 : cleared}`], ['Kills', G.kills], ['Perfects', G.reads || 0], ['Best combo', `×${G.bestCombo || 0}`], ['Flawless', G.flawless || 0]]
-      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.grades && Object.keys(G.grades).length ? `<p class="end-perks">Rhythm: ${['S', 'A', 'B', 'C'].filter((g) => G.grades[g]).map((g) => `<b class="g-${g}">${g}</b>×${G.grades[g]}`).join(' · ')}</p>` : '') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
+      .map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('') + (G.grades && Object.keys(G.grades).length ? `<p class="end-perks">Rhythm: ${['S', 'A', 'B', 'C'].filter((g) => G.grades[g]).map((g) => `<b class="g-${g}">${g}</b> ×${G.grades[g]}`).join(' · ')}</p>` : '') + (G.modsHave.length ? `<p class="end-perks">Mods: ${G.modsHave.map((k) => `${MODS[k].ico} ${MODS[k].name}`).join(' · ')}</p>` : '') + (G.perks.length ? `<p class="end-perks">Perks: ${G.perks.map((k) => `${PERKS[k].ico} ${PERKS[k].name}`).join(' · ')}</p>` : '')
       + (G.twist ? `<p class="end-perks">This run: ${G.twist.name}, hot ${PARTS[G.hot].name}, no ${PARTS[G.banned].name}</p>` : '');
     setTimeout(showUI, won ? 400 : 1100);
   }
@@ -6584,11 +6590,12 @@
     const w = narrow ? W - x - 16 : Math.min(420, W - 300);
     const y = H - 14;
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y, w, 6);
-    ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * clamp(b.hp / b.maxHp, 0, 1), 6);
-    ctx.font = "700 13px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(b.d.name, x, y - 4);
-    ctx.fillStyle = '#FFB3B0'; ctx.fillText(b.d.name, x, y - 4);
+    // ink on paper: a faint track, the red fill eased toward the real health so hits slide instead of jump
+    b.shown = b.shown == null ? b.hp : b.shown + (b.hp - b.shown) * 0.2;
+    ctx.fillStyle = P.faint; ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = P.danger; ctx.fillRect(x, y, w * clamp(b.shown / b.maxHp, 0, 1), 6);
+    ctx.font = "700 14px 'Big Shoulders Stencil Display', sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = P.label; ctx.fillText(b.d.name, x, y - 5);
     ctx.restore();
   }
   // screen-space lighting: vignette, a light pool around the rig, danger pulses
@@ -6759,8 +6766,8 @@
   }
   function render() {
     // where the card panel starts (phones stack the cards tall, so the rig moves up into the space above them)
-    rewardTop = 0;
-    if (G && G.state === 'reward') { const rp = document.querySelector('#reward:not(.hidden) .reward-panel'); if (rp) rewardTop = rp.getBoundingClientRect().top; }
+    rewardTop = 0; rewardLeft = 0;
+    if (G && G.state === 'reward') { const rp = document.querySelector('#reward:not(.hidden) .reward-panel'); if (rp) { const rr = rp.getBoundingClientRect(); rewardTop = rr.top; rewardLeft = rr.left; } }
     ctx = cvCtx; // if a frame ever stopped part-way, never keep drawing into an off-screen canvas
     const live = dioLive();
     if (window.DIO && window.DIO.ready) window.DIO.show(live);
@@ -7130,7 +7137,7 @@
     });
     keepRow($('rig-list'), keepX);
   }
-  const NEWS_VER = 'tc-2026-12-15';
+  const NEWS_VER = 'tc-2026-12-04-tap';
   function renderNews() {
     let seen = '';
     try { seen = localStorage.getItem('sitin_news') || ''; } catch (e) { /* show */ }
@@ -7140,7 +7147,7 @@
     if (seen === NEWS_VER || fresh) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `<div class="news-head"><b>WHAT'S NEW</b><button class="btn small" id="btn-news">Got it</button></div>
-      <ul><li><b>Targets follow the song now.</b> Three dots count you in.</li><li><b>Your taps wind the tree up.</b> Gold leaves round it show how much.</li><li><b>Start at any wave</b> to practise (under Difficulty).</li></ul>`;
+      <ul><li><b>More tapping, later on.</b> The deeper you get, the busier the beat.</li><li><b>The music stays on</b> and is louder.</li><li><b>Phones get a closer view.</b> It pulls back when someone needs seeing to.</li></ul>`;
     $('btn-news').onclick = () => { try { localStorage.setItem('sitin_news', NEWS_VER); } catch (e) { /* fine */ } SFX('click'); el.classList.add('hidden'); };
   }
   function renderRecords() {

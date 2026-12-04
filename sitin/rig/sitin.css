@@ -174,3 +174,17 @@ h1.logo span { color: #3F7A3A; }
 #skip-card span { font-size: 0.92rem; color: #23264D; opacity: 0.8; }
 .skip-bar { height: 10px; margin-top: 6px; border: 1.5px solid #23264D; border-radius: 6px; overflow: hidden; }
 .skip-bar i { display: block; height: 100%; width: 0; background: #3F7A3A; transition: width 0.15s linear; }
+/* pause on a phone: Resume across the card, Restart and Quit side by side under it (like the end-of-run page) */
+@media (max-width: 640px) and (orientation: portrait) {
+  #pause .title-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  #pause .title-actions .btn { justify-content: center; text-align: center; width: 100%; }
+  #pause .title-actions .btn.big { grid-column: 1 / -1; }
+  #endscreen .title-actions .btn, #pause .title-actions .btn { white-space: nowrap; }
+}
+/* end-of-run "Rhythm: S ×3 · A ×5": grade letters sit inline, in this page's ink colours */
+#end-stats .end-perks b { display: inline; font-size: inherit; line-height: inherit; margin: 0; }
+#end-stats .end-perks b.g-S { color: #C48A10; } #end-stats .end-perks b.g-A { color: #3F7A3A; } #end-stats .end-perks b.g-B { color: #3B7FB8; } #end-stats .end-perks b.g-C { color: var(--soft); }
+/* wide screens: the tall stall card moves right so the tree stands in the open paper to its left, not under the card */
+@media (min-width: 1100px) and (orientation: landscape) {
+  #reward.stall { justify-content: flex-end; padding-right: 32px; }
+}
