@@ -708,6 +708,7 @@
   // in the reward screen the rig sits a little higher so the cards don't cover it
   let rewardTop = 0;
   let rewardLeft = 0;
+  let rewardCoach = 0; // top of a tip line sitting right on the card (the tutorial's "Pick where the break goes"), else 0
   function viewTarget() {
     if (!G || G.state === 'title') return W >= 900 ? { x: W * 0.7, y: H / 2 } : { x: W / 2, y: H * 0.6 };
     const up = G && (G.state === 'reward') ? Math.min(140, H * 0.16) : 0;
@@ -715,6 +716,7 @@
       // a wide screen with a tall card (the stall) has no room above it: the tree sits in the open paper beside it
       const need = (HULL_R + 70) * VS() * 2; // the tree, its ring of things and a caption
       if (rewardTop - hudBottom(60) < need && rewardLeft > need) return { x: rewardLeft / 2, y: H / 2 };
+      if (rewardCoach > 0) return { x: W / 2, y: Math.max(H * 0.12, (60 + rewardCoach) / 2) }; // above a tip line that sits on the cards
       return { x: W / 2, y: Math.max(H * 0.2, (hudBottom(60) + rewardTop) / 2 + 6) }; // between a tip line at the top and the cards
     }
     return { x: W / 2, y: (H > W * 1.3 && !up ? H * 0.56 : H / 2) - up };
@@ -6768,6 +6770,8 @@
     // where the card panel starts (phones stack the cards tall, so the rig moves up into the space above them)
     rewardTop = 0; rewardLeft = 0;
     if (G && G.state === 'reward') { const rp = document.querySelector('#reward:not(.hidden) .reward-panel'); if (rp) { const rr = rp.getBoundingClientRect(); rewardTop = rr.top; rewardLeft = rr.left; } }
+    rewardCoach = 0;
+    if (rewardTop > 0) { const co = document.querySelector('.coach:not(.hidden)'); if (co) { const cr = co.getBoundingClientRect(); if (cr.width && cr.bottom > rewardTop - 80 && cr.top < rewardTop) rewardCoach = cr.top; } }
     ctx = cvCtx; // if a frame ever stopped part-way, never keep drawing into an off-screen canvas
     const live = dioLive();
     if (window.DIO && window.DIO.ready) window.DIO.show(live);
