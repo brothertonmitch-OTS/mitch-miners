@@ -766,7 +766,10 @@
   // Tree's Company: "3D page" test (rig/diorama.js, three.js; only loaded when switched on in settings).
   // The world is still drawn in 2D, into off-screen canvases that the 3D scene lays on a desk and stands up.
   let dioW = null, dioT = null, dioR = null; // the page, the rhythm layer on top of it, the raised canopy
-  const DIO_LIFT = () => 105 * Math.tan((window.DIO && (innerHeight > innerWidth * 1.3 ? window.DIO.tiltTall : window.DIO.tilt)) || 0.6);
+  // the 3D page used to raise the tree's canopy on a trunk; the user didn't like the 3D tree (build #6), so it lies flat
+  // on the page like everything else. The people still stand up. Set TREE_UP back to true for the raised tree.
+  const TREE_UP = false;
+  const DIO_LIFT = () => !TREE_UP ? 0 : 105 * Math.tan((window.DIO && (innerHeight > innerWidth * 1.3 ? window.DIO.tiltTall : window.DIO.tilt)) || 0.6);
   let dioDeskCol = null;
   const dioLive = () => !!(window.SITIN_3D && window.DIO && window.DIO.ready && G && G.state !== 'title');
   // a phone that struggles with the 3D page first gets a lighter one (fewer pixels, a smaller shadow map) before
@@ -4375,7 +4378,7 @@
   // where a world spot shows on screen (up: on the raised canopy of the 3D page)
   function worldToClient(x, y, up) {
     const s = toScreen(x, y);
-    if (dioLive() && window.DIO.project) return window.DIO.project(s.x, s.y, up ? 105 * VS() : 0);
+    if (dioLive() && window.DIO.project) return window.DIO.project(s.x, s.y, up && TREE_UP ? 105 * VS() : 0);
     return s;
   }
   // a bought thing's icon arcs from its card to where it went; a new thing stays hidden on its branch until it lands
@@ -6789,7 +6792,7 @@
     drawEnemies();
     drawOre();
     drawDrops();
-    if (live) drawRigDio(); else drawRig();
+    if (live && TREE_UP) drawRigDio(); else drawRig();
     drawSkill();
     drawDrones();
     drawEffects();
@@ -6798,7 +6801,7 @@
     const pageCtx = ctx;
     if (live) { const m = ctx.getTransform(); ctx = dioT.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, dioT.width, dioT.height); ctx.setTransform(m); }
     drawRhythm(); // rhythm notes sit on top of everything in the world, so they're never hidden
-    if (live && G.tb !== undefined) { const ov = canopyOnPage(c); ctx.save(); ctx.translate(ov.x, ov.y); ctx.scale(ov.s, ov.s); drawTreeBeat(); ctx.restore(); } // over the raised canopy, but casts no shadow
+    if (live && TREE_UP && G.tb !== undefined) { const ov = canopyOnPage(c); ctx.save(); ctx.translate(ov.x, ov.y); ctx.scale(ov.s, ov.s); drawTreeBeat(); ctx.restore(); } // over the raised canopy, but casts no shadow
     drawKeyCaps();
     ctx = pageCtx;
     ctx.restore();
@@ -6806,7 +6809,7 @@
     if (live) {
       ctx = screenCtx;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      window.DIO.render({ W, H, dpr: pageDpr, cx: c.x, cy: c.y, t: G.t, ground: dioW, top: dioT, rig: { canvas: dioR, x: c.x, y: c.y, size: 430 * VS(), lift: 105 * VS(), trunkW: 60 * VS(), hitR: (OUT_R + 34) * VS() } });
+      window.DIO.render({ W, H, dpr: pageDpr, cx: c.x, cy: c.y, t: G.t, ground: dioW, top: dioT, rig: !TREE_UP ? null : { canvas: dioR, x: c.x, y: c.y, size: 430 * VS(), lift: 105 * VS(), trunkW: 60 * VS(), hitR: (OUT_R + 34) * VS() } });
     }
     drawDarkness();
     drawMotes();
