@@ -242,7 +242,9 @@
     }
   }
   let wakeT = 0;
-  function tick() {
+  // the song's scheduler (it was also called tick, and the battle's tick(kind) further down replaced it, so from
+  // 2026-12-01 the song itself never played: only the tap drums and battle sounds did. Keep the names apart.)
+  function pump() {
     if (!cur) return;
     // phones can pause audio mid-song (a notification, Siri, the lock screen): keep asking it to carry on
     if (bus && bus.ctx.state !== 'running' && performance.now() - wakeT > 1000) { wakeT = performance.now(); try { bus.ctx.resume().catch(() => {}); } catch (e) { /* needs a tap */ } }
@@ -262,7 +264,7 @@
       step += skip; nextT += skip * stepLen();
     }
     const play = audible();
-    while (nextT < n + 0.12) {
+    while (nextT < n + 0.2) { // 0.2 s ahead: a busy phone frame can hold up the timer without a gap in the song
       if (play) { try { playStep(step, Math.max(nextT, getBus().ctx.currentTime)); } catch (e) { /* audio hiccup */ } }
       step++;
       nextT += stepLen();
@@ -280,8 +282,8 @@
     useCtx = !!(bus && bus.ctx.state === 'running');
     const n = now();
     t0 = n + 0.05; step = 0; nextT = t0;
-    if (!timer) timer = setInterval(tick, 25);
-    tick();
+    if (!timer) timer = setInterval(pump, 25);
+    pump();
     return tr;
   }
   // PERFECT taps: a bright note in the song's key and current chord, climbing up the chord with the streak
