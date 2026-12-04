@@ -337,7 +337,7 @@
     { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.04, warn: 0.2 },
     { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.08, dmg: 1.12, hp: 1.05 },
     { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.06, spd: 1.03, hp: 1.04, packs: 1 },
-    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.1, hp: 1.1, weak: 0.78 } // 2026-12-01: more gold targets made Challenge easy; their hits do 22% less here (hp alone didn't bite: they hit for a share of health) (2026-12-01): more gold targets had made Challenge too easy
+    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.15, hp: 1.15, weak: 0.6 } // 2026-12-04: the busier rhythm (about a third more taps) made Challenge easy again (bot 12/16 vs 8/16): weak 0.78 → 0.6, hp 1.1 → 1.15, dmg 1.1 → 1.15. 2026-12-01: more gold targets made Challenge easy; their hits do 22% less here (hp alone didn't bite: they hit for a share of health) (2026-12-01): more gold targets had made Challenge too easy
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -2854,10 +2854,11 @@
   // later waves. Every note is a whole beat of the song (fast songs: every other beat). Each target appears 3 beats
   // early and counts in (drawSkill's dots), so you can feel where the tap goes.
   const CHART = [
-    ['x.x.x.x.', 'x.x.x.T.', 'x...x.x.', 'x.x.x...'],
-    ['x.x.xxx.', 'xx.x.xT.', 'x.xxx.x.', 'x.x.x.xT'],
-    ['xxx.x.x.', 'x.xxxxT.', 'xx.xxx..', 'x.xxx.xT'],
-    ['xxxxx.x.', 'xx.xxxxT', 'x.xxxxx.', 'xxx.xxxT'] // the last waves: the user asked for more tapping the further you get
+    // (the user, build #6: "make more tapping" twice: every row is fuller than it was, and the last row is for the late waves)
+    ['x.x.x.x.', 'x.xxx.x.', 'xx.x.xT.', 'x.x.xxx.'],
+    ['x.xxx.x.', 'xx.xxxT.', 'x.xxxxx.', 'xxx.x.xT'],
+    ['xxx.xxx.', 'x.xxxxT.', 'xx.xxxx.', 'xxxx.xxT'],
+    ['xxxxxxx.', 'xx.xxxxT', 'xxxxx.xx', 'xxx.xxxT']
   ];
   // how far into the late waves the run is: 0 up to wave 7, 1 by the last wave. Late waves ask for more tapping and
   // pay it back: busier phrases, a 4th target allowed, and the tree leans harder on drive (slower untapped, faster tapped).
@@ -2879,12 +2880,14 @@
     if (!c.next || c.next < rn) c.next = barAt(chartLead() + 0.2);
     // plan the next phrase in time for its first count-in (none while a 1-2-3-4 is up or about to start)
     if (rn >= c.next - chartLead() - 0.3) {
-      const soon = G.seq || (G.rhT !== undefined && G.rhT < u * 8); // one quiet phrase lets the 1-2-3-4 in
-      const lv = clamp((G.wave >= 12 ? 3 : G.wave >= 9 ? 2 : G.wave >= 5 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 3);
+      const soon = G.seq || (G.rhT !== undefined && G.rhT < u * 8); // a near-quiet phrase (two beats, then rest) lets the 1-2-3-4 in
+      const lv = clamp((G.wave >= 9 ? 3 : G.wave >= 5 ? 2 : G.wave >= 2 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 3);
       const pool = CHART.slice(0, lv + 1).flat();
-      const pat = soon ? '........' : pool[Math.floor(Math.random() * pool.length)];
-      for (let i = 0; i < 8; i++) if (pat[i] !== '.') c.q.push({ at: c.next + i * u, tree: pat[i] === 'T' });
-      c.next += 8 * u;
+      const pat = soon ? 'x.x.....' : pool[Math.floor(Math.random() * pool.length)];
+      // rapid fire: in the busiest phrases a slow song's half-beats are used too (never closer than 0.28 s), every other phrase
+      const half = beatLenS() / 2; const uu = !soon && lv >= 3 && half >= 0.28 && half < u && (c.rapid = !c.rapid) ? half : u;
+      for (let i = 0; i < 8; i++) if (pat[i] !== '.') c.q.push({ at: c.next + i * uu, tree: pat[i] === 'T' });
+      c.next += 8 * uu;
     }
     // bring each note in when its count-in starts; drop it if nobody is there to take it
     c.q = c.q.filter((n) => {
@@ -2892,13 +2895,13 @@
       if (n.at - rn < 0.45 || G.seq) return false;
       const treeNote = () => { if (!G.tb && G.slots.some((q) => q.part)) G.tb = { t0: rn, at: n.at }; return false; };
       if (n.tree) return treeNote();
-      if (G.weak.length >= (G.wave >= 8 ? 4 : 3)) return false;
+      if (G.weak.length >= (G.wave >= 3 ? 4 : 3)) return false;
       const pool = chartPool();
       if (!pool.length) return treeNote(); // nobody in reach: the beat goes to the tree, so the rhythm never drops out
       // every now and again a target sits out on the person instead of the ring: reach out and tap them (the user asked
       // for tapping people back). At most one at a time, a few seconds apart, never in the first run's lessons.
-      const far = (G.reachT || 0) < rn && !G.weak.some((w) => w.reach) && Math.random() < 0.45 ? pool.filter((e) => Math.hypot(e.x, e.y) > TARGET_R + 40 && onScreen(e, 60)) : [];
-      if (far.length) { G.reachT = rn + rand(3, 6); addWeakAt(far[Math.floor(Math.random() * far.length)], n.at, true); teachOnce('sitin_reach_taught', '<b>Some targets sit on the person.</b> Reach out and tap them.'); }
+      const far = (G.reachT || 0) < rn && !G.weak.some((w) => w.reach) && Math.random() < 0.6 ? pool.filter((e) => Math.hypot(e.x, e.y) > TARGET_R + 40 && onScreen(e, 60)) : [];
+      if (far.length) { G.reachT = rn + rand(2, 4); addWeakAt(far[Math.floor(Math.random() * far.length)], n.at, true); teachOnce('sitin_reach_taught', '<b>Some targets sit on the person.</b> Reach out and tap them.'); }
       else { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
       return false;
     });
@@ -2916,6 +2919,9 @@
   function driveTap(perfect) {
     if (!GROOVE) return;
     G.drive = Math.min(1, (G.drive || 0) + (perfect ? 0.16 : 0.1));
+    // the volley: at most one every half second (the rhythm got busier, and a volley on every tap made Challenge easy)
+    if (G.t - (G.volleyT || -9) < 0.5) return;
+    G.volleyT = G.t;
     G.slots.forEach((s) => { const p = s.part; const d = p && PARTS[p.type]; if (d && d.dmg > 0 && d.range > 160) p.cd = Math.min(p.cd, rand(0, 0.07)); });
   }
   function updateSkill(dt) {
@@ -4394,7 +4400,8 @@
     // anim counts up at 2.2/s and drives the pop; below 0 it waits for the landing (a new thing isn't drawn until then)
     const tgt = fresh || (at.slot !== undefined && G.slots[at.slot].part) || (at.field !== undefined && G.field[at.field]);
     if (tgt) { tgt.anim = -FLY_T * 2.2; tgt.flyNew = !!fresh; }
-    const dx = to.x - (from.left + w / 2), dy = to.y - (from.top + w / 2);
+    let dx = to.x - (from.left + w / 2), dy = to.y - (from.top + w / 2);
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) { dx = 0; dy = 0; } // no screen spot yet (3D page not drawn): just pop in place
     const lift = Math.min(160, 60 + Math.abs(dx) * 0.4); // arc up and over, like a lob
     const end = Math.max(0.35, 30 / w);
     const kf = [];
