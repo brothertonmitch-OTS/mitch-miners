@@ -731,7 +731,7 @@
   let vcW = 0, vcH = 0;
   let zoomHold = 0;
   const VS = () => S * camZ;
-  const zoomIn = () => (W < 640 && H > W * 1.2 ? 1.4 : 1);
+  const zoomIn = () => (W < 1100 && H > W * 1.2 ? 1.4 : 1); // portrait phones and upright tablets (iPad)
   function camWant() {
     const zi = zoomIn();
     if (zi === 1 || !G || G.state === 'title') return 1;
