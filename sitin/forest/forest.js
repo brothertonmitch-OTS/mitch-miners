@@ -79,7 +79,8 @@
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
-      lastPh: null, beatN: 0, pulse: 0, notes: [], chartEnd: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0
+      lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
+      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0
     };
     startDay();
   }
@@ -90,12 +91,12 @@
   // YOU ARE THE BAND (the user: "the background is just a consistent beat to help with timing but the user is actually
   // tapping and making the song... it starts with a slow song then it gets faster and faster"). Each day brings a new
   // song, 9 bpm faster than the last (76, 85, 94 ... up to 148), and it carries on through that night. Only its drums
-  // play by themselves; every circle you tap plays the next note of its tune (music.js `play`).
+  // play by themselves; every circle is a note of its tune, so tapping them plays the melody (see the chart below).
   const TEMPO = () => Math.min(148, 76 + G.wave * 9);
   function startDay() {
     try { M.start('combat', { solo: true, bpm: TEMPO() }); } catch (e) { /* no music */ }
-    G.notes = []; G.chartEnd = null; G.lastPh = null;
-    G.state = 'day'; G.dayT = DAY_BEATS() * BL();
+    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0;
+    G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     banner(`Day ${G.wave + 1}`, G.wave === 0 ? 'tap the circles: you play the song' : `faster: ${TEMPO()} beats a minute`);
     $('hud-wave').textContent = `Day ${G.wave + 1}`;
   }
@@ -137,44 +138,40 @@
   }
   function nearest(u, v, r) { let best = null, bd = 1e9; near(u, v, r, (e, du, dv) => { const d = du * du + dv * dv; if (!e.dead && !e.marked && d < bd) { bd = d; best = e; } }); return best; }
 
-  // ---- the chart: yellow circles on the map, each landing on the beat (like the main game's gold targets) ----
-  // 8 slots a bar (half beats). Every row has a note on every beat; the busier rows add quick in-between notes.
-  // (The user, after a version with rests and a lane: "you don't always tap on the beat"; they love the main game's
-  // screen full of yellow circles that still match the beat.)
-  const CHART = [
-    ['x.x.x.x.'],
-    ['x.x.x.x.', 'x.x.xxx.', 'x.xxx.x.'],
-    ['x.xxx.x.', 'xxx.x.x.', 'x.x.xxxx', 'xxx.xxx.']
-  ];
-  const chartRow = () => (G.state === 'day' || G.wave <= 1 ? 0 : G.wave <= 3 ? 1 : 2);
-  // a circle pops up this long before its beat and goes GOOD after it: tapping as soon as you see it lands about on the
+  // ---- the chart: the song's own tune, as yellow circles on the map ----
+  // Every note of the tune is a circle that lands on that note's place in the song, so tapping them plays the melody in
+  // its real rhythm (the user: "it does not feel like tapping plays the actual song"; it used to play the next note of
+  // the tune on every beat, whatever its rhythm). Notes too close together for a finger ride along with the circle
+  // before them; where the tune rests, a circle on the beat plays the band's chord, so the fight never goes quiet.
+  // Day circles are calmer (about one a beat); at night they come as fast as the tune and a finger allow.
+  const MIN_GAP = () => (G.state === 'day' ? Math.max(0.34, BL() * 0.95) : Math.max(0.3, BL() * 0.45));
+  // a circle pops up this long before its note and goes GOOD after it: tapping as soon as you see it lands about on the
   // beat (the user: "people want to tap as soon as they see a yellow circle; having them stay for so long messes with
-  // the flow". They used to show three beats early with count-in dots).
+  // the flow"). An early tap still plays its note on time.
   const LEAD = () => Math.min(0.42, BL() * 0.8);
   const HIT_R = 30; // how close to a circle a tap must land (world units, about 30 px on a phone)
   function fillChart(rt) {
-    const bl = BL(); let song = ''; try { song = M.track(); } catch (e) { /* none */ }
-    if (G.chartEnd == null || G.chartSong !== song) { // the start, or a new song: start on the next bar line we choose
-      let ph = 0; try { ph = M.phaseAt(rt); } catch (e) { /* none */ }
-      G.notes = G.notes.filter((n) => n.shown);
-      G.chartEnd = rt + (1 - ph) * bl + bl; G.chartSong = song;
-    }
-    while (G.chartEnd < rt + LEAD() + bl * 4) {
-      const row = CHART[chartRow()];
-      const pat = row[Math.floor(Math.random() * row.length)];
-      const half = bl >= 0.42; // quick in-between notes only where half a beat is long enough to tap
-      for (let i = 0; i < 8; i++) if (pat[i] === 'x' && (i % 2 === 0 || half)) G.notes.push({ at: G.chartEnd + (i * bl) / 2, half: i % 2 === 1, done: false, shown: false });
-      G.chartEnd += bl * 4;
+    const bl = BL();
+    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD()))); G.lastAt = -9; G.lastNote = null; }
+    while (M.stepTime(G.chartStep) < rt + LEAD() + bl * 2) {
+      const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt;
+      if (M.melody(s)) {
+        if (gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
+        else if (G.lastNote) G.lastNote.carry.push(s);
+      } else if (s % 4 === 0 && gap >= bl * 0.95 && !M.melody(s + 1) && !M.melody(s + 2)) addNote(s, at, 'chord', gap);
     }
     // each circle finds its spot when it pops up: on the crowd nearest the tree, where they'll be by the beat
     for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD()) { if (!placeNote(n, rt)) n.done = true; }
     G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
+  function addNote(s, at, kind, gap) {
+    const n = { s, at, kind, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
+    G.notes.push(n); G.lastAt = at; G.lastNote = n;
+  }
   const clearOf = (u, v) => !G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26);
   function placeNote(n, rt) {
     if (G.state === 'over') return false;
-    if (G.state === 'day') { // by day: calm, whole beats only, on open ground in the lower part of the map (or on a young plant)
-      if (n.half) return false;
+    if (G.state === 'day') { // by day: on open ground in the lower part of the map (or on a young plant)
       const young = G.plants.filter((p) => p.kind === 'sap' && p.lvl < 3);
       for (let tries = 0; tries < 10; tries++) {
         let u, v;
@@ -215,7 +212,7 @@
     }
     return false;
   }
-  if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.chartEnd != null) G.chartEnd += sh; };
+  if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.lastAt != null) G.lastAt += sh; };
 
   // ---- big trees: a fully grown sapling turns into a pine or a willow by itself (whichever there are fewer of) ----
   // (A tap-to-choose version, two circles beside the sapling, was dropped: the user found "there is no time to pick".)
@@ -231,6 +228,45 @@
     p.kind = kind; p.hp = maxHp(p); p.grow = 1;
     G.fx.push({ kind: 'ring', u: p.u, v: p.v, t: 0, life: 0.6, r: 22, col: kind === 'pine' ? '#2F5E3A' : LEAF });
     word(p, kind === 'pine' ? 'PINE!' : 'WILLOW!', GREEN);
+  }
+
+  // ---- drummers: permanent towers, earned by tapping well ----
+  // (the user: "at the end of the level the user should get to place permanent towers (not too many, just enough to make
+  // them feel like tapping well pays off)"). After each night, the share of that day's and night's circles you hit earns
+  // 0 to 3 drummers (65% / 85% / 95%); you place them with no clock running. A drummer is never chopped down. Placing one on a drummer
+  // you already have makes it louder (up to level 3: more throws, a little more reach). They play along: every third
+  // beat each one throws at the nearest people in reach (every other beat made night 5 a walk for the test bots).
+  const DRUM = { range: [0, 58, 66, 74], shots: [0, 1, 2, 3] };
+  const EARN = [[0.95, 3], [0.85, 2], [0.65, 1]]; // share of circles hit -> drummers
+  function endNight() {
+    G.plants.forEach((p) => { if (p.kind === 'sap' && p.lvl < 3) { p.lvl++; p.grow = 1; } p.hp = maxHp(p); });
+    const total = G.lvHit + G.lvMiss, acc = total ? G.lvHit / total : 0, pct = Math.round(acc * 100);
+    const earn = (EARN.find(([a]) => acc >= a) || [0, 0])[1];
+    G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 3;
+    banner(`Night ${G.wave} cleared`, `${pct}% of circles hit` + (earn ? ` · ${earn} drummer${earn > 1 ? 's' : ''} to place` : ' · hit 65% to earn a drummer'));
+    promptUi();
+  }
+  function placeTower(w) {
+    if (w.v < YARD + 12 || w.v > WV - 18) return;
+    const o = ORIGIN(); if ((w.u - o.u) ** 2 + (w.v - o.v) ** 2 < 22 * 22) return; // not on the tree
+    const on = G.towers.find((t) => (t.u - w.u) ** 2 + (t.v - w.v) ** 2 < 16 * 16);
+    if (on) {
+      if (on.lvl >= 3) { word(on, 'FULL BAND', INK); return; }
+      on.lvl++; on.grow = 1; word(on, `LEVEL ${on.lvl}`, GOLD);
+    } else {
+      const t = { u: clamp(w.u, 10, WU - 10), v: w.v, lvl: 1, grow: 1, beats: 0 };
+      G.towers.push(t); word(t, 'DRUMMER!', GOLD);
+    }
+    const t = on || G.towers[G.towers.length - 1];
+    G.fx.push({ kind: 'ring', u: t.u, v: t.v, t: 0, life: 0.5, r: DRUM.range[t.lvl], col: GOLD });
+    try { if (!M.stab(Math.ceil(M.stepAt(M.now())), true)) window.MM.Audio.SFX.pickup(); } catch (e) { /* no audio */ }
+    G.toPlace--; if (G.toPlace <= 0) G.buildT = 0.8;
+    promptUi();
+  }
+  function promptUi() {
+    const el = $('prompt'), on = G && G.state === 'build' && G.toPlace > 0;
+    el.classList.toggle('hidden', !on);
+    if (on) el.innerHTML = `Tap the map to place a drummer <b>· ${G.toPlace} left</b><small>tap a drummer you have to make it louder</small>`;
   }
 
   // ---- taps ----
@@ -253,6 +289,7 @@
     if (!G || G.state === 'over') return;
     const rt = RT();
     const w = toWorld(x, y);
+    if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
     // the circle under the finger (the one due soonest if two overlap)
     let n = null;
     for (const q of G.notes) if (q.shown && !q.done && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
@@ -264,9 +301,15 @@
     const off = rt - n.at;
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
-    G.streak++; G.best = Math.max(G.best, G.streak);
+    G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
     streakUi();
-    try { if (!M.play(perfect)) window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } // the next note of the tune
+    // its note of the tune (or the band's chord), on its place in the song, and the quick notes that ride along with it
+    let sounded = false;
+    try {
+      sounded = n.kind === 'tune' ? M.note(n.s, perfect, true) : M.stab(n.s, perfect);
+      const late = M.now() - 0.03; for (const s of n.carry) if (M.stepTime(s) > late) M.note(s, perfect, false);
+    } catch (e) { /* no music */ }
+    if (!sounded) { try { window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } }
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
     const oak = G.streak % 8 === 0;
     const lvl = oak ? 3 : perfect ? 2 : 1;
@@ -313,15 +356,22 @@
   function onBeat() {
     G.beatN++;
     let threw = false;
-    const shoot = (u, v, range, n, dmg) => {
+    const shoot = (u, v, range, n, dmg) => { // returns how many it threw
       for (let k = 0; k < n; k++) {
-        const e = nearest(u, v, range); if (!e) return;
+        const e = nearest(u, v, range); if (!e) return k;
         G.shots.push({ u0: u, v0: v - 4, e, t: 0, dur: 0.22, dmg });
         if (e.type === 'intern') e.marked = true; // next one picks someone else
         threw = true;
       }
+      return n;
     };
     shoot(ORIGIN().u, ORIGIN().v - 10, 70, 1, 1); // the protester
+    let drummed = false;
+    for (const t of G.towers) {
+      t.beats++;
+      if (t.beats % 3 === 0 && shoot(t.u, t.v - 8, DRUM.range[t.lvl], DRUM.shots[t.lvl], 1)) { drummed = true; t.hitT = 1; }
+    }
+    if (drummed) { try { M.tick('thud'); } catch (e) { /* fine */ } }
     for (const p of G.plants) {
       p.beats++;
       if (p.kind === 'sap' && (p.beats % 3 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every third beat (was every other: too easy)
@@ -355,14 +405,16 @@
     G.lastPh = ph; G.beatPulse = Math.max(0, (G.beatPulse || 0) - dt * 5);
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
-    fillChart(rt);
+    if (G.state !== 'build') fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
-      if (n.shown) { n.missed = true; if (G.streak) { G.streak = 0; streakUi(); } }
+      if (n.shown) { n.missed = true; G.lvMiss++; if (G.streak) { G.streak = 0; streakUi(); } }
     }
+    if (G.state === 'build' && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
+    for (const t of G.towers) { t.grow = Math.max(0, t.grow - dt * 3); t.hitT = Math.max(0, (t.hitT || 0) - dt * 4); }
     // waves
     if (G.state === 'play') { G.waveT += dt; while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift()); }
-    if (G.state === 'play' && !G.spawns.length && !G.loggers.some((e) => !e.dead)) { G.plants.forEach((p) => { if (p.kind === 'sap' && p.lvl < 3) { p.lvl++; p.grow = 1; } p.hp = maxHp(p); }); startDay(); }
+    if (G.state === 'play' && !G.spawns.length && !G.loggers.some((e) => !e.dead)) endNight();
     if (G.state === 'day') { G.dayT -= dt; if (G.dayT <= 0) nextWave(); }
     G.night = clamp(G.night + (G.state === 'play' ? dt : -dt) * 0.8, 0, 1);
     buildGrid();
@@ -422,9 +474,9 @@
     G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
   }
   function gameOver() {
-    G.state = 'over'; G.tree.hp = 0;
+    G.state = 'over'; G.tree.hp = 0; promptUi();
     setTimeout(() => {
-      $('over-p').textContent = `Night ${G.wave}. ${G.kos} people knocked over, ${G.planted} things planted, best streak ${G.best}.`;
+      $('over-p').textContent = `Night ${G.wave}. ${G.kos} people knocked over, ${G.planted} things planted, ${G.towers.length} drummer${G.towers.length === 1 ? '' : 's'}, best streak ${G.best}.`;
       $('over').classList.remove('hidden');
     }, 1400);
   }
@@ -437,6 +489,7 @@
     if (G.night > 0.01) { cx.fillStyle = `rgba(32,38,84,${0.2 * G.night})`; cx.fillRect(0, 0, W, H); } // nightfall
     const bp = G.beatPulse || 0;
     drawPlants(bp);
+    drawTowers(bp);
     drawTree();
     drawLoggers();
     drawNotes(bp); // over the plants and people, so the circles always show
@@ -487,6 +540,32 @@
     cx.strokeStyle = RED; cx.beginPath();
     for (const p of G.plants) if (p.hp < maxHp(p) * 0.6) { const x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x - 2 * S, y - 1 * S); cx.lineTo(x + 2 * S, y - 2.5 * S); }
     cx.stroke();
+  }
+  // a drummer on a stump: a white figure with a gold drum, arms up on the beat; gold dots for its level. While you place
+  // them, each one shows its reach.
+  function drawTowers(bp) {
+    if (!G.towers.length) return;
+    const lw = Math.max(0.9, 0.8 * S);
+    if (G.state === 'build') {
+      cx.strokeStyle = 'rgba(224,162,30,0.45)'; cx.lineWidth = 1; cx.setLineDash([3, 4]); cx.beginPath();
+      for (const t of G.towers) { const x = sx(t.u, t.v), y = sy(t.u, t.v), r = DRUM.range[t.lvl] * S; cx.moveTo(x + r, y); cx.arc(x, y, r, 0, TAU); }
+      cx.stroke(); cx.setLineDash([]);
+    }
+    for (const t of G.towers) {
+      const x = sx(t.u, t.v), y = sy(t.u, t.v), k = S * (1.5 + t.lvl * 0.1) * (1 + t.grow * 0.3), hit = Math.max(t.hitT || 0, bp * 0.5);
+      cx.strokeStyle = INK; cx.lineWidth = lw; cx.lineCap = 'round';
+      cx.fillStyle = '#C9A27A'; cx.beginPath(); cx.ellipse(x, y, 7 * k, 2.6 * k, 0, 0, TAU); cx.fill(); cx.stroke(); // stump
+      cx.fillStyle = GOLD; cx.beginPath(); cx.rect(x + 1 * k, y - 6.5 * k, 5 * k, 4.5 * k); cx.fill(); cx.stroke(); // drum
+      cx.beginPath(); // the drummer
+      cx.moveTo(x - 2 * k, y - 1.5 * k); cx.lineTo(x - 2 * k, y - 8 * k);
+      cx.moveTo(x - 2 * k, y - 6.5 * k); cx.lineTo(x + 2.5 * k, y - (7.5 + hit * 3) * k);
+      cx.moveTo(x - 2 * k, y - 6.5 * k); cx.lineTo(x + 4.5 * k, y - (6.8 + hit * 2) * k);
+      cx.stroke();
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x - 2 * k, y - 10 * k, 2 * k, 0, TAU); cx.fill(); cx.stroke();
+      cx.fillStyle = GOLD; cx.beginPath();
+      for (let i = 0; i < t.lvl; i++) { const dx = x + (i - (t.lvl - 1) / 2) * 4 * S, dy = y + 6.5 * S; cx.moveTo(dx + 1.6 * S, dy); cx.arc(dx, dy, 1.6 * S, 0, TAU); }
+      cx.fill(); cx.lineWidth = 0.8; cx.stroke();
+    }
   }
   function drawTree() {
     const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S;
@@ -638,6 +717,7 @@
   const botPlan = new Map();
   function bot() {
     if (!G || G.state === 'over') return;
+    if (G.state === 'build') { if (G.toPlace > 0 && window.FOREST_BOT_NODRUM) G.toPlace = 0; if (G.toPlace > 0 && Math.random() < 0.05) { const u = rand(30, WU - 30), v = rand(FRONT(), ORIGIN().v - 30); tap(sx(u, v), sy(u, v)); } return; }
     const rt = RT();
     for (const n of G.notes) {
       if (!n.shown || n.done) continue;

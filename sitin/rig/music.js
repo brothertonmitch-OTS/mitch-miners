@@ -147,9 +147,10 @@
   let fever = false;
   let perf0 = performance.now() / 1000;
   let lastId = null;
-  // the forest test's "you are the band" mode (start(kind, { solo: true, bpm })): the song plays only its drums, and
-  // each play() is the next note of its tune with that bar's bass under it. bpm sets the tempo (0 = the track's own).
-  let bpmSet = 0, solo = false, mel = 0, melBar = 0;
+  // the forest test's "you are the band" mode (start(kind, { solo: true, bpm })): the song plays only its drums, after
+  // one bar of count-in, and the game plays its tune note by note on the song's own grid (melody, note, stab).
+  // bpm sets the tempo (0 = the track's own).
+  let bpmSet = 0, solo = false, melOff = 0;
   const BPM = () => bpmSet || (cur ? cur.bpm : 120);
 
   // a little louder than the shared mixer's default, so the music carries over the pickup jingles
@@ -244,7 +245,7 @@
     if ((v = at(d.c))) noise(t, 0.12, 0.2 * v, 1200, 1.4);
     if ((v = at(d.h)) || (fever && i16 % 2 === 1)) noise(t, 0.035, 0.09 * (v || 0.7), 6800, 2.2);
     if ((v = at(d.t))) tone(midiHz(tr.key - 12 + (i16 % 2 ? 0 : 5)), 'sine', t, 0.18, 0.3 * v, 0, midiHz(tr.key - 24));
-    if (solo) return; // the player is the band: the drums keep time, play() does the rest
+    if (solo) return; // the player is the band: the drums keep time, note() and stab() do the rest
     const sl = stepLen();
     const b = tr.bassP[i16];
     if (b !== null) {
@@ -305,7 +306,7 @@
   }
   const CALIB = { id: 'calib', name: 'Sync check', bpm: 100, calib: true };
   function start(kind, how) {
-    bpmSet = (how && how.bpm) || 0; solo = !!(how && how.solo); mel = 0; melBar = 0;
+    bpmSet = (how && how.bpm) || 0; solo = !!(how && how.solo); melOff = solo ? 16 : 0;
     const pool = kind === 'boss' ? BOSS : TRACKS;
     const opts = pool.filter((t) => t.id !== lastId);
     const tr = kind === 'calib' ? CALIB : opts[Math.floor(Math.random() * opts.length)];
@@ -321,29 +322,49 @@
     pump();
     return tr;
   }
-  // "you are the band": the next note of the song's tune (rests skipped; the second phrase every other time round),
-  // played now, with the root of its bar in the bass. A PERFECT tap is a little louder, with a sparkle an octave up.
-  const melAt = (i) => (cur.leadBP && Math.floor(i / 64) % 2 === 1 ? cur.leadBP : cur.leadP)[i % 64];
-  function play(perfect) {
-    if (!cur || !cur.leadP || !audible()) return false;
-    let i = mel, guard = 0;
-    while (typeof melAt(i) !== 'number' && guard++ < 128) i++;
-    const l = melAt(i); if (typeof l !== 'number') return false;
-    let hold = 0; while (hold < 12 && melAt(i + 1 + hold) === '~') hold++;
-    mel = i + 1; melBar = Math.floor((i % 64) / 16);
-    const t = getBus().ctx.currentTime + 0.004, sl = stepLen();
-    const len = Math.min(sl * (2 + hold), 60 / BPM() * 1.5);
-    const f = midiHz(cur.key + 12 + deg(cur, l));
-    const v = perfect ? 1 : 0.75;
+  // "you are the band". The tune as 16th steps of the song clock: melody(s) is the note that starts on step s (its scale
+  // degree, how many 16ths it holds, its bar), or null; the second phrase plays every other time round.
+  const stepTime = (s) => t0 + s * stepLen();
+  const stepAt = (t) => (t - t0) / stepLen();
+  function melody(s) {
+    const i = s - melOff;
+    if (!cur || !cur.leadP || i < 0) return null;
+    const ph = cur.leadBP && Math.floor(i / 64) % 2 === 1 ? cur.leadBP : cur.leadP;
+    const l = ph[i % 64];
+    if (typeof l !== 'number') return null;
+    let hold = 0; while (hold < 15 && ph[(i + 1 + hold) % 64] === '~') hold++;
+    return { l, hold, bar: Math.floor((i % 64) / 16) };
+  }
+  const barOf = (s) => (((Math.floor((s - melOff) / 16) % 4) + 4) % 4);
+  // the note of the tune on step s, played ON that step (an early tap waits for it, so the song keeps its own rhythm;
+  // a late one plays at once). lead = the note the circle was for: louder, with the bar's root in the bass and a tick
+  // right away for the finger. PERFECT adds a sparkle an octave up. Returns false when the song can't be heard.
+  function note(s, perfect, lead) {
+    const m = melody(s);
+    if (!m || !audible()) return false;
+    const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
+    if (lead && t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
+    const len = Math.min(sl * (1.8 + m.hold), 60 / BPM() * 2);
+    const f = midiHz(cur.key + 12 + deg(cur, m.l));
+    const v = perfect ? 1 : 0.8;
     tone(f, cur.leadWave, t, len, (cur.leadWave === 'square' ? 0.13 : 0.16) * v, 5);
     tone(f, 'triangle', t, len, 0.09 * v, -5);
     if (perfect) tone(f * 2, 'sine', t, Math.min(len, 0.25), 0.04);
-    const root = cur.key - 12 + deg(cur, cur.prog[melBar]);
-    tone(midiHz(root), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, Math.max(len, sl * 3), 0.2 * v);
+    if (lead) tone(midiHz(cur.key - 12 + deg(cur, cur.prog[m.bar])), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, Math.max(len, sl * 3), 0.2 * v);
     return true;
   }
-  // which chord the music is on: the tune's bar in solo mode (the player sets the harmony), else the song clock's
-  const barAt = (k16) => (solo ? melBar : Math.floor(Math.max(0, k16) / 16) % 4);
+  // a circle where the tune rests: the band's chord on step s (root, third, fifth and the bass), short
+  function stab(s, perfect) {
+    if (!cur || !cur.prog || !audible()) return false;
+    const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
+    if (t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
+    const r = cur.prog[barOf(s)], v = perfect ? 1 : 0.8;
+    [0, 2, 4].forEach((k) => tone(midiHz(cur.key + deg(cur, r + k)), 'triangle', t, sl * 3, 0.07 * v));
+    tone(midiHz(cur.key - 12 + deg(cur, r)), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, sl * 4, 0.2 * v);
+    return true;
+  }
+  // which chord the music is on at 16th k16 (in solo mode the tune starts a bar late, and the chords with it)
+  const barAt = (k16) => barOf(Math.max(melOff, k16));
   // PERFECT taps: a bright note in the song's key and current chord, climbing up the chord with the streak
   function chime(n) {
     if (!cur || !cur.prog || !audible()) return;
@@ -443,7 +464,7 @@
     return true;
   }
   function stop(mode) {
-    cur = null; solo = false; bpmSet = 0;
+    cur = null; solo = false; bpmSet = 0; melOff = 0;
     fever = false;
     if (timer) { clearInterval(timer); timer = null; }
     try { MM.Audio.setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
@@ -466,9 +487,10 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, hit, play, fill, block, cheer, tick,
+    start, stop, toBeat, phase, phaseAt, latency, chime, hit, melody, note, stab, stepTime, stepAt, fill, block, cheer, tick,
     now: () => now(),
     beatLen: () => 60 / BPM(),
+    stepLen: () => stepLen(),
     bpm: () => BPM(),
     playing: () => !!cur,
     kind: () => (!cur ? '' : BOSS.includes(cur) ? 'boss' : cur.calib ? 'calib' : 'combat'),
