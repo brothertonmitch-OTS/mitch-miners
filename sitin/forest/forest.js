@@ -75,6 +75,12 @@
   let G = null;
   const ORIGIN = () => ({ u: WU / 2, v: WV - 62 });
   const FRONT = () => YARD + (ORIGIN().v - YARD) * 0.55; // circles land only below this line
+  // START AT ANY NIGHT (the user: "I can only start in wave 1 so it is hard to have to play through each time"): the
+  // title and game-over cards have a row of night buttons. Starting later skips the earlier days and nights, and you
+  // first place one drummer for each night skipped, so you aren't empty-handed against a big wave.
+  const MAX_START = 8;
+  let startAt = 1;
+  try { startAt = clamp(+localStorage.getItem('forest_start') || 1, 1, MAX_START); } catch (e) { /* none */ }
   function newGame() {
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
@@ -82,7 +88,21 @@
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
       towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0
     };
-    startDay();
+    if (startAt <= 1) { startDay(); return; }
+    G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1; G.buildT = 0;
+    $('hud-wave').textContent = `Night ${startAt}`;
+    banner(`Starting at night ${startAt}`, `place ${startAt - 1} drummer${startAt > 2 ? 's' : ''} to catch up`);
+    promptUi();
+  }
+  function startButtons() {
+    for (const row of document.querySelectorAll('.starts')) {
+      row.innerHTML = '<span>Start at night</span>' + Array.from({ length: MAX_START }, (_, i) => `<button data-n="${i + 1}" class="${i + 1 === startAt ? 'on' : ''}">${i + 1}</button>`).join('');
+      row.onclick = (ev) => {
+        const n = +(ev.target.dataset && ev.target.dataset.n); if (!n) return;
+        startAt = n; try { localStorage.setItem('forest_start', String(n)); } catch (e) { /* fine */ }
+        startButtons();
+      };
+    }
   }
   // DAY AND NIGHT (the user picked this from a list inspired by build-by-day, defend-by-night games): by day nobody
   // comes and calm circles land on open ground, so you grow the forest where you want it; at nightfall the page
@@ -143,9 +163,12 @@
   // Every note of the tune is a circle that lands on that note's place in the song, so tapping them plays the melody in
   // its real rhythm (the user: "it does not feel like tapping plays the actual song"; it used to play the next note of
   // the tune on every beat, whatever its rhythm). Notes too close together for a finger ride along with the circle
-  // before them; where the tune rests, a circle on the beat plays the band's chord, so the fight never goes quiet.
-  // Day circles are calmer (about one a beat); at night they come as fast as the tune and a finger allow.
-  const MIN_GAP = () => (G.state === 'day' ? Math.max(0.34, BL() * 0.95) : Math.max(0.3, BL() * 0.45));
+  // before them. NO PAUSES (the user: "it is the best when the user has no pauses between taps"): wherever the tune
+  // leaves a gap, circles keep coming on a steady pulse (every half beat, or every beat once half a beat is quicker
+  // than 0.3 s) and play the band's chord on the beat or a chord note between beats. Day and night alike, and the
+  // count-in bar before the tune too.
+  const MIN_GAP = () => Math.max(0.3, BL() * 0.45);
+  const PULSE = () => (BL() * 0.5 >= 0.3 ? 2 : 4); // the filler pulse, in 16ths
   // a circle pops up this long before its note and goes GOOD after it: tapping as soon as you see it lands about on the
   // beat (the user: "people want to tap as soon as they see a yellow circle; having them stay for so long messes with
   // the flow"). An early tap still plays its note on time.
@@ -162,7 +185,7 @@
       if (M.melody(s)) {
         if (gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
         else if (G.lastNote) G.lastNote.carry.push(s);
-      } else if (s % 4 === 0 && gap >= bl * 0.95 && !M.melody(s + 1) && !M.melody(s + 2)) addNote(s, at, 'chord', gap);
+      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && !M.melody(s + 1)) addNote(s, at, 'chord', gap);
     }
     // each circle finds its spot when it pops up: on the crowd nearest the tree, where they'll be by the beat
     for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD() - PREVIEW()) { if (!placeNote(n, rt)) n.done = true; }
@@ -199,7 +222,7 @@
     for (const e of G.loggers) if (!e.dead && e.v > line) front.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
     if (!front.length) { // nobody down there yet: just below the line, in front of the leading group
       let lead = null; for (const e of G.loggers) if (!e.dead && (!lead || e.v > lead.v)) lead = e;
-      return lead ? [lead.u, line + 25] : null;
+      return lead ? [lead.u, line + 25] : [WU / 2, line + 25];
     }
     front.sort((a, b) => a[0] - b[0]);
     // the group nearest the tree (people arrive in groups from different sides; the middle of all of them can be empty)
@@ -733,6 +756,7 @@
   window.addEventListener('keydown', (ev) => { if (ev.key === ' ' && G && G.state !== 'over') { ev.preventDefault(); tap(lastPointer.x, lastPointer.y); } });
   const lastPointer = { x: 0, y: 0 };
   cv.addEventListener('pointermove', (ev) => { lastPointer.x = ev.clientX; lastPointer.y = ev.clientY; });
+  startButtons();
   $('btn-go').onclick = start;
   $('btn-again').onclick = start;
   addEventListener('resize', resize);

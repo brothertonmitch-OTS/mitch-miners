@@ -364,12 +364,14 @@
     if (perfect) tone(f * 2, 'sine', t, Math.min(len, 0.25), 0.04);
     return true;
   }
-  // a circle where the tune rests: the band's chord on step s (root, third, fifth and the bass), short
+  // a circle where the tune rests: on a beat, the band's chord on step s (root, third, fifth and the bass), short;
+  // between beats, one light chord note
   function stab(s, perfect) {
     if (!cur || !cur.prog || !audible()) return false;
     const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
     if (t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
     const r = cur.prog[barOf(s)], v = perfect ? 1 : 0.8;
+    if (s % 4) { tone(midiHz(cur.key + 12 + deg(cur, r + (s % 8 < 4 ? 2 : 4))), 'triangle', t, sl * 1.5, 0.09 * v); return true; }
     [0, 2, 4].forEach((k) => tone(midiHz(cur.key + deg(cur, r + k)), 'triangle', t, sl * 3, 0.07 * v));
     tone(midiHz(cur.key - 12 + deg(cur, r)), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, sl * 4, 0.2 * v);
     return true;

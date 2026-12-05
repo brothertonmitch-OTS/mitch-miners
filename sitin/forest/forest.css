@@ -28,4 +28,8 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .card p { font-size: 15px; line-height: 1.35; margin: 8px 0; text-align: left; }
 .card button { margin-top: 10px; font: 800 18px 'Shantell Sans', 'Comic Sans MS', sans-serif; color: #23264D; background: #FFC24A; border: 2px solid #23264D;
   border-radius: 14px 6px 14px 6px; padding: 8px 34px; cursor: pointer; }
+.starts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.starts span { width: 100%; }
+.card .starts button { margin: 0; padding: 2px 0; width: 30px; font-size: 15px; background: #fff; border-width: 1.5px; border-radius: 9px 4px 9px 4px; }
+.card .starts button.on { background: #FFC24A; }
 .card .back { display: block; margin-top: 12px; color: #23264D; font-size: 13px; }
