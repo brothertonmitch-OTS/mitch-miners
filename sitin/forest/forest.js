@@ -239,7 +239,10 @@
   const DRUM = { range: [0, 58, 66, 74], shots: [0, 1, 2, 3] };
   const EARN = [[0.95, 3], [0.85, 2], [0.65, 1]]; // share of circles hit -> drummers
   function endNight() {
-    G.plants.forEach((p) => { if (p.kind === 'sap' && p.lvl < 3) { p.lvl++; p.grow = 1; } p.hp = maxHp(p); });
+    // the forest clears between levels; only the drummers stay (the user: "I want the trees to clear between levels
+    // except the ones placed permanently")
+    for (const p of G.plants) G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
+    G.plants = [];
     const total = G.lvHit + G.lvMiss, acc = total ? G.lvHit / total : 0, pct = Math.round(acc * 100);
     const earn = (EARN.find(([a]) => acc >= a) || [0, 0])[1];
     G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 3;
