@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Tree's Company · forest test</title>
+  <meta name="theme-color" content="#FBFAF4" />
+  <link rel="icon" type="image/png" href="../icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="forest.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud">
+    <div id="hud-wave" class="tag">Wave 1</div>
+    <div id="hud-tree" class="tag"><span>Tree</span><i><b id="tree-fill"></b></i></div>
+  </div>
+  <div id="streak"></div>
+  <div id="banner" class="hidden"></div>
+  <div id="title" class="screen">
+    <div class="card">
+      <h1>Tree's Company</h1>
+      <div class="sub">forest test</div>
+      <p>The logging company is coming for the tree at the bottom of the page.</p>
+      <p><b>Tap anywhere on the beat</b> to plant. A perfect tap grows a sapling that throws acorns on the beat. A good one grows a hedge that gets in the way.</p>
+      <p>Plants only grow next to the forest, so it spreads toward wherever you tap.</p>
+      <button id="btn-go">Start</button>
+    </div>
+  </div>
+  <div id="over" class="screen hidden">
+    <div class="card">
+      <h1 id="over-h">The tree is down</h1>
+      <p id="over-p"></p>
+      <button id="btn-again">Again</button>
+      <a class="back" href="../">Back to the main game</a>
+    </div>
+  </div>
+  <script src="../js/audio.js"></script>
+  <script src="../rig/music.js"></script>
+  <script src="forest.js"></script>
+</body>
+</html>

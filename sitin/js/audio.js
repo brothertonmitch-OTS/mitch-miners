@@ -18,6 +18,7 @@ window.MM = window.MM || {};
   let musicTimer = null;
   let musicStep = 0;
   let dynamicMode = 'menu'; // 'menu' | 'combat' | 'boss'
+  let meter = null; // an analyser after the limiter, for the health check
 
   // Load saved mixer settings
   try {
@@ -73,6 +74,8 @@ window.MM = window.MM || {};
         const lim = ctx.createDynamicsCompressor();
         lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.08;
         masterGain.connect(lim); lim.connect(ctx.destination);
+        // the health check listens here (see checkHealth): a limiter fed one bad sample can stay silent for good
+        if (ctx.createAnalyser) { meter = ctx.createAnalyser(); meter.fftSize = 512; lim.connect(meter); const z = ctx.createGain(); z.gain.value = 0; meter.connect(z); z.connect(ctx.destination); }
       } else masterGain.connect(ctx.destination);
 
       // SFX bus: dry + a short cave reverb, then gentle tape saturation and a
@@ -707,9 +710,85 @@ window.MM = window.MM || {};
       ensureCtx();
       applyVolumes();
       if (musicEnabled && !musicTimer) startMusic();
+    },
+    ctx: () => ctx,
+    // the song player says when sound should be coming out (so a silent meter means something is wrong)
+    expect: null,
+    // called after the audio is rebuilt with a new context (the song player moves onto it)
+    onRebuild(fn) { rebuildFns.push(fn); },
+    health: () => health
+  };
+
+  // ---- iPhone audio health (Tree's Company, 2026-12-04: "the sound still cuts off on iPhones a lot").
+  // iOS can stop a page's audio mid-game: the context goes 'suspended' / 'interrupted', or it says 'running' while its
+  // clock stands still, or the output goes dead. Every half second this checks the context; when it is broken, the
+  // next touch (iOS only lets audio start inside a touch) resumes it, or builds a fresh one if resuming doesn't work.
+  const rebuildFns = [];
+  const health = { state: '', moving: false, level: 0, frozen: 0, quiet: 0, broken: '', rebuilds: 0, sleepSince: 0, lastCt: -1, lastFix: 0 };
+  let meterBuf = null;
+  function checkHealth() {
+    if (!ctx || document.hidden) { health.frozen = 0; health.quiet = 0; health.lastCt = -1; return; }
+    const ct = ctx.currentTime;
+    health.state = ctx.state;
+    health.moving = health.lastCt >= 0 && ct > health.lastCt;
+    if (ctx.state === 'running') {
+      health.sleepSince = 0;
+      health.frozen = health.lastCt >= 0 && !health.moving ? health.frozen + 0.5 : 0;
+      if (meter && meter.getFloatTimeDomainData && health.moving) {
+        if (!meterBuf) meterBuf = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(meterBuf);
+        let pk = 0, bad = false;
+        for (let i = 0; i < meterBuf.length; i++) { const v = meterBuf[i]; if (!Number.isFinite(v)) { bad = true; break; } const a = v < 0 ? -v : v; if (a > pk) pk = a; }
+        health.level = bad ? NaN : pk;
+        let want = false;
+        try { want = !!(window.MM.Audio.expect && window.MM.Audio.expect()); } catch (e) { /* fine */ }
+        health.quiet = want && !bad && pk < 1e-5 && !health.quietOff ? health.quiet + 0.5 : 0;
+        if (bad) health.broken = 'bad samples';
+      }
+      if (health.frozen >= 1.5) health.broken = 'clock stopped';
+      if (health.quiet >= 4) health.broken = 'no sound';
+    } else if (!health.sleepSince) health.sleepSince = performance.now();
+    health.lastCt = ct;
+  }
+  setInterval(checkHealth, 500);
+  function rebuild(why) {
+    const t = performance.now();
+    if (t - health.lastFix < 2500) return;
+    health.lastFix = t;
+    // a silent meter twice within 30 s: a fresh context didn't help, so this phone's meter can't be trusted; stop checking it
+    if (why === 'no sound') { if (t - (health.quietFix || -1e9) < 30000) health.quietOff = true; health.quietFix = t; }
+    const old = ctx;
+    ctx = null; masterGain = null; sfxGain = null; musicGain = null; recordDest = null; meter = null; meterBuf = null; NOISE_BUF.b = null;
+    Object.assign(health, { frozen: 0, quiet: 0, broken: '', sleepSince: 0, lastCt: -1, last: why });
+    health.rebuilds++;
+    ensureCtx(); // inside the touch, so iOS lets it start
+    try { if (old && old.close) old.close().catch(() => {}); } catch (e) { /* already gone */ }
+    rebuildFns.forEach((fn) => { try { fn(); } catch (e) { /* a listener failed */ } });
+  }
+  const wake = (ev) => {
+    if (!ctx) return;
+    if (health.broken) { rebuild(health.broken); return; }
+    if (ctx.state !== 'running') {
+      // still asleep 1.5 s after the touches started: resuming isn't working, so start a fresh one
+      if (ev && ev.type !== 'visibilitychange' && health.sleepSince && performance.now() - health.sleepSince > 1500) { rebuild('would not wake'); return; }
+      ctx.resume().catch(() => {});
     }
   };
-  const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
+
+  // ?audio=1 shows a small readout of the audio's health (for checking on a phone); ?audio=0 hides it again
+  let showHealth = false;
+  try { const q = new URLSearchParams(location.search).get('audio'); if (q === '0' || q === '1') localStorage.setItem('sitin_audiodbg', q); showHealth = localStorage.getItem('sitin_audiodbg') === '1'; } catch (e) { /* fine */ }
+  if (showHealth) {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;font:11px/1.3 monospace;color:#1d2a44;background:rgba(255,255,255,.8);padding:2px 5px;border-radius:4px;pointer-events:none;white-space:pre';
+    const add = () => { if (document.body) document.body.appendChild(el); else setTimeout(add, 100); };
+    add();
+    setInterval(() => {
+      if (!ctx) { el.textContent = 'audio: not started (tap)'; return; }
+      const lv = Number.isNaN(health.level) ? 'NaN' : health.level.toFixed(2);
+      el.textContent = `audio: ${ctx.state} · clock ${health.moving ? 'moving' : 'STOPPED'} · level ${lv}${health.broken ? ' · BROKEN: ' + health.broken : ''}\nfixes ${health.rebuilds}${health.last ? ' (last: ' + health.last + ')' : ''} · ${ctx.sampleRate} Hz`;
+    }, 500);
+  }
 })();

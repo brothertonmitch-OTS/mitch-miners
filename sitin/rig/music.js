@@ -160,6 +160,28 @@
     try { bus = window.MM && MM.Audio && MM.Audio.getMusicBus && MM.Audio.getMusicBus(); } catch (e) { bus = null; }
     return bus;
   }
+  // where the song clock is now, even if the audio clock has stopped (iPhones): the last time it was seen moving,
+  // carried on in wall time
+  let seenCt = -1, seenPerf = 0, probeCt = -1;
+  function clockEst() {
+    if (!useCtx) return now();
+    const ct = bus.ctx.currentTime;
+    if (ct !== seenCt || seenCt < 0) { seenCt = ct; seenPerf = performance.now() / 1000; return ct; }
+    return seenCt + (performance.now() / 1000 - seenPerf);
+  }
+  // leave the audio clock for wall time on the same beat grid (the song goes quiet, the rhythm carries on);
+  // pump moves back onto the audio clock as soon as it runs again
+  function toWall() {
+    const est = clockEst();
+    useCtx = false;
+    perf0 = performance.now() / 1000 - est;
+    seenCt = -1; probeCt = -1;
+  }
+  // the audio was rebuilt with a fresh context (js/audio.js health check): follow it
+  try {
+    MM.Audio.onRebuild(() => { if (cur) toWall(); bus = null; noiseBuf = null; boostNode = null; getBus(); });
+    MM.Audio.expect = () => !!cur && !cur.calib && audible();
+  } catch (e) { /* no shared mixer */ }
   // the clock: AudioContext time when we have one, otherwise wall time
   let useCtx = false; // chosen when a track starts, so the clock never jumps mid-track
   function now() { return useCtx ? bus.ctx.currentTime : performance.now() / 1000 - perf0; }
@@ -251,11 +273,17 @@
     // the track started while audio was asleep (phones before a touch, after a call or app switch): it was running on
     // wall time and silent. As soon as audio wakes, move to the audio clock on the same beat grid, and tell the game
     // how far every clock time moved so live rhythm targets stay on the beat.
-    if (!useCtx && getBus() && bus.ctx.state === 'running') {
+    // the audio clock stood still for over 0.3 s (an iPhone stalling or interrupting its audio): keep the beat on wall time
+    if (useCtx && clockEst() - bus.ctx.currentTime > 0.3) toWall();
+    // back onto the audio clock only once it is running and its time is moving again
+    let moving = false;
+    if (!useCtx && getBus()) { const ct = bus.ctx.currentTime; moving = probeCt >= 0 && ct > probeCt; probeCt = ct; }
+    if (!useCtx && moving && bus.ctx.state === 'running') {
       const wall = now();
       useCtx = true;
       const shift = bus.ctx.currentTime - wall;
       t0 += shift; nextT += shift;
+      seenCt = -1; probeCt = -1;
       try { if (window.RigMusic.onClockShift) window.RigMusic.onClockShift(shift); } catch (e) { /* game hook optional */ }
     }
     const n = now();
@@ -280,6 +308,7 @@
     try { MM.Audio.setMusicMode('external'); } catch (e) { /* fine */ }
     cur = tr;
     useCtx = !!(bus && bus.ctx.state === 'running');
+    seenCt = -1; probeCt = -1;
     const n = now();
     t0 = n + 0.05; step = 0; nextT = t0;
     if (!timer) timer = setInterval(pump, 25);
