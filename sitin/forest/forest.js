@@ -145,7 +145,7 @@
       const row = CHART[chartRow()];
       const pat = row[Math.floor(Math.random() * row.length)];
       const half = bl >= 0.42; // quick in-between notes only where half a beat is long enough to tap
-      for (let i = 0; i < 8; i++) if (pat[i] === 'x' && (i % 2 === 0 || half)) G.notes.push({ at: G.chartEnd + (i * bl) / 2, done: false, shown: false });
+      for (let i = 0; i < 8; i++) if (pat[i] === 'x' && (i % 2 === 0 || half)) G.notes.push({ at: G.chartEnd + (i * bl) / 2, half: i % 2 === 1, done: false, shown: false });
       G.chartEnd += bl * 4;
     }
     // each circle finds its spot when its count-in starts: on the crowd nearest the tree, where they'll be by the beat
@@ -159,7 +159,20 @@
     // the company's gate (the user: "everything is happening way at the top of the screen")
     const line = FRONT();
     for (const e of G.loggers) if (!e.dead && e.v > line) live.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
-    if (!live.length) return false;
+    if (!live.length) {
+      // nobody down there yet (the start of a wave): put the circle on the line in front of the leading group, so
+      // there's something to tap from the first beat and those plants wait where the fight will be (the user: "the
+      // beat didn't start until the tree was already getting attacked")
+      let lead = null;
+      for (const e of G.loggers) if (!e.dead && (!lead || e.v > lead.v)) lead = e;
+      if (!lead) return false;
+      for (let tries = 0; tries < 8; tries++) {
+        const u = clamp(lead.u + rand(-50, 50), 14, WU - 14), v = line + rand(0, 50);
+        if (G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26)) continue;
+        n.u = u; n.v = v; n.shown = true; return true;
+      }
+      return false;
+    }
     live.sort((a, b) => a[0] - b[0]);
     const pool = live.slice(0, Math.max(3, Math.ceil(live.length * 0.35))); // the front of the crowd
     for (let tries = 0; tries < 8; tries++) {
@@ -174,6 +187,21 @@
   if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.chartEnd != null) G.chartEnd += sh; };
 
   // ---- taps ----
+  // AUTO SYNC (as in the main game, and shared with it through sitin_sync): taps aimed at the beat give a signed offset
+  // (+ = late). When the median of 12 leans one way, half of it moves into the offset, so a phone's audio delay stops
+  // making on-the-beat taps feel off (the user: the three dots "might be slightly off on the beat").
+  const syncLog = [];
+  function learnTiming(off) {
+    try { if (!M.playing()) return; } catch (e) { return; }
+    syncLog.push(off);
+    if (syncLog.length < 12) return;
+    const m = syncLog.slice().sort((a, b) => a - b)[6];
+    syncLog.length = 0;
+    if (Math.abs(m) < 0.025) return;
+    const sh = clamp(m * 0.5, -0.06, 0.06);
+    syncOffset = clamp(syncOffset + sh, -0.25, 0.4);
+    try { localStorage.setItem('sitin_sync', String(Math.round(syncOffset * 1000))); } catch (e) { /* fine */ }
+  }
   function tap(x, y) {
     if (!G || G.state === 'over') return;
     const rt = RT();
@@ -188,6 +216,7 @@
     // knock-down. Every 8 circles in a row (no circle left to run out) grows an oak.
     const off = rt - n.at;
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
+    if (onBeat) learnTiming(off);
     G.streak++; G.best = Math.max(G.best, G.streak);
     streakUi();
     try { if (!M.hit(rt, perfect, G.streak)) window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ }
@@ -470,11 +499,14 @@
     for (const n of G.notes) {
       if (!n.shown || n.done) continue;
       const k = (n.at - rt) / bl; // beats to go
-      const x = sx(n.u, n.v), y = sy(n.u, n.v), r = 11 * S;
+      const x = sx(n.u, n.v), y = sy(n.u, n.v), r = (n.half ? 8.5 : 11) * S;
       const due = clamp(1 - Math.abs(k) * 1.5, 0, 1); // swells as its beat arrives
       cx.fillStyle = `rgba(255,194,74,${0.45 + due * 0.4})`; cx.beginPath(); cx.arc(x, y, r * (1 + due * 0.12), 0, TAU); cx.fill();
       cx.strokeStyle = INK; cx.lineWidth = 2; cx.stroke();
-      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 1.8; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(x, y, r + Math.min(3, k) * 7 * S, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 1.8; cx.setLineDash(n.half ? [] : [4, 3]); cx.beginPath(); cx.arc(x, y, r + Math.min(3, k) * 7 * S, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+      // the dots light on the song's beats, so a circle between beats (a quick one) gets none: dots there lit
+      // between the beats and felt off. It's smaller, with a solid ring instead.
+      if (n.half) continue;
       const lit = (k <= 3 ? 1 : 0) + (k <= 2 ? 1 : 0) + (k <= 1 ? 1 : 0);
       for (let i = 0; i < 3; i++) {
         cx.beginPath(); cx.arc(x + (i - 1) * 9, y - r - 9, i < lit ? 3.6 : 2.8, 0, TAU);
