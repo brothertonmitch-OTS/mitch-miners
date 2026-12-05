@@ -20,14 +20,15 @@
   const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
   // ---- tuning ----
-    const MAX_PLANTS = 30;
+  const MAX_PLANTS = 18; // the oldest plant gives way past this (was 30: a full forest of throwers made it easy)
+  const SAW_SLOTS = 8; // people sawing the tree at once
   const YARD = 52; // the logging company's yard (above the dashed line): nothing grows there
   const TYPES = {
-    intern: { hp: 1, speed: 23, chop: 1, saw: 0.6, h: 7 },
-    doug: { hp: 6, speed: 12, chop: 3, saw: 2, h: 9.5 },
-    harvester: { hp: 60, speed: 6.5, chop: 99, saw: 8, h: 14 }
+    intern: { hp: 1, speed: 32, chop: 1, saw: 0.22, h: 7 },
+    doug: { hp: 8, speed: 15, chop: 3, saw: 1, h: 9.5 },
+    harvester: { hp: 60, speed: 8, chop: 99, saw: 5, h: 14 }
   };
-  const SAP = { range: [0, 40, 50, 62], shots: [0, 1, 1, 2], hp: [0, 4, 6, 9] };
+  const SAP = { range: [0, 34, 42, 52], shots: [0, 1, 1, 2], hp: [0, 4, 6, 9] };
   const SHRUB_HP = [0, 10, 16, 24];
 
   // ---- screen ----
@@ -73,6 +74,7 @@
   // ---- state ----
   let G = null;
   const ORIGIN = () => ({ u: WU / 2, v: WV - 62 });
+  const FRONT = () => YARD + (ORIGIN().v - YARD) * 0.55; // circles land only below this line
   function newGame() {
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
@@ -89,16 +91,18 @@
   }
   function planWave(n) {
     const out = [];
-    let left = 60 + n * 55, t = 1.5;
-    const gap = Math.max(0.35, 1.2 - n * 0.12);
+    // harder after the user played to wave 5 and found it "pretty easy": more people, closer together, Dougs from
+    // wave 1, a machine from wave 3
+    let left = 50 + n * 90 + n * n * 10, t = 1.5; // 150, 270, 410, 570, 750...
+    const gap = Math.max(0.25, 1.0 - n * 0.11);
     while (left > 0) { // groups walk in together from one spot
       const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
       const u = rand(24, WU - 24);
       for (let i = 0; i < g; i++) out.push({ t: t + rand(0, 1.4), type: 'intern', u: clamp(u + rand(-16, 16), 6, WU - 6) });
       left -= g; t += rand(gap * 0.6, gap * 1.4);
     }
-    for (let i = 0; i < (n >= 2 ? n * 2 - 1 : 0); i++) out.push({ t: rand(3, t), type: 'doug', u: rand(20, WU - 20) });
-    if (n >= 4 && n % 2 === 0) for (let i = 0; i < Math.floor(n / 4); i++) out.push({ t: t * (0.4 + i * 0.3), type: 'harvester', u: rand(60, WU - 60) });
+    for (let i = 0; i < n * 3 - 1; i++) out.push({ t: rand(3, t), type: 'doug', u: rand(20, WU - 20) });
+    if (n >= 3) for (let i = 0; i < Math.floor((n - 1) / 2); i++) out.push({ t: t * (0.35 + i * 0.25), type: 'harvester', u: rand(60, WU - 60) });
     return out.sort((a, b) => a.t - b.t);
   }
   function spawn(s) {
@@ -151,7 +155,10 @@
   function placeNote(n, rt) {
     if (G.state !== 'play') return false;
     const o = ORIGIN(); const live = [];
-    for (const e of G.loggers) if (!e.dead && e.v > YARD - 10) live.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
+    // only on people who have walked into the lower part of the map, so the fight happens down by the tree and not up at
+    // the company's gate (the user: "everything is happening way at the top of the screen")
+    const line = FRONT();
+    for (const e of G.loggers) if (!e.dead && e.v > line) live.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
     if (!live.length) return false;
     live.sort((a, b) => a[0] - b[0]);
     const pool = live.slice(0, Math.max(3, Math.ceil(live.length * 0.35))); // the front of the crowd
@@ -202,13 +209,14 @@
   // the seed lands hard: people right there go over, the rest get pushed back
   function burst(u, v, perfect, big) {
     const r = big ? 32 : perfect ? 17 : 12;
-    let downs = 0; // a perfect seed knocks over the three nearest; everyone else round it gets shoved
+    let downs = 0; // the nearest few go over; everyone else round it gets shoved
     const hit = [];
     near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
     hit.sort((a, b) => a[0] - b[0]);
     hit.forEach(([, e, du, dv]) => {
       const d = Math.hypot(du, dv) || 1;
-      if (perfect && downs < (big ? 12 : 3)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
+      // quick taps knock over the two nearest, perfect ones three, an oak twelve
+      if (downs < (big ? 12 : perfect ? 3 : 2)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
       e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
       if (e.state === 'chop') e.state = 'walk';
     });
@@ -240,7 +248,7 @@
     shoot(ORIGIN().u, ORIGIN().v - 10, 70, 1, 1); // the protester
     for (const p of G.plants) {
       p.beats++;
-      if (p.kind === 'sap' && (p.beats % 2 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every other beat
+      if (p.kind === 'sap' && (p.beats % 3 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every third beat (was every other: too easy)
       if (p.beats % 8 === 0 && p.lvl < 3) { p.lvl++; p.hp = Math.min(p.hp + 3, maxHp(p)); p.grow = 1; } // grows every two bars it survives
     }
     G.loggers.forEach((e) => { e.marked = false; });
@@ -267,6 +275,8 @@
     if (G.state === 'break') { G.breakT -= dt; if (G.breakT <= 0) nextWave(); }
     buildGrid();
     const o = ORIGIN();
+    // only so many fit round the trunk: the rest wait their turn, so the tree wears down steadily instead of melting
+    let sawing = 0; for (const e of G.loggers) if (!e.dead && e.state === 'saw') sawing++;
     for (const e of G.loggers) {
       if (e.dead) continue;
       const d = e.d;
@@ -282,7 +292,7 @@
       // walk toward the tree (spread out at first, then closing in)
       const tu = o.u + e.aim * clamp((o.v - e.v) / o.v, 0, 1), tv = o.v;
       let du = tu - e.u, dv = tv - e.v; const dist = Math.hypot(du, dv) || 1;
-      if (dist < 16 + d.h) { e.state = 'saw'; continue; }
+      if (dist < 16 + d.h) { if (sawing < SAW_SLOTS) { e.state = 'saw'; sawing++; } continue; }
       const sp = d.speed * (e.type === 'intern' ? 1 + Math.sin(e.walk * 0.3) * 0.08 : 1);
       e.u += (du / dist) * sp * dt; e.v += (dv / dist) * sp * dt; e.walk += dt * sp * 0.55;
       // a plant in the way
