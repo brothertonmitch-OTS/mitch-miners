@@ -15,6 +15,7 @@
   //   lead: 64 tokens (4 bars) of scale degrees from the key (may be negative or above 7), '.' = rest
   //   leadB: optional second phrase (played every other loop)
   //   '~' in a lead holds the note before it for another 16th (so hooks can sing)
+  //   a lead degree can end in s (sharp) or f (flat) for notes outside the scale: '3s', '1f'
   const T = (o) => o;
   const TRACKS = [
     T({ id: 'pop', name: 'Pickaxe Pop', bpm: 120, key: 60, scale: MAJ, prog: [0, 4, 5, 3],
@@ -103,6 +104,31 @@
       lead: '4 . . . 3 . 2 . 3 . . . . . . . 2 . . . 1 . 0 . 1 . . . . . . . 4 . . . 5 . 6 . 5 . 4 . 3 . . . 2 ~ ~ ~ 1 ~ ~ ~ 0 ~ ~ ~ . . . .',
       leadWave: 'triangle' })
   ];
+  // Old tunes everyone knows, long out of copyright, in our own arrangements: the forest plays them first (the user
+  // asked for well-known songs "like the Tetris theme" and picked these three). Melodies written from memory.
+  const FOLK = [
+    // Korobeiniki: the Russian folk song the Tetris theme is based on (A minor, oom-pah bass)
+    T({ id: 'korobeiniki', name: 'Korobeiniki', bpm: 120, key: 57, scale: MIN, prog: [0, 0, 4, 0],
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . o . 0 . o . 0 . o . 0 . o .', bassWave: 'square',
+      lead: '4 ~ . . 1 . 2 . 3 ~ . . 2 . 1 . 0 ~ . . 0 . 2 . 4 ~ . . 3 . 2 . 1 ~ ~ ~ ~ . 2 . 3 ~ . . 4 ~ . . 2 ~ . . 0 ~ . . 0 ~ ~ ~ ~ ~ . .',
+      leadB: '. . 3 ~ . . 5 . 7 ~ . . 6 . 5 . 4 ~ ~ ~ ~ . 2 . 4 ~ . . 3 . 2 . 1 ~ . . 1 . 2 . 3 ~ . . 4 ~ . . 2 ~ . . 0 ~ . . 0 ~ . . . . . .',
+      leadWave: 'square' }),
+    // In the Hall of the Mountain King (Grieg): sneaky staccato, then the same up an octave
+    T({ id: 'mountainking', name: 'Mountain King', bpm: 120, key: 47, scale: MIN, prog: [0, 4, 0, 2],
+      drums: { k: 'x.......x.......', s: '........x.......', h: '..x...x...x...x.', c: '' },
+      bass: '0 . . . 0 . . . 0 . . . 0 . . .', bassWave: 'triangle',
+      lead: '0 . 1 . 2 . 3 . 4 . 2 . 4 ~ ~ . 3s . 1 . 3s ~ ~ . 3 . 1f . 3 ~ ~ . 0 . 1 . 2 . 3 . 4 . 2 . 4 . 7 . 6 . 4 . 2 . 4 . 6 ~ ~ ~ ~ ~ . .',
+      leadB: '7 . 8 . 9 . 10 . 11 . 9 . 11 ~ ~ . 10s . 8 . 10s ~ ~ . 10 . 8f . 10 ~ ~ . 7 . 8 . 9 . 10 . 11 . 9 . 11 . 14 . 13 . 11 . 9 . 11 . 13 ~ ~ ~ ~ ~ . .',
+      leadWave: 'square' }),
+    // The Entertainer (Scott Joplin): ragtime, oom-pah left hand
+    T({ id: 'entertainer', name: 'The Entertainer', bpm: 120, key: 48, scale: MAJ, prog: [0, 0, 1, 4],
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . . . o . . . 4 . . . o . . .', bassWave: 'triangle',
+      lead: '2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ . . 1 1s 2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 5 4 3s 5 7 9 ~ 8 7 5 8 ~ ~ ~ ~ ~ . . 1 1s',
+      leadB: '2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ ~ ~ . . 7 ~ . . 4 ~ . . 7 ~ . . . . 1 1s',
+      leadWave: 'triangle' })
+  ];
   const BOSS = [
     T({ id: 'anthem', name: 'Iron Anthem', bpm: 140, key: 52, scale: MIN, prog: [0, 0, 5, 6], boss: true,
       drums: { k: 'x.x.x...x.x.x...', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', c: '' },
@@ -131,11 +157,16 @@
       lead: '0 . 2 . 3 . 4 . 7 . 4 . 3 . 2 . 0 . 2 . 3 . 4 . 8 ~ 7 . 6 . 4 . 7 . 9 . 10 . 11 . 12 . 11 . 10 . 9 . 7 ~ ~ ~ 6 ~ ~ ~ 4 ~ ~ ~ 3 . 2 .',
       leadWave: 'sawtooth' })
   ];
-  const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map((x) => (x === '.' ? null : x === 'o' || x === '~' ? x : Number(x))); while (a.length < n) a.push(null); return a; };
-  [...TRACKS, ...BOSS].forEach((t) => { t.bassP = parse(t.bass, 16); t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null; });
+  // a sharp or flat is stored a quarter step off its degree (deg() turns that into a semitone)
+  const tok = (x) => (x === '.' ? null : x === 'o' || x === '~' ? x : /[sf]$/.test(x) ? Number(x.slice(0, -1)) + (x.endsWith('s') ? 0.25 : -0.25) : Number(x));
+  const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map(tok); while (a.length < n) a.push(null); return a; };
+  [...TRACKS, ...FOLK, ...BOSS].forEach((t) => { t.bassP = parse(t.bass, 16); t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null; });
 
   const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-  const deg = (t, d) => { const n = t.scale.length; const o = Math.floor(d / n); return t.scale[((d % n) + n) % n] + 12 * o; };
+  const deg = (t, d) => {
+    const b = Math.round(d), acc = Math.round((d - b) * 4); // acc: +1 sharp, -1 flat
+    const n = t.scale.length; const o = Math.floor(b / n); return t.scale[((b % n) + n) % n] + 12 * o + acc;
+  };
 
   let bus = null; // { ctx, out }
   let noiseBuf = null;
@@ -311,9 +342,11 @@
   const CALIB = { id: 'calib', name: 'Sync check', bpm: 100, calib: true };
   function start(kind, how) {
     bpmSet = (how && how.bpm) || 0; solo = !!(how && how.solo); melOff = solo ? 16 : 0;
-    const pool = kind === 'boss' ? BOSS : TRACKS;
+    // kind 'forest': our songs and the old tunes; how.id picks one by name
+    const pool = kind === 'boss' ? BOSS : kind === 'forest' ? [...FOLK, ...TRACKS] : TRACKS;
     const opts = pool.filter((t) => t.id !== lastId);
-    const tr = kind === 'calib' ? CALIB : opts[Math.floor(Math.random() * opts.length)];
+    const named = how && how.id && pool.find((t) => t.id === how.id);
+    const tr = kind === 'calib' ? CALIB : named || opts[Math.floor(Math.random() * opts.length)];
     if (!tr.calib) lastId = tr.id;
     getBus();
     try { MM.Audio.setMusicMode('external'); } catch (e) { /* fine */ }
@@ -509,6 +542,6 @@
     kind: () => (!cur ? '' : BOSS.includes(cur) ? 'boss' : cur.calib ? 'calib' : 'combat'),
     track: () => (cur ? cur.name : ''),
     setFever: (on) => { fever = !!on; },
-    TRACKS, BOSS
+    TRACKS, BOSS, FOLK
   };
 })();

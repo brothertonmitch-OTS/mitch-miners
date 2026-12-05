@@ -113,11 +113,15 @@
   // song, 9 bpm faster than the last (76, 85, 94 ... up to 148), and it carries on through that night. Only its drums
   // play by themselves; every circle is a note of its tune, so tapping them plays the melody (see the chart below).
   const TEMPO = () => Math.min(148, 76 + G.wave * 9);
+  // the old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come first each game in a random order,
+  // then any song, ours or theirs
   function startDay() {
-    try { M.start('combat', { solo: true, bpm: TEMPO() }); } catch (e) { /* no music */ }
+    if (!G.folk) { G.folk = []; try { G.folk = M.FOLK.map((t) => t.id).sort(() => Math.random() - 0.5); } catch (e) { /* none */ } }
+    try { M.start('forest', { solo: true, bpm: TEMPO(), id: G.folk.shift() }); } catch (e) { /* no music */ }
     G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0;
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
-    banner(`Day ${G.wave + 1}`, G.wave === 0 ? 'tap the circles: you play the song' : `faster: ${TEMPO()} beats a minute`);
+    let song = ''; try { song = M.track(); } catch (e) { /* none */ }
+    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${G.wave === 0 ? 'tap the circles: you play the song' : `${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1}`;
   }
   function nextWave() {
