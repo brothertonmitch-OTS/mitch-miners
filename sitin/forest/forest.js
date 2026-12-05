@@ -77,7 +77,7 @@
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0, breakT: 0,
-      lastPh: null, beatN: 0, pulse: 0, notes: [], chartEnd: null, gold: null, streak: 0, best: 0, kos: 0, planted: 0
+      lastPh: null, beatN: 0, pulse: 0, notes: [], chartEnd: null, streak: 0, best: 0, kos: 0, planted: 0
     };
     nextWave();
   }
@@ -118,90 +118,85 @@
   }
   function nearest(u, v, r) { let best = null, bd = 1e9; near(u, v, r, (e, du, dv) => { const d = du * du + dv * dv; if (!e.dead && !e.marked && d < bd) { bd = d; best = e; } }); return best; }
 
-  // ---- the chart: what to tap, bar by bar (like the main game's) ----
-  // 8 slots a bar (half beats): x = a note, . = a rest. The rows get busier with the waves.
+  // ---- the chart: yellow circles on the map, each landing on the beat (like the main game's gold targets) ----
+  // 8 slots a bar (half beats). Every row has a note on every beat; the busier rows add quick in-between notes.
+  // (The user, after a version with rests and a lane: "you don't always tap on the beat"; they love the main game's
+  // screen full of yellow circles that still match the beat.)
   const CHART = [
-    ['x.x.x.x.', 'x.x.x...', 'x...x.x.', 'x.x...x.', 'x.x.x.x.'],
-    ['x.x.xxx.', 'x.xxx.x.', 'x.x.x.xx', 'xx..x.x.', 'x...xxx.', 'x.x...x.'],
-    ['xxx.x.x.', 'x.xxx.xx', 'xx.xx.x.', 'x.xxxxx.', 'xxx.xxx.', 'x...xxxx']
+    ['x.x.x.x.'],
+    ['x.x.x.x.', 'x.x.xxx.', 'x.xxx.x.'],
+    ['x.xxx.x.', 'xxx.x.x.', 'x.x.xxxx', 'xxx.xxx.']
   ];
   const chartRow = () => (G.wave <= 1 ? 0 : G.wave <= 3 ? 1 : 2);
+  const LEAD = () => Math.max(1.1, BL() * 3); // a circle appears this long before its beat (three count-in dots)
+  const HIT_R = 30; // how close to a circle a tap must land (world units, about 30 px on a phone)
   function fillChart(rt) {
     const bl = BL(); let song = ''; try { song = M.track(); } catch (e) { /* none */ }
-    if (G.chartEnd == null || G.chartSong !== song) { // the start, or a new song: two beats of room, then bar one
+    if (G.chartEnd == null || G.chartSong !== song) { // the start, or a new song: start on the next bar line we choose
       let ph = 0; try { ph = M.phaseAt(rt); } catch (e) { /* none */ }
-      G.notes = G.notes.filter((n) => n.done);
-      G.chartEnd = rt + (1 - ph) * bl + bl * 2; G.chartSong = song; G.barN = 0; G.gold = null;
+      G.notes = G.notes.filter((n) => n.shown);
+      G.chartEnd = rt + (1 - ph) * bl + bl; G.chartSong = song;
     }
-    while (G.chartEnd < rt + bl * 6) {
+    while (G.chartEnd < rt + LEAD() + bl * 4) {
       const row = CHART[chartRow()];
-      const pat = G.barN === 0 ? 'x.x.x.x.' : row[Math.floor(Math.random() * row.length)];
-      const half = bl >= 0.42; // quick double beats only where half a beat is long enough to tap
-      for (let i = 0; i < 8; i++) if (pat[i] === 'x' && (i % 2 === 0 || half)) G.notes.push({ at: G.chartEnd + (i * bl) / 2, half: i % 2 === 1, done: false });
-      G.chartEnd += bl * 4; G.barN++;
+      const pat = row[Math.floor(Math.random() * row.length)];
+      const half = bl >= 0.42; // quick in-between notes only where half a beat is long enough to tap
+      for (let i = 0; i < 8; i++) if (pat[i] === 'x' && (i % 2 === 0 || half)) G.notes.push({ at: G.chartEnd + (i * bl) / 2, done: false, shown: false });
+      G.chartEnd += bl * 4;
     }
-    if (!G.gold && G.state === 'play' && rt - (G.goldT || -9) > bl * 6) goldSoon(rt, bl);
-    G.notes = G.notes.filter((n) => n.at > rt - 2);
+    // each circle finds its spot when its count-in starts: on the crowd nearest the tree, where they'll be by the beat
+    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD()) { if (!placeNote(n, rt)) n.done = true; }
+    G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
-  // a gold seed spot: in front of the group closest to the tree, landing on a whole beat about four beats away,
-  // with the three-dot count-in. Tap it on that beat for an oak and a big knock-down.
-  function goldSoon(rt, bl) {
-    const o = ORIGIN(); let lead = null, bd = 1e9;
-    for (const e of G.loggers) if (!e.dead && e.v > YARD) { const d = (e.u - o.u) ** 2 + (e.v - o.v) ** 2; if (d < bd) { bd = d; lead = e; } }
-    if (!lead) return;
-    const n = G.notes.find((q) => !q.done && !q.half && q.at > rt + bl * 3.5);
-    if (!n) return;
-    const dist = Math.sqrt(bd) || 1, ahead = Math.min(dist - 20, lead.d.speed * (n.at - rt) * 0.8);
-    const u = lead.u + ((o.u - lead.u) / dist) * ahead, v = lead.v + ((o.v - lead.v) / dist) * ahead;
-    n.gold = true; G.goldsShown = (G.goldsShown || 0) + 1; G.gold = { u: clamp(u, 12, WU - 12), v: clamp(v, YARD + 12, WV - 30), note: n }; G.goldT = rt;
+  function placeNote(n, rt) {
+    if (G.state !== 'play') return false;
+    const o = ORIGIN(); const live = [];
+    for (const e of G.loggers) if (!e.dead && e.v > YARD - 10) live.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
+    if (!live.length) return false;
+    live.sort((a, b) => a[0] - b[0]);
+    const pool = live.slice(0, Math.max(3, Math.ceil(live.length * 0.35))); // the front of the crowd
+    for (let tries = 0; tries < 8; tries++) {
+      const e = pool[Math.floor(Math.random() * pool.length)][1];
+      const dist = Math.hypot(o.u - e.u, o.v - e.v) || 1, ahead = Math.min(dist - 24, e.d.speed * (n.at - rt) * 0.7);
+      const u = clamp(e.u + ((o.u - e.u) / dist) * ahead + rand(-8, 8), 14, WU - 14), v = clamp(e.v + ((o.v - e.v) / dist) * ahead + rand(-8, 8), YARD + 10, WV - 40);
+      if (G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26)) continue; // not on top of another circle
+      n.u = u; n.v = v; n.shown = true; return true;
+    }
+    return false;
   }
-  if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.chartEnd != null) G.chartEnd += sh; if (G.stumble) G.stumble += sh; if (G.goldT) G.goldT += sh; };
+  if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.chartEnd != null) G.chartEnd += sh; };
 
   // ---- taps ----
   function tap(x, y) {
     if (!G || G.state === 'over') return;
-    const rt = RT(), bl = BL();
-    // the plant stands a little below the finger, so its leaves sit right where you tapped
-    let w = toWorld(x, y + 4 * S);
-    w.u = clamp(w.u, 4, WU - 4); w.v = clamp(w.v, YARD, WV - 6);
-    if (rt < (G.stumble || 0)) return; // still stumbling
-    let n = null, nd = 1e9;
-    for (const q of G.notes) if (!q.done) { const d = Math.abs(rt - q.at); if (d < nd) { nd = d; n = q; } }
-    // no note here (a rest, or too early or late): you stumble, and the next note is lost too. Mashing gets nothing.
-    if (!n || nd > GOOD) {
-      const nx = G.notes.find((q) => !q.done && q.at > rt);
-      if (nx) { nx.done = true; nx.lost = true; G.stumble = nx.at + 0.1; if (nx.gold) loseGold(); } else G.stumble = rt + bl;
-      G.streak = 0; streakUi();
-      word(w, n && nd < bl * 0.45 ? (rt < n.at ? 'EARLY' : 'LATE') : 'REST', '#8A8FA8');
-      G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.3, r: 6, col: '#8A8FA8' });
+    const rt = RT();
+    const w = toWorld(x, y);
+    // the circle under the finger (the one due soonest if two overlap)
+    let n = null;
+    for (const q of G.notes) if (q.shown && !q.done && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
+    if (!n) { G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.25, r: 5, col: '#B9BCCB' }); return; } // open ground: nothing
+    n.done = true;
+    const off = rt - n.at;
+    // too early or too late: that circle is gone (so hammering one circle gets nothing)
+    if (Math.abs(off) > GOOD) {
+      n.failed = true; G.streak = 0; streakUi();
+      word(n, off < 0 ? 'EARLY' : 'LATE', '#8A8FA8');
+      G.fx.push({ kind: 'ring', u: n.u, v: n.v, t: 0, life: 0.35, r: 12, col: '#B9BCCB' });
       return;
     }
-    n.done = true; n.hit = true;
-    const perfect = nd <= PERFECT;
+    n.hit = true;
+    const perfect = Math.abs(off) <= PERFECT;
     G.streak = perfect ? G.streak + 1 : 0; G.best = Math.max(G.best, G.streak);
     streakUi();
     try { if (!M.hit(rt, perfect, G.streak)) window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ }
-    // the gold spot, on its beat
-    if (n.gold && G.gold) {
-      const g = G.gold;
-      if ((g.u - w.u) ** 2 + (g.v - w.v) ** 2 <= 26 * 26) {
-        G.gold = null;
-        if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]);
-        plant(g.u, g.v, 'sap', 3); burst(g.u, g.v, true, true); word(g, 'GOLD!', GOLD); G.golds = (G.golds || 0) + 1;
-        return;
-      }
-      loseGold();
-    }
-    // tap on a plant: it grows a step instead
-    const on = G.plants.find((p) => (p.u - w.u) ** 2 + (p.v - w.v) ** 2 < 81);
-    if (on) { if (on.lvl < 3) { on.lvl++; on.hp = Math.min(on.hp + 3, maxHp(on)); on.grow = 1; } burst(on.u, on.v, perfect); word(on, perfect ? 'PERFECT' : 'GOOD', perfect ? GOLD : GREEN); return; }
-    // a full forest: the oldest plant gives way
-    if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]);
-    plant(w.u, w.v, perfect ? 'sap' : 'shrub', perfect && G.streak > 0 && G.streak % 8 === 0 ? 3 : 1);
-    burst(w.u, w.v, perfect);
-    word(w, perfect ? (G.streak % 8 === 0 ? 'OAK!' : 'PERFECT') : 'GOOD', perfect ? GOLD : GREEN);
+    // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
+    const oak = perfect && G.streak > 0 && G.streak % 8 === 0;
+    const on = G.plants.find((p) => (p.u - n.u) ** 2 + (p.v - n.v) ** 2 < 100);
+    if (on) { if (on.lvl < 3) { on.lvl++; on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
+    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]); plant(n.u, n.v + 4, perfect ? 'sap' : 'shrub', oak ? 3 : 1); }
+    burst(n.u, n.v, perfect, oak);
+    word(n, perfect ? (oak ? 'OAK!' : 'PERFECT') : 'GOOD', perfect ? GOLD : GREEN);
   }
-  function loseGold() { if (G.gold) { G.fx.push({ kind: 'ring', u: G.gold.u, v: G.gold.v, t: 0, life: 0.4, r: 20, col: '#C9B68A' }); G.gold = null; } }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : SHRUB_HP[p.lvl]);
   function plant(u, v, kind, lvl) {
     const p = { u, v, kind, lvl, hp: 0, born: G.t, grow: 1, beats: 0, sway: rand(0, TAU) };
@@ -268,7 +263,7 @@
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
     fillChart(rt);
-    for (const n of G.notes) if (!n.done && rt > n.at + GOOD) { n.done = true; n.missed = true; if (G.streak) { G.streak = 0; streakUi(); } if (n.gold) loseGold(); }
+    for (const n of G.notes) if (!n.done && rt > n.at + GOOD) { n.done = true; if (n.shown) { n.missed = true; if (G.streak) { G.streak = 0; streakUi(); } } }
     // waves
     G.waveT += dt;
     while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift());
@@ -331,7 +326,7 @@
   function gameOver() {
     G.state = 'over'; G.tree.hp = 0;
     setTimeout(() => {
-      $('over-p').textContent = `Wave ${G.wave}. ${G.kos} people knocked over, ${G.planted} things planted, ${G.golds || 0} of ${G.goldsShown || 0} gold spots, best streak ${G.best}.`;
+      $('over-p').textContent = `Wave ${G.wave}. ${G.kos} people knocked over, ${G.planted} things planted, best streak ${G.best}.`;
       $('over').classList.remove('hidden');
     }, 1400);
   }
@@ -345,7 +340,7 @@
     drawPlants(bp);
     drawTree();
     drawLoggers();
-    drawGold(); // over the plants and people, so its count-in dots always show
+    drawNotes(bp); // over the plants and people, so the count-in dots always show
     // acorns in flight
     cx.fillStyle = '#8B5A2B'; cx.beginPath();
     for (const s of G.shots) {
@@ -354,7 +349,6 @@
     }
     cx.fill();
     drawFx();
-    drawLane(bp);
   }
   function drawPlants(bp) {
     // trunks
@@ -463,43 +457,25 @@
     }
     cx.globalAlpha = 1;
   }
-  // the chart, where you can't miss it: notes slide along a lane under the tree into a ring, and a faint frame
-  // round the page thumps on every beat. Grey ticks are the beats, so the rests show as gaps.
-  function drawLane(bp) {
+  // the yellow circles: a gold disc with an ink rim, a dashed ring closing in on it, and three dots above that light
+  // one per beat (the beat after the third is the tap). A faint frame round the page thumps on every beat.
+  function drawNotes(bp) {
     const rt = RT(), bl = BL();
-    const lw = Math.min(320, W - 40), x0 = (W - lw) / 2, hitX = x0 + 22, y = H - 30;
-    const span = bl * 3.3, pps = (lw - 30) / span;
-    cx.fillStyle = 'rgba(251,250,244,0.88)'; cx.strokeStyle = 'rgba(35,38,77,0.35)'; cx.lineWidth = 1.2;
-    cx.beginPath(); if (cx.roundRect) cx.roundRect(x0, y - 15, lw, 30, 15); else cx.rect(x0, y - 15, lw, 30); cx.fill(); cx.stroke();
-    let ph = 0; try { ph = M.phaseAt(rt); } catch (e) { /* none */ }
-    cx.strokeStyle = 'rgba(35,38,77,0.22)'; cx.beginPath();
-    for (let t = rt - ph * bl; t < rt + span; t += bl) { const x = hitX + (t - rt) * pps; if (x > x0 + 4) { cx.moveTo(x, y - 7); cx.lineTo(x, y + 7); } }
-    cx.stroke();
-    cx.strokeStyle = INK; cx.lineWidth = 2; cx.beginPath(); cx.arc(hitX, y, 9 + bp * 3, 0, TAU); cx.stroke();
     for (const n of G.notes) {
-      const dt = n.at - rt; if (dt > span || dt < -0.3 || n.hit) continue;
-      const x = hitX + dt * pps; if (x < x0 + 3) continue;
-      const r = n.half ? 4.2 : 6.2;
-      cx.beginPath(); cx.arc(x, y, r, 0, TAU);
-      if (n.lost || dt < -GOOD) { cx.globalAlpha = 0.35; cx.fillStyle = '#C8CBB4'; cx.fill(); cx.globalAlpha = 1; continue; }
-      cx.fillStyle = n.gold ? GOLD : '#fff'; cx.fill(); cx.strokeStyle = INK; cx.lineWidth = 1.5; cx.stroke();
+      if (!n.shown || n.done) continue;
+      const k = (n.at - rt) / bl; // beats to go
+      const x = sx(n.u, n.v), y = sy(n.u, n.v), r = 11 * S;
+      const due = clamp(1 - Math.abs(k) * 1.5, 0, 1); // swells as its beat arrives
+      cx.fillStyle = `rgba(255,194,74,${0.45 + due * 0.4})`; cx.beginPath(); cx.arc(x, y, r * (1 + due * 0.12), 0, TAU); cx.fill();
+      cx.strokeStyle = INK; cx.lineWidth = 2; cx.stroke();
+      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 1.8; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(x, y, r + Math.min(3, k) * 7 * S, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+      const lit = (k <= 3 ? 1 : 0) + (k <= 2 ? 1 : 0) + (k <= 1 ? 1 : 0);
+      for (let i = 0; i < 3; i++) {
+        cx.beginPath(); cx.arc(x + (i - 1) * 9, y - r - 9, i < lit ? 3.6 : 2.8, 0, TAU);
+        cx.fillStyle = i < lit ? GOLD : '#fff'; cx.fill(); cx.strokeStyle = INK; cx.lineWidth = 1.2; cx.stroke();
+      }
     }
     if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, H - 6); }
-  }
-  // the gold seed spot on the map: a ring closing in, and three dots that light one per beat before its beat
-  function drawGold() {
-    const g = G.gold; if (!g) return;
-    const rt = RT(), bl = BL(); const k = (g.note.at - rt) / bl; // beats to go
-    const x = sx(g.u, g.v), y = sy(g.u, g.v);
-    const r = (14 + Math.max(0, k) * 7) * S;
-    cx.fillStyle = 'rgba(255,194,74,0.22)'; cx.beginPath(); cx.arc(x, y, 14 * S, 0, TAU); cx.fill();
-    cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.stroke(); cx.setLineDash([]);
-    cx.lineWidth = 2.5; cx.beginPath(); cx.arc(x, y, 14 * S, 0, TAU); cx.stroke();
-    const lit = (k <= 3 ? 1 : 0) + (k <= 2 ? 1 : 0) + (k <= 1 ? 1 : 0);
-    for (let i = 0; i < 3; i++) {
-      cx.beginPath(); cx.arc(x + (i - 1) * 11, y - 14 * S - 10, i < lit ? 4.2 : 3.2, 0, TAU);
-      cx.fillStyle = i < lit ? GOLD : '#fff'; cx.fill(); cx.strokeStyle = INK; cx.lineWidth = 1.3; cx.stroke();
-    }
   }
 
   // ---- UI ----
@@ -541,24 +517,20 @@
   lastPointer.x = W / 2; lastPointer.y = H / 2;
   requestAnimationFrame(frame);
 
-  // a test player (?bot=1 in the link, or FOREST_BOT = true): plays the chart (a little loose), takes the gold
-  // spots, and otherwise taps the group closest to the tree
-  let botNote = null, botAim = 0, botSkip = false;
+  // a test player (?bot=1 in the link, or FOREST_BOT = true): taps each circle on its beat (a little loose) and
+  // skips some
+  const botPlan = new Map();
   function bot() {
     if (!G || G.state === 'over') return;
     const rt = RT();
-    const n = G.notes.find((q) => !q.done && q.at > rt - 0.15);
-    if (!n) return;
-    if (n !== botNote) { botNote = n; botAim = (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11); botSkip = Math.random() > (window.FOREST_BOT_SKILL || 0.85); }
-    if (botSkip || rt < n.at + botAim) return;
-    let u, v;
-    if (n.gold && G.gold) { u = G.gold.u; v = G.gold.v; } else {
-      const o = ORIGIN(); let tgt = null, bd = 1e9;
-      for (const e of G.loggers) if (!e.dead) { const d = (e.u - o.u) ** 2 + (e.v - o.v) ** 2; if (d < bd) { bd = d; tgt = e; } }
-      u = tgt ? tgt.u : o.u + rand(-80, 80); v = tgt ? tgt.v : o.v - 60;
+    for (const n of G.notes) {
+      if (!n.shown || n.done) continue;
+      if (!botPlan.has(n)) botPlan.set(n, { d: (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
+      const b = botPlan.get(n);
+      if (b.skip || rt < n.at + b.d) continue;
+      tap(sx(n.u, n.v), sy(n.u, n.v));
     }
-    botSkip = true; // one tap per note
-    tap(sx(u, v), sy(u, v) - 4 * S);
+    if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
   window.FOREST = { get G() { return G; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, sx, sy, get S() { return S; } };

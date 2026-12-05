@@ -337,7 +337,7 @@
     { name: 'Hard', desc: 'Faster enemies, later warnings.', spd: 1.04, warn: 0.2 },
     { name: 'Hard', desc: 'Elites. Enemies hit harder.', elite: 0.08, dmg: 1.12, hp: 1.05 },
     { name: 'Very hard', desc: 'Extra packs, less repair.', heal: -0.06, spd: 1.03, hp: 1.04, packs: 1 },
-    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.15, hp: 1.15, weak: 0.6 } // 2026-12-04: the busier rhythm (about a third more taps) made Challenge easy again (bot 12/16 vs 8/16): weak 0.78 → 0.6, hp 1.1 → 1.15, dmg 1.1 → 1.15. 2026-12-01: more gold targets made Challenge easy; their hits do 22% less here (hp alone didn't bite: they hit for a share of health) (2026-12-01): more gold targets had made Challenge too easy
+    { name: 'Challenge', desc: 'Tougher, faster, harder-hitting people, elites, an extra group each wave, less repair and bigger bosses.', boss: 1.2, dmg: 1.15, hp: 1.22, weak: 0.45 } // build #7: more gold targets (up to 6) made Challenge easy again (bot 7/8): weak 0.6 -> 0.45, hp 1.15 -> 1.22. // 2026-12-04: the busier rhythm (about a third more taps) made Challenge easy again (bot 12/16 vs 8/16): weak 0.78 → 0.6, hp 1.1 → 1.15, dmg 1.1 → 1.15. 2026-12-01: more gold targets made Challenge easy; their hits do 22% less here (hp alone didn't bite: they hit for a share of health) (2026-12-01): more gold targets had made Challenge too easy
   ];
   function hazardMods(level) {
     // Normal is a little gentle (enemies at 85% health); Hazard 1 brings them back up
@@ -2862,19 +2862,19 @@
   // later waves. Every note is a whole beat of the song (fast songs: every other beat). Each target appears 3 beats
   // early and counts in (drawSkill's dots), so you can feel where the tap goes.
   const CHART = [
-    // (the user, build #6: "make more tapping" twice: every row is fuller than it was, and the last row is for the late waves)
-    ['x.x.x.x.', 'x.xxx.x.', 'xx.x.xT.', 'x.x.xxx.'],
-    ['x.xxx.x.', 'xx.xxxT.', 'x.xxxxx.', 'xxx.x.xT'],
-    ['xxx.xxx.', 'x.xxxxT.', 'xx.xxxx.', 'xxxx.xxT'],
-    ['xxxxxxx.', 'xx.xxxxT', 'xxxxx.xx', 'xxx.xxxT']
+    // (the user, build #6: "make more tapping" twice; build #7: "I want more yellow circles": fewer tree-ring notes, fuller rows)
+    ['x.x.x.x.', 'x.xxx.x.', 'xx.x.xx.', 'x.x.xxx.'],
+    ['x.xxx.x.', 'xx.xxxT.', 'x.xxxxx.', 'xxx.x.xx'],
+    ['xxx.xxx.', 'x.xxxxx.', 'xx.xxxx.', 'xxxx.xxT'],
+    ['xxxxxxx.', 'xx.xxxxx', 'xxxxx.xx', 'xxx.xxxx']
   ];
   // how far into the late waves the run is: 0 up to wave 7, 1 by the last wave. Late waves ask for more tapping and
   // pay it back: busier phrases, a 4th target allowed, and the tree leans harder on drive (slower untapped, faster tapped).
   const lateT = () => clamp((Math.min(G.wave, WAVES) - 7) / (WAVES - 7), 0, 1);
   const chartUnit = () => { const bl = beatLenS(); return bl * Math.max(1, Math.ceil(0.4 / bl - 1e-6)); };
   const chartLead = () => Math.max(1.1, chartUnit() * 3);
-  function chartPool() {
-    const all = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e) && !G.weak.some((w) => w.e === e));
+  function chartPool(withTargets) {
+    const all = G.enemies.filter((e) => e.hp > 0 && e.spawnT > 0.5 && !e.d.egg && !e.d.crate && !e.under && Math.hypot(e.x, e.y) < viewR * 0.8 && Math.hypot(e.x, e.y) > HULL_R + 30 && onScreen(e) && (withTargets || !G.weak.some((w) => w.e === e)));
     // phones zoom in: targets go to people inside the close view first, so the camera isn't pulled back to far-off ones
     // (only when nobody is that close does a target go further out, and the camera pulls back to show it)
     const zi = zoomIn(); if (zi === 1) return all;
@@ -2889,11 +2889,11 @@
     // plan the next phrase in time for its first count-in (none while a 1-2-3-4 is up or about to start)
     if (rn >= c.next - chartLead() - 0.3) {
       const soon = G.seq || (G.rhT !== undefined && G.rhT < u * 8); // a near-quiet phrase (two beats, then rest) lets the 1-2-3-4 in
-      const lv = clamp((G.wave >= 9 ? 3 : G.wave >= 5 ? 2 : G.wave >= 2 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 3);
+      const lv = clamp((G.wave >= 7 ? 3 : G.wave >= 4 ? 2 : G.wave >= 2 ? 1 : 0) + (G.hz && G.hz.level ? 1 : 0), 0, 3);
       const pool = CHART.slice(0, lv + 1).flat();
       const pat = soon ? 'x.x.....' : pool[Math.floor(Math.random() * pool.length)];
       // rapid fire: in the busiest phrases a slow song's half-beats are used too (never closer than 0.28 s), every other phrase
-      const half = beatLenS() / 2; const uu = !soon && lv >= 3 && half >= 0.28 && half < u && (c.rapid = !c.rapid) ? half : u;
+      const half = beatLenS() / 2; const uu = !soon && lv >= 2 && half >= 0.28 && half < u && (c.rapid = !c.rapid) ? half : u;
       for (let i = 0; i < 8; i++) if (pat[i] !== '.') c.q.push({ at: c.next + i * uu, tree: pat[i] === 'T' });
       c.next += 8 * uu;
     }
@@ -2903,19 +2903,22 @@
       if (n.at - rn < 0.45 || G.seq) return false;
       const treeNote = () => { if (!G.tb && G.slots.some((q) => q.part)) G.tb = { t0: rn, at: n.at }; return false; };
       if (n.tree) return treeNote();
-      if (G.weak.length >= (G.wave >= 3 ? 4 : 3)) return false;
-      const pool = chartPool();
+      if (G.weak.length >= (G.wave >= 3 ? 6 : 4)) return false; // build #7: more gold targets on screen at once (was 4 / 3)
+      let pool = chartPool();
+      // build #7 ("more yellow circles"): everyone near already has a target, so one of them takes a second on another beat
+      let second = false;
+      if (!pool.length) { pool = chartPool(true).filter((e) => G.weak.filter((w) => w.e === e).length === 1 && G.weak.every((w) => w.e !== e || Math.abs(w.at - n.at) > 0.3)); second = pool.length > 0; }
       if (!pool.length) return treeNote(); // nobody in reach: the beat goes to the tree, so the rhythm never drops out
       // every now and again a target sits out on the person instead of the ring: reach out and tap them (the user asked
       // for tapping people back). At most one at a time, a few seconds apart, never in the first run's lessons.
-      const far = (G.reachT || 0) < rn && !G.weak.some((w) => w.reach) && Math.random() < 0.6 ? pool.filter((e) => Math.hypot(e.x, e.y) > TARGET_R + 40 && onScreen(e, 60)) : [];
+      const far = !second && (G.reachT || 0) < rn && !G.weak.some((w) => w.reach) && Math.random() < 0.6 ? pool.filter((e) => Math.hypot(e.x, e.y) > TARGET_R + 40 && onScreen(e, 60)) : [];
       if (far.length) { G.reachT = rn + rand(2, 4); addWeakAt(far[Math.floor(Math.random() * far.length)], n.at, true); teachOnce('sitin_reach_taught', '<b>Some targets sit on the person.</b> Reach out and tap them.'); }
-      else { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
+      else { pool.sort((a, b) => b.hp - a.hp); addWeakAt(pool[Math.floor(Math.random() * Math.min(pool.length, 4))], n.at, false, second); teachOnce('sitin_weak_taught', '<b>Tap the gold target</b> on the beat. The dots count you in.'); }
       return false;
     });
   }
-  function addWeakAt(e, at, reach) {
-    if (!e || e.hp <= 0 || G.weak.some((w) => w.e === e)) return;
+  function addWeakAt(e, at, reach, second) {
+    if (!e || e.hp <= 0 || (!second && G.weak.some((w) => w.e === e))) return;
     const a = rand(0, TAU); const wp = SK.weakPerfect();
     const L = Math.max(0.3, at - RT()) / wp;
     G.weak.push({ e, t: 0, t0: at - L * wp, at, life: L, end: at + RH.ok() + 0.08, chart: true, reach: !!reach, ox: Math.cos(a) * e.d.r * 0.35, oy: Math.sin(a) * e.d.r * 0.35 });
@@ -7749,6 +7752,8 @@
   $('btn-pause').onclick = () => { SFX('click'); togglePause(); };
   $('btn-menu-mid').onclick = () => { SFX('click'); togglePause(); };
   $('btn-resume').onclick = () => { SFX('click'); togglePause(); };
+  // iPhones can lose a page's sound mid-game; this starts the audio fresh (inside the tap, so iOS allows it) and the song carries on
+  $('btn-fixsound').onclick = () => { try { window.MM.Audio.rebuild('button'); } catch (e) { /* no audio */ } setTimeout(() => SFX('click'), 60); const b = $('btn-fixsound'); b.textContent = '🔊 Sound restarted'; setTimeout(() => { b.textContent = '🔊 Sound stuck? Restart it'; }, 2000); };
   $('hud-perks').addEventListener('pointerdown', (ev) => {
     const k = ev.target && ev.target.dataset && ev.target.dataset.k;
     if (k === 'draw' && G && G.twist) { ev.stopPropagation(); coach(runDrawHtml(), 7); return; }

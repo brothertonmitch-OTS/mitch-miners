@@ -19,6 +19,14 @@ window.MM = window.MM || {};
   let musicStep = 0;
   let dynamicMode = 'menu'; // 'menu' | 'combat' | 'boss'
   let meter = null; // an analyser after the limiter, for the health check
+  // a small sound diary kept on the phone (last 12 events), shown by ?audio=1, so a dropout can be traced afterwards
+  let audioLog = [];
+  try { audioLog = JSON.parse(localStorage.getItem('sitin_audiolog') || '[]'); } catch (e) { audioLog = []; }
+  function alog(msg) {
+    const d = new Date(); const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+    audioLog.push(t + ' ' + msg); if (audioLog.length > 12) audioLog.splice(0, audioLog.length - 12);
+    try { localStorage.setItem('sitin_audiolog', JSON.stringify(audioLog)); } catch (e) { /* fine */ }
+  }
 
   // Load saved mixer settings
   try {
@@ -124,6 +132,7 @@ window.MM = window.MM || {};
       musicGain = ctx.createGain();
       musicGain.connect(masterGain);
       applyVolumes();
+      try { alog('new audio (' + ctx.state + ')'); const c0 = ctx; ctx.addEventListener('statechange', () => { if (c0 === ctx) alog('audio ' + c0.state); }); } catch (e) { /* old browser */ }
     }
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
@@ -716,7 +725,10 @@ window.MM = window.MM || {};
     expect: null,
     // called after the audio is rebuilt with a new context (the song player moves onto it)
     onRebuild(fn) { rebuildFns.push(fn); },
-    health: () => health
+    health: () => health,
+    // the pause screen's "Restart sound" button: a fresh audio context now (it runs inside the tap)
+    rebuild(why) { health.lastFix = 0; rebuild(why || 'button'); },
+    log: () => audioLog.slice()
   };
 
   // ---- iPhone audio health (Tree's Company, 2026-12-04: "the sound still cuts off on iPhones a lot").
@@ -743,10 +755,10 @@ window.MM = window.MM || {};
         let want = false;
         try { want = !!(window.MM.Audio.expect && window.MM.Audio.expect()); } catch (e) { /* fine */ }
         health.quiet = want && !bad && pk < 1e-5 && !health.quietOff ? health.quiet + 0.5 : 0;
-        if (bad) health.broken = 'bad samples';
+        if (bad && health.broken !== 'bad samples') { health.broken = 'bad samples'; alog('found: bad samples'); }
       }
-      if (health.frozen >= 1.5) health.broken = 'clock stopped';
-      if (health.quiet >= 4) health.broken = 'no sound';
+      if (health.frozen >= 1.5 && health.broken !== 'clock stopped') { health.broken = 'clock stopped'; alog('found: clock stopped'); }
+      if (health.quiet >= 4 && health.broken !== 'no sound') { health.broken = 'no sound'; alog('found: no sound'); }
     } else if (!health.sleepSince) health.sleepSince = performance.now();
     health.lastCt = ct;
   }
@@ -761,6 +773,7 @@ window.MM = window.MM || {};
     ctx = null; masterGain = null; sfxGain = null; musicGain = null; recordDest = null; meter = null; meterBuf = null; NOISE_BUF.b = null;
     Object.assign(health, { frozen: 0, quiet: 0, broken: '', sleepSince: 0, lastCt: -1, last: why });
     health.rebuilds++;
+    alog('rebuilt (' + why + ')');
     ensureCtx(); // inside the touch, so iOS lets it start
     try { if (old && old.close) old.close().catch(() => {}); } catch (e) { /* already gone */ }
     rebuildFns.forEach((fn) => { try { fn(); } catch (e) { /* a listener failed */ } });
@@ -771,11 +784,12 @@ window.MM = window.MM || {};
     if (ctx.state !== 'running') {
       // still asleep 1.5 s after the touches started: resuming isn't working, so start a fresh one
       if (ev && ev.type !== 'visibilitychange' && health.sleepSince && performance.now() - health.sleepSince > 1500) { rebuild('would not wake'); return; }
+      if (!health.wakeLogged) { health.wakeLogged = true; alog('tap: waking ' + ctx.state); setTimeout(() => { health.wakeLogged = false; }, 3000); }
       ctx.resume().catch(() => {});
     }
   };
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
+  document.addEventListener('visibilitychange', () => { alog(document.hidden ? 'page hidden' : 'page shown'); if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
 
   // ?audio=1 shows a small readout of the audio's health (for checking on a phone); ?audio=0 hides it again
   let showHealth = false;
@@ -788,7 +802,7 @@ window.MM = window.MM || {};
     setInterval(() => {
       if (!ctx) { el.textContent = 'audio: not started (tap)'; return; }
       const lv = Number.isNaN(health.level) ? 'NaN' : health.level.toFixed(2);
-      el.textContent = `audio: ${ctx.state} · clock ${health.moving ? 'moving' : 'STOPPED'} · level ${lv}${health.broken ? ' · BROKEN: ' + health.broken : ''}\nfixes ${health.rebuilds}${health.last ? ' (last: ' + health.last + ')' : ''} · ${ctx.sampleRate} Hz`;
+      el.textContent = `audio: ${ctx.state} · clock ${health.moving ? 'moving' : 'STOPPED'} · level ${lv}${health.broken ? ' · BROKEN: ' + health.broken : ''}\nfixes ${health.rebuilds}${health.last ? ' (last: ' + health.last + ')' : ''} · ${ctx.sampleRate} Hz\n${audioLog.slice(-5).join('\n')}`;
     }, 500);
   }
 })();
