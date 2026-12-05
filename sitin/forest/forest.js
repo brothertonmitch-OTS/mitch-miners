@@ -20,9 +20,8 @@
   const PERFECT = 0.09, GOOD = 0.17; // seconds either side of the beat
 
   // ---- tuning ----
-  const REACH = 34; // a plant must be this close to the tree or another plant
-  const MAX_PLANTS = 30;
-  const YARD = 70; // the logging company's yard: nothing grows above this line
+    const MAX_PLANTS = 30;
+  const YARD = 52; // the logging company's yard (above the dashed line): nothing grows there
   const TYPES = {
     intern: { hp: 1, speed: 23, chop: 1, saw: 0.6, h: 7 },
     doug: { hp: 6, speed: 12, chop: 3, saw: 2, h: 9.5 },
@@ -60,7 +59,7 @@
     }
     // the company's side: a gravel strip, a site office, a lorry
     p.strokeStyle = 'rgba(35,38,77,0.22)'; p.setLineDash([3, 4]);
-    p.beginPath(); p.moveTo(sx(0, 52), sy(0, 52)); p.lineTo(sx(WU, 52), sy(WU, 52)); p.stroke(); p.setLineDash([]);
+    p.beginPath(); p.moveTo(sx(0, YARD), sy(0, YARD)); p.lineTo(sx(WU, YARD), sy(WU, YARD)); p.stroke(); p.setLineDash([]);
     const box = (u, v, w, h, label) => { // drawn upright on screen whichever way the map runs
       const x = sx(u + w / 2, v + h / 2), y = sy(u + w / 2, v + h / 2), bw = w * S, bh = h * S;
       p.fillStyle = '#fff'; p.strokeStyle = INK; p.lineWidth = 1.2;
@@ -126,12 +125,15 @@
     let ph; try { ph = M.phaseAt(rt); } catch (e) { ph = (rt / bl) % 1; }
     const off = ph < 0.5 ? ph * bl : (ph - 1) * bl; // + late, - early
     const key = Math.round((rt - off) * 100);
-    let w = toWorld(x, y);
-    w.u = clamp(w.u, 4, WU - 4); w.v = clamp(w.v, 4, WV - 6);
+    // the plant stands a little below the finger, so its leaves sit right where you tapped
+    let w = toWorld(x, y + 4 * S);
+    w.u = clamp(w.u, 4, WU - 4); w.v = clamp(w.v, YARD, WV - 6);
     const a = Math.abs(off);
-    if (key === G.lastKey) return; // one plant per beat
-    if (a > GOOD) { G.streak = 0; word(w, 'OFF', '#8A8FA8'); streakUi(); return; }
+    // each beat takes only the first tap near it: mashing lands early, and that beat is gone
+    if (key === G.lastKey || rt < (G.stumble || 0)) return;
     G.lastKey = key;
+    // a tap off the beat: you stumble, and the next beat is lost too
+    if (a > GOOD) { G.stumble = rt - off + bl * 1.5; G.streak = 0; word(w, off < 0 ? 'EARLY' : 'LATE', '#8A8FA8'); G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.3, r: 6, col: '#8A8FA8' }); streakUi(); return; }
     const perfect = a <= PERFECT;
     G.streak = perfect ? G.streak + 1 : 0; G.best = Math.max(G.best, G.streak);
     streakUi();
@@ -139,16 +141,8 @@
     // tap on a plant: it grows a step instead
     const on = G.plants.find((p) => (p.u - w.u) ** 2 + (p.v - w.v) ** 2 < 81);
     if (on) { if (on.lvl < 3) { on.lvl++; on.hp = Math.min(on.hp + 3, maxHp(on)); on.grow = 1; } burst(on.u, on.v, perfect); word(on, perfect ? 'PERFECT' : 'GOOD', perfect ? GOLD : GREEN); return; }
-    // the forest reaches toward the tap, from a plant still joined to the tree (never into the company's yard)
-    w.v = Math.max(w.v, YARD);
-    let best = ORIGIN(), bd = Math.hypot(w.u - best.u, w.v - best.v);
-    for (const p of G.plants) { if (p.cut) continue; const d = Math.hypot(w.u - p.u, w.v - p.v); if (d < bd) { bd = d; best = p; } }
-    if (bd > REACH) { const k = REACH / bd; w = { u: best.u + (w.u - best.u) * k, v: best.v + (w.v - best.v) * k }; }
-    // a full forest: the plant nearest the spot grows instead
-    if (G.plants.length >= MAX_PLANTS) {
-      let q = null, qd = 1e9; for (const p of G.plants) { const d = (p.u - w.u) ** 2 + (p.v - w.v) ** 2; if (!p.cut && d < qd) { qd = d; q = p; } }
-      if (q) { if (q.lvl < 3) { q.lvl++; q.grow = 1; } q.hp = Math.min(q.hp + 3, maxHp(q)); burst(q.u, q.v, perfect); word(q, perfect ? 'PERFECT' : 'GOOD', perfect ? GOLD : GREEN); return; }
-    }
+    // a full forest: the oldest plant gives way
+    if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]);
     plant(w.u, w.v, perfect ? 'sap' : 'shrub', perfect && G.streak > 0 && G.streak % 8 === 0 ? 3 : 1);
     burst(w.u, w.v, perfect);
     word(w, perfect ? (G.streak % 8 === 0 ? 'OAK!' : 'PERFECT') : 'GOOD', perfect ? GOLD : GREEN);
@@ -158,15 +152,6 @@
     const p = { u, v, kind, lvl, hp: 0, born: G.t, grow: 1, beats: 0, sway: rand(0, TAU) };
     p.hp = maxHp(p);
     G.plants.push(p); G.planted++;
-    roots();
-  }
-  // which plants are still joined to the tree, plant to plant (each within REACH of the next). Cut-off ones stop
-  // throwing and wilt.
-  function roots() {
-    const o = ORIGIN(); const R2 = (REACH + 2) * (REACH + 2);
-    G.plants.forEach((p) => { p.cut = true; });
-    const q = [o];
-    while (q.length) { const a = q.pop(); for (const p of G.plants) if (p.cut && (p.u - a.u) ** 2 + (p.v - a.v) ** 2 <= R2) { p.cut = false; q.push(p); } }
   }
   // the seed lands hard: people right there go over, the rest get pushed back
   function burst(u, v, perfect) {
@@ -208,8 +193,8 @@
     shoot(ORIGIN().u, ORIGIN().v - 10, 70, 1, 1); // the protester
     for (const p of G.plants) {
       p.beats++;
-      if (p.kind === 'sap' && !p.cut && (p.beats % 2 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every other beat
-      if (p.beats % 8 === 0 && p.lvl < 3 && !p.cut) { p.lvl++; p.hp = Math.min(p.hp + 3, maxHp(p)); p.grow = 1; } // grows every two bars it survives
+      if (p.kind === 'sap' && (p.beats % 2 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every other beat
+      if (p.beats % 8 === 0 && p.lvl < 3) { p.lvl++; p.hp = Math.min(p.hp + 3, maxHp(p)); p.grow = 1; } // grows every two bars it survives
     }
     G.loggers.forEach((e) => { e.marked = false; });
     if (threw) { try { M.tick('pluck'); } catch (e) { /* fine */ } }
@@ -269,7 +254,7 @@
     for (const s of G.shots) { s.t += dt; if (s.t >= s.dur && !s.done) { s.done = true; if (!s.e.dead) { hurt(s.e, s.dmg, 0, -1); s.e.kv -= 14; } G.fx.push({ kind: 'pop', u: s.e.u, v: s.e.v, t: 0, life: 0.2 }); } }
     G.shots = G.shots.filter((s) => !s.done);
     stepBodies(dt);
-    for (const p of G.plants) { p.grow = Math.max(0, p.grow - dt * 3); if (p.cut) { p.hp -= dt * 0.6; if (p.hp <= 0) { fell(p); break; } } }
+    for (const p of G.plants) p.grow = Math.max(0, p.grow - dt * 3);
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
     G.words = G.words.filter((w) => (w.t += dt) < 0.7);
     G.tree.hitT = Math.max(0, G.tree.hitT - dt);
@@ -282,7 +267,6 @@
   }
   function fell(p) {
     const i = G.plants.indexOf(p); if (i >= 0) G.plants.splice(i, 1);
-    roots();
     G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
   }
   function gameOver() {
@@ -299,11 +283,6 @@
     cx.drawImage(paper, 0, 0, W, H);
     if (!G) { drawTree(); return; }
     const bp = G.beatPulse || 0;
-    // the forest's reach, faintly
-    cx.fillStyle = 'rgba(63,122,58,0.045)'; cx.beginPath();
-    const o = ORIGIN(); cx.moveTo(sx(o.u, o.v) + REACH * S, sy(o.u, o.v)); cx.arc(sx(o.u, o.v), sy(o.u, o.v), REACH * S, 0, TAU);
-    for (const p of G.plants) { if (p.cut) continue; const x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x + REACH * S, y); cx.arc(x, y, REACH * S, 0, TAU); }
-    cx.fill();
     drawPlants(bp);
     drawTree();
     drawLoggers();
@@ -330,9 +309,8 @@
       if (p.kind === 'sap') { const h = (3 + p.lvl * 2.2) * S; blobs.push([x + Math.sin(p.sway + G.t) * 0.6 * S, y - h, (2.2 + p.lvl * 1.4) * S * g, p]); }
       else { const r = (3.2 + p.lvl * 1.1) * S * g; blobs.push([x - r * 0.55, y - r * 0.5, r * 0.7, p], [x + r * 0.5, y - r * 0.55, r * 0.75, p], [x, y - r * 0.95, r * 0.8, p]); }
     }
-    cx.fillStyle = '#C8CBB4'; cx.beginPath(); for (const b of blobs) if (b[3].cut) { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
-    cx.fillStyle = LEAF; cx.beginPath(); for (const b of blobs) if (b[3].kind === 'sap' && !b[3].cut) { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
-    cx.fillStyle = LEAF2; cx.beginPath(); for (const b of blobs) if (b[3].kind !== 'sap' && !b[3].cut) { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
+    cx.fillStyle = LEAF; cx.beginPath(); for (const b of blobs) if (b[3].kind === 'sap') { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
+    cx.fillStyle = LEAF2; cx.beginPath(); for (const b of blobs) if (b[3].kind !== 'sap') { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
     cx.lineWidth = Math.max(0.8, 0.7 * S); cx.beginPath(); for (const b of blobs) { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.stroke();
     // hurt plants: a little red nick
     cx.strokeStyle = RED; cx.beginPath();
