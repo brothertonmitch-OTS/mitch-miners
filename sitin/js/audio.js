@@ -791,16 +791,26 @@ window.MM = window.MM || {};
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => { alog(document.hidden ? 'page hidden' : 'page shown'); if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
 
-  // ?audio=1 shows a small readout of the audio's health (for checking on a phone); ?audio=0 hides it again
+  // ?audio=1 shows a small readout of the audio's health (for checking on a phone); ?audio=0 hides it again.
+  // While playing it is one faint word in the corner ("♪ ok", or what went wrong) so it doesn't cover the game;
+  // the full readout (state, level, fixes, the last 5 diary lines) shows on the pause, title and game-over screens.
   let showHealth = false;
   try { const q = new URLSearchParams(location.search).get('audio'); if (q === '0' || q === '1') localStorage.setItem('sitin_audiodbg', q); showHealth = localStorage.getItem('sitin_audiodbg') === '1'; } catch (e) { /* fine */ }
   if (showHealth) {
     const el = document.createElement('div');
-    el.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;font:11px/1.3 monospace;color:#1d2a44;background:rgba(255,255,255,.8);padding:2px 5px;border-radius:4px;pointer-events:none;white-space:pre';
+    const base = 'position:fixed;left:4px;bottom:4px;z-index:99999;font:11px/1.3 monospace;color:#1d2a44;border-radius:4px;pointer-events:none;white-space:pre;';
     const add = () => { if (document.body) document.body.appendChild(el); else setTimeout(add, 100); };
     add();
+    const menu = () => !!document.querySelector('#pause:not(.hidden), #title:not(.hidden), #over:not(.hidden), #gameover:not(.hidden)');
     setInterval(() => {
-      if (!ctx) { el.textContent = 'audio: not started (tap)'; return; }
+      const full = menu();
+      const bad = !ctx || ctx.state !== 'running' || !health.moving || health.broken;
+      el.style.cssText = base + (full ? 'background:rgba(255,255,255,.85);padding:2px 5px;' : `background:none;padding:0 2px;opacity:${bad ? 0.9 : 0.45};font-size:10px;`);
+      if (!full) {
+        el.textContent = !ctx ? '♪ off' : health.broken ? '♪ ' + health.broken : ctx.state !== 'running' ? '♪ ' + ctx.state : !health.moving ? '♪ stopped' : `♪ ok${health.rebuilds ? ' · fixed ' + health.rebuilds : ''}`;
+        return;
+      }
+      if (!ctx) { el.textContent = 'audio: not started (tap)\n' + audioLog.slice(-5).join('\n'); return; }
       const lv = Number.isNaN(health.level) ? 'NaN' : health.level.toFixed(2);
       el.textContent = `audio: ${ctx.state} · clock ${health.moving ? 'moving' : 'STOPPED'} · level ${lv}${health.broken ? ' · BROKEN: ' + health.broken : ''}\nfixes ${health.rebuilds}${health.last ? ' (last: ' + health.last + ')' : ''} · ${ctx.sampleRate} Hz\n${audioLog.slice(-5).join('\n')}`;
     }, 500);
