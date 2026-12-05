@@ -17,7 +17,7 @@
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
   const RT = () => { try { return M.now() - M.latency() - syncOffset; } catch (e) { return performance.now() / 1000; } };
   const BL = () => { try { return M.beatLen(); } catch (e) { return 0.5; } };
-  const PERFECT = 0.09, GOOD = 0.17; // seconds either side of the beat
+  const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
   // ---- tuning ----
     const MAX_PLANTS = 30;
@@ -175,27 +175,23 @@
     let n = null;
     for (const q of G.notes) if (q.shown && !q.done && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
     if (!n) { G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.25, r: 5, col: '#B9BCCB' }); return; } // open ground: nothing
-    n.done = true;
+    n.done = true; n.hit = true;
+    // any time the circle is up counts (the user: "click them immediately when they appear to reward speed").
+    // Quick taps plant a sapling at once; a tap on the beat (the rings meet) is PERFECT: a bigger sapling and a bigger
+    // knock-down. Every 8 circles in a row (no circle left to run out) grows an oak.
     const off = rt - n.at;
-    // too early or too late: that circle is gone (so hammering one circle gets nothing)
-    if (Math.abs(off) > GOOD) {
-      n.failed = true; G.streak = 0; streakUi();
-      word(n, off < 0 ? 'EARLY' : 'LATE', '#8A8FA8');
-      G.fx.push({ kind: 'ring', u: n.u, v: n.v, t: 0, life: 0.35, r: 12, col: '#B9BCCB' });
-      return;
-    }
-    n.hit = true;
-    const perfect = Math.abs(off) <= PERFECT;
-    G.streak = perfect ? G.streak + 1 : 0; G.best = Math.max(G.best, G.streak);
+    const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
+    G.streak++; G.best = Math.max(G.best, G.streak);
     streakUi();
     try { if (!M.hit(rt, perfect, G.streak)) window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ }
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
-    const oak = perfect && G.streak > 0 && G.streak % 8 === 0;
+    const oak = G.streak % 8 === 0;
+    const lvl = oak ? 3 : perfect ? 2 : 1;
     const on = G.plants.find((p) => (p.u - n.u) ** 2 + (p.v - n.v) ** 2 < 100);
-    if (on) { if (on.lvl < 3) { on.lvl++; on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
-    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]); plant(n.u, n.v + 4, perfect ? 'sap' : 'shrub', oak ? 3 : 1); }
+    if (on) { if (on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
+    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants[0]); plant(n.u, n.v + 4, 'sap', lvl); }
     burst(n.u, n.v, perfect, oak);
-    word(n, perfect ? (oak ? 'OAK!' : 'PERFECT') : 'GOOD', perfect ? GOLD : GREEN);
+    word(n, oak ? 'OAK!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN);
   }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : SHRUB_HP[p.lvl]);
   function plant(u, v, kind, lvl) {
@@ -517,15 +513,16 @@
   lastPointer.x = W / 2; lastPointer.y = H / 2;
   requestAnimationFrame(frame);
 
-  // a test player (?bot=1 in the link, or FOREST_BOT = true): taps each circle on its beat (a little loose) and
-  // skips some
+  // a test player (?bot=1 in the link, or FOREST_BOT = true): taps each circle on its beat (a little loose), or soon
+  // after it shows up with FOREST_BOT_FAST, and skips some
   const botPlan = new Map();
   function bot() {
     if (!G || G.state === 'over') return;
     const rt = RT();
     for (const n of G.notes) {
       if (!n.shown || n.done) continue;
-      if (!botPlan.has(n)) botPlan.set(n, { d: (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
+      // FOREST_BOT_FAST: taps each circle a moment after it shows up; otherwise waits for its beat
+      if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.25, 0.6) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
       if (b.skip || rt < n.at + b.d) continue;
       tap(sx(n.u, n.v), sy(n.u, n.v));
