@@ -199,7 +199,10 @@
   // before that, it shows as a faint outline for about a beat, so your eye is already there when it pops
   const PREVIEW = () => Math.min(0.7, BL());
   const isLive = (n, rt) => n.shown && !n.done && rt >= n.at - LEAD();
-  const HIT_R = 30; // how close to a circle a tap must land (world units, about 30 px on a phone)
+  // circle sizes, world units (half = a quick note between beats). About 1.5x what they were: the user found them too
+  // small ("we need to be zoomed in a little more or the beats need to be larger")
+  const NOTE_R = 17, NOTE_R_HALF = 14;
+  const HIT_R = 36; // how close to a circle a tap must land (world units, about 36-40 px on a phone)
   function fillChart(rt) {
     const bl = BL();
     if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD() + PREVIEW()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); G.kbU = null; }
@@ -225,8 +228,8 @@
   // right, inside a keyboard KEYS wide that slides slowly to follow the front of the crowd. Down the map is the fight
   // line: the front of the crowd at night, a garden row by day (a new row each bar). So a rising tune walks right, a
   // phrase that comes back makes the same shape again, and the next note is a short hop from the last. A circle that
-  // would land on one still showing steps UP the map, away from the hand holding the phone.
-  const KEYS = () => (G.state === 'day' ? 260 : 150); // narrower at night, so the notes stay on the crowd
+  // would land on one still showing steps UP the map (a circle's width), away from the hand holding the phone.
+  const KEYS = () => (G.state === 'day' ? 260 : 170); // narrower at night, so the notes stay on the crowd (wide enough that the bigger circles don't bump)
   function keyU(n) {
     const r = G.range || { lo: 0, hi: 7 };
     let d = n.l;
@@ -255,7 +258,7 @@
     u /= pool.length; v /= pool.length; sp /= pool.length;
     return [u, clamp(v + sp * (n.at - rt) * 0.7, line, o.v - 30)]; // where they'll be by the beat
   }
-  const clearOf = (u, v) => !G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26);
+  const clearOf = (u, v) => !G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 30 * 30); // may just touch
   function placeNote(n, rt) {
     if (G.state === 'over') return false;
     const tgt = keyTarget(n, rt);
@@ -264,7 +267,7 @@
     G.kbU += (tgt[0] - G.kbU) * (G.state === 'day' ? 0.3 : 0.12); // slides slowly, so the shapes stay readable
     G.kbV += (tgt[1] - G.kbV) * (G.state === 'day' ? 0.3 : 0.15);
     const u = keyU(n);
-    for (const dv of [0, -24, -48, 24]) {
+    for (const dv of [0, -30, 30, -60]) {
       const v = clamp(G.kbV + dv, YARD + 10, WV - 40);
       if (clearOf(u, v)) { n.u = u; n.v = v; n.shown = true; return true; }
     }
@@ -389,15 +392,15 @@
   // the seed lands hard: people right there go over, the rest get pushed back
   function burst(u, v, perfect, big) {
     const pw = LV().power;
-    const r = (big ? 32 : perfect ? 20 : 15) * Math.sqrt(pw); // a little wider since circles sit on the keyboard, not on a person
+    const r = (big ? 34 : perfect ? 26 : 20) * Math.sqrt(pw); // at least the circle's own size (NOTE_R), so a hit lands on what you saw
     let downs = 0; // the nearest few go over; everyone else round it gets shoved
     const hit = [];
     near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
     hit.sort((a, b) => a[0] - b[0]);
     hit.forEach(([, e, du, dv]) => {
       const d = Math.hypot(du, dv) || 1;
-      // quick taps knock over the two nearest, perfect ones three, an oak twelve
-      if (downs < Math.round((big ? 12 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
+      // quick taps knock over the three nearest, perfect ones four, an oak twelve (times the level's power)
+      if (downs < Math.round((big ? 12 : perfect ? 4 : 3) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
       e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
       if (e.state === 'chop') e.state = 'walk';
     });
@@ -732,17 +735,17 @@
       if (k > 1) { // still coming: a faint outline that firms up
         const a = clamp(1 - (k - 1) * lead / prev, 0, 1);
         cx.globalAlpha = 0.15 + a * 0.4; cx.strokeStyle = '#B07A00'; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
-        cx.beginPath(); cx.arc(sx(n.u, n.v), sy(n.u, n.v), (n.half ? 9 : 11.5) * S * 0.8, 0, TAU); cx.stroke(); cx.setLineDash([]);
+        cx.beginPath(); cx.arc(sx(n.u, n.v), sy(n.u, n.v), (n.half ? NOTE_R_HALF : NOTE_R) * S * 0.8, 0, TAU); cx.stroke(); cx.setLineDash([]);
         continue;
       }
       const x = sx(n.u, n.v), y = sy(n.u, n.v);
       const pop = clamp((1 - k) / 0.18, 0, 1), ease = 1 - (1 - pop) * (1 - pop); // a quick pop-in
       const fade = k < 0 ? clamp(1 + (k * lead) / GOOD, 0, 1) : 1;
-      const r = (n.half ? 9 : 11.5) * S * (0.5 + 0.5 * ease) * (1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.12);
+      const r = (n.half ? NOTE_R_HALF : NOTE_R) * S * (0.5 + 0.5 * ease) * (1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.12);
       cx.globalAlpha = fade;
       cx.fillStyle = `rgba(255,194,74,${0.6 + clamp(1 - Math.abs(k) * 2, 0, 1) * 0.3})`; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill();
       cx.strokeStyle = INK; cx.lineWidth = 2; cx.stroke();
-      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + k * 14 * S, 0, TAU); cx.stroke(); }
+      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + k * 18 * S, 0, TAU); cx.stroke(); }
     }
     cx.globalAlpha = 1;
     if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, H - 6); }
