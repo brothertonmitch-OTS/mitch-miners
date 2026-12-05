@@ -110,31 +110,34 @@
   const DAY_BEATS = () => (G.wave === 0 ? 16 : 20);
   // YOU ARE THE BAND (the user: "the background is just a consistent beat to help with timing but the user is actually
   // tapping and making the song... it starts with a slow song then it gets faster and faster"). Each day brings a new
-  // song, 9 bpm faster than the last (76, 85, 94 ... up to 148), and it carries on through that night. Only its drums
+  // song, 6 bpm faster than the last (76, 82, 88 ... up to 124), and it carries on through that night. Only its drums
   // play by themselves; every circle is a note of its tune, so tapping them plays the melody (see the chart below).
-  const TEMPO = () => Math.min(148, 76 + G.wave * 9);
+  // 6 bpm faster each day (was 9, up to 148: once the levels set the difficulty, a fast song squeezed the tune into
+  // fewer circles, so Medium came out sparser than Easy)
+  const TEMPO = () => Math.min(124, 76 + G.wave * 6);
   // the old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come first each game in a random order,
   // then any song, ours or theirs
   function startDay() {
     if (!G.folk) { G.folk = []; try { G.folk = M.FOLK.map((t) => t.id).sort(() => Math.random() - 0.5); } catch (e) { /* none */ } }
     try { M.start('forest', { solo: true, bpm: TEMPO(), id: G.folk.shift() }); } catch (e) { /* no music */ }
-    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0;
+    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     let song = ''; try { song = M.track(); } catch (e) { /* none */ }
-    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${G.wave === 0 ? 'tap the circles: you play the song' : `${TEMPO()} beats a minute`}`);
-    $('hud-wave').textContent = `Day ${G.wave + 1}`;
+    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? ' · tap the circles: you play the song' : ` · ${TEMPO()} beats a minute`}`);
+    $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
   function nextWave() {
     G.wave++; G.waveT = 0; G.spawns = planWave(G.wave); G.state = 'play';
     banner(`Night ${G.wave}`, G.spawns.some((s) => s.type === 'harvester') ? 'they brought a machine' : 'here they come');
-    $('hud-wave').textContent = `Night ${G.wave}`;
+    $('hud-wave').textContent = `Night ${G.wave} · ${LV().name}`;
   }
   function planWave(n) {
     const out = [];
     // harder after the user played to wave 5 and found it "pretty easy": more people, closer together, Dougs from
     // wave 1, a machine from wave 3
-    // (trimmed from 50 + 90n + 10n² when circles moved onto a keyboard line instead of onto people)
-    let left = 50 + n * 80 + n * n * 6, t = 1.5; // 136, 234, 344, 466, 600...
+    // (was 50 + 90n + 10n², then 50 + 80n + 6n² when circles moved onto a keyboard line; now gentler early and
+    // steeper late, like the levels: the first nights should feel easy)
+    let left = 40 + n * 50 + n * n * 14, t = 1.5; // 104, 196, 316, 464, 640...
     const gap = Math.max(0.25, 1.0 - n * 0.11);
     while (left > 0) { // groups walk in together from one spot
       const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
@@ -171,8 +174,24 @@
   // leaves a gap, circles keep coming on a steady pulse (every half beat, or every beat once half a beat is quicker
   // than 0.3 s) and play the band's chord on the beat or a chord note between beats. Day and night alike, and the
   // count-in bar before the tune too.
-  const MIN_GAP = () => Math.max(0.3, BL() * 0.45);
-  const PULSE = () => (BL() * 0.5 >= 0.3 ? 2 : 4); // the filler pulse, in 16ths
+  //
+  // LEVELS, like Dance Dance Revolution (the user: "the beginning levels are easy but still songs and as the user
+  // progresses they get harder"). Every level plays the whole tune; what changes is how many of its notes get their own
+  // circle. The rest ride along with the circle before them, so a Beginner still hears every note of the song.
+  //   grid: circles only on these 16ths (4 = beats, 2 = half beats, 1 = any)   gap: the closest two circles get (s)
+  //   power: how hard each circle hits (fewer circles, so each one knocks over more; Beginner nights were lost without)
+  // Each song keeps its level for its day and night: songs 1-2 Beginner, 3-4 Easy, 5-6 Medium, 7+ Hard.
+  const LEVELS = [
+    { name: 'Beginner', grid: 4, gap: 0.3, power: 2 },
+    { name: 'Easy', grid: 2, gap: 0.3, power: 1.5 },
+    { name: 'Medium', grid: 1, gap: 0.26, power: 1.15 },
+    { name: 'Hard', grid: 1, gap: 0.2, power: 1 }
+  ];
+  const LV = () => LEVELS[G.level || 0];
+  const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
+  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.45);
+  // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
+  const PULSE = () => Math.max(LV().grid, BL() * 0.5 >= LV().gap ? 2 : 4);
   // a circle pops up this long before its note and goes GOOD after it: tapping as soon as you see it lands about on the
   // beat (the user: "people want to tap as soon as they see a yellow circle; having them stay for so long messes with
   // the flow"). An early tap still plays its note on time.
@@ -185,11 +204,11 @@
     const bl = BL();
     if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD() + PREVIEW()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); G.kbU = null; }
     while (M.stepTime(G.chartStep) < rt + LEAD() + PREVIEW() + bl * 2) {
-      const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt;
+      const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
       if (M.melody(s)) {
-        if (gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
+        if (onGrid && gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
         else if (G.lastNote) G.lastNote.carry.push(s);
-      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && !M.melody(s + 1)) addNote(s, at, 'chord', gap);
+      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) addNote(s, at, 'chord', gap);
     }
     // each circle finds its spot when it pops up: on the crowd nearest the tree, where they'll be by the beat
     for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD() - PREVIEW()) { if (!placeNote(n, rt)) n.done = true; }
@@ -369,7 +388,8 @@
   }
   // the seed lands hard: people right there go over, the rest get pushed back
   function burst(u, v, perfect, big) {
-    const r = big ? 32 : perfect ? 20 : 15; // a little wider since circles sit on the keyboard, not on a person
+    const pw = LV().power;
+    const r = (big ? 32 : perfect ? 20 : 15) * Math.sqrt(pw); // a little wider since circles sit on the keyboard, not on a person
     let downs = 0; // the nearest few go over; everyone else round it gets shoved
     const hit = [];
     near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
@@ -377,7 +397,7 @@
     hit.forEach(([, e, du, dv]) => {
       const d = Math.hypot(du, dv) || 1;
       // quick taps knock over the two nearest, perfect ones three, an oak twelve
-      if (downs < (big ? 12 : perfect ? 3 : 2)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
+      if (downs < Math.round((big ? 12 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
       e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
       if (e.state === 'chop') e.state = 'walk';
     });
