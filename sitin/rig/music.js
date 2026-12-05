@@ -151,6 +151,7 @@
   // one bar of count-in, and the game plays its tune note by note on the song's own grid (melody, note, stab).
   // bpm sets the tempo (0 = the track's own).
   let bpmSet = 0, solo = false, melOff = 0;
+  const BAND = 0.45; // how loud the backing band plays under the player in solo mode
   const BPM = () => bpmSet || (cur ? cur.bpm : 120);
 
   // a little louder than the shared mixer's default, so the music carries over the pickup jingles
@@ -234,7 +235,7 @@
       return;
     }
     const i16 = s % 16;
-    const bar = Math.floor(s / 16) % 4;
+    const bar = solo ? barOf(s) : Math.floor(s / 16) % 4; // in solo mode the chords follow the tune, a bar late
     const loop = Math.floor(s / 64);
     const root = tr.key + deg(tr, tr.prog[bar]);
     const d = tr.drums;
@@ -245,18 +246,21 @@
     if ((v = at(d.c))) noise(t, 0.12, 0.2 * v, 1200, 1.4);
     if ((v = at(d.h)) || (fever && i16 % 2 === 1)) noise(t, 0.035, 0.09 * (v || 0.7), 6800, 2.2);
     if ((v = at(d.t))) tone(midiHz(tr.key - 12 + (i16 % 2 ? 0 : 5)), 'sine', t, 0.18, 0.3 * v, 0, midiHz(tr.key - 24));
-    if (solo) return; // the player is the band: the drums keep time, note() and stab() do the rest
+    // solo: the player plays the tune (note, stab); the rest of the band plays its bass and chords quietly under it
+    // (the user picked this after drums alone made the tune sound like "scattered beeps")
+    const bv = solo ? BAND : 1;
     const sl = stepLen();
     const b = tr.bassP[i16];
     if (b !== null) {
       const m = b === 'o' ? root : root - 12 + deg(tr, tr.prog[bar] + b) - deg(tr, tr.prog[bar]);
-      tone(midiHz(b === 'o' ? m : m), tr.bassWave, t, sl * 1.4, tr.bassWave === 'sine' ? 0.4 : 0.22);
+      tone(midiHz(m), tr.bassWave, t, sl * 1.4, (tr.bassWave === 'sine' ? 0.4 : 0.22) * bv);
     }
     if (tr.arp && i16 % 2 === 0) {
       const ch = [0, 2, 4, 7][(i16 / 2) % 4];
-      tone(midiHz(tr.key + 12 + deg(tr, tr.prog[bar] + ch)), 'triangle', t, sl * 1.3, 0.1);
+      tone(midiHz(tr.key + 12 + deg(tr, tr.prog[bar] + ch)), 'triangle', t, sl * 1.3, 0.1 * bv);
     }
-    if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, tr.prog[bar] + k)), 'triangle', t, sl * 15, 0.06));
+    if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, tr.prog[bar] + k)), 'triangle', t, sl * 15, 0.06 * bv));
+    if (solo) return;
     const phrase = tr.leadBP && loop % 2 === 1 ? tr.leadBP : tr.leadP;
     const l = phrase[s % 64];
     if (typeof l === 'number') {
@@ -335,10 +339,18 @@
     let hold = 0; while (hold < 15 && ph[(i + 1 + hold) % 64] === '~') hold++;
     return { l, hold, bar: Math.floor((i % 64) / 16) };
   }
+  // the lowest and highest notes of the tune (scale degrees), so a game can lay its notes out like a keyboard
+  function tuneRange() {
+    if (!cur || !cur.leadP) return { lo: 0, hi: 7 };
+    let lo = 99, hi = -99;
+    for (const ph of [cur.leadP, cur.leadBP]) if (ph) for (const l of ph) if (typeof l === 'number') { lo = Math.min(lo, l); hi = Math.max(hi, l); }
+    return hi < lo ? { lo: 0, hi: 7 } : { lo, hi };
+  }
+  // the chord's root (scale degree) on step s
+  const chordAt = (s) => (cur && cur.prog ? cur.prog[barOf(s)] : 0);
   const barOf = (s) => (((Math.floor((s - melOff) / 16) % 4) + 4) % 4);
   // the note of the tune on step s, played ON that step (an early tap waits for it, so the song keeps its own rhythm;
-  // a late one plays at once). lead = the note the circle was for: louder, with the bar's root in the bass and a tick
-  // right away for the finger. PERFECT adds a sparkle an octave up. Returns false when the song can't be heard.
+  // a late one plays at once). lead = the note the circle was for: a tick right away for the finger. PERFECT adds a sparkle an octave up. Returns false when the song can't be heard.
   function note(s, perfect, lead) {
     const m = melody(s);
     if (!m || !audible()) return false;
@@ -350,7 +362,6 @@
     tone(f, cur.leadWave, t, len, (cur.leadWave === 'square' ? 0.13 : 0.16) * v, 5);
     tone(f, 'triangle', t, len, 0.09 * v, -5);
     if (perfect) tone(f * 2, 'sine', t, Math.min(len, 0.25), 0.04);
-    if (lead) tone(midiHz(cur.key - 12 + deg(cur, cur.prog[m.bar])), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, Math.max(len, sl * 3), 0.2 * v);
     return true;
   }
   // a circle where the tune rests: the band's chord on step s (root, third, fifth and the bass), short
@@ -487,7 +498,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, hit, melody, note, stab, stepTime, stepAt, fill, block, cheer, tick,
+    start, stop, toBeat, phase, phaseAt, latency, chime, hit, melody, note, stab, stepTime, stepAt, tuneRange, chordAt, fill, block, cheer, tick,
     now: () => now(),
     beatLen: () => 60 / BPM(),
     stepLen: () => stepLen(),

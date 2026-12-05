@@ -109,7 +109,8 @@
     const out = [];
     // harder after the user played to wave 5 and found it "pretty easy": more people, closer together, Dougs from
     // wave 1, a machine from wave 3
-    let left = 50 + n * 90 + n * n * 10, t = 1.5; // 150, 270, 410, 570, 750...
+    // (trimmed from 50 + 90n + 10n² when circles moved onto a keyboard line instead of onto people)
+    let left = 50 + n * 80 + n * n * 6, t = 1.5; // 136, 234, 344, 466, 600...
     const gap = Math.max(0.25, 1.0 - n * 0.11);
     while (left > 0) { // groups walk in together from one spot
       const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
@@ -149,11 +150,14 @@
   // beat (the user: "people want to tap as soon as they see a yellow circle; having them stay for so long messes with
   // the flow"). An early tap still plays its note on time.
   const LEAD = () => Math.min(0.42, BL() * 0.8);
+  // before that, it shows as a faint outline for about a beat, so your eye is already there when it pops
+  const PREVIEW = () => Math.min(0.7, BL());
+  const isLive = (n, rt) => n.shown && !n.done && rt >= n.at - LEAD();
   const HIT_R = 30; // how close to a circle a tap must land (world units, about 30 px on a phone)
   function fillChart(rt) {
     const bl = BL();
-    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD()))); G.lastAt = -9; G.lastNote = null; }
-    while (M.stepTime(G.chartStep) < rt + LEAD() + bl * 2) {
+    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD() + PREVIEW()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); G.kbU = null; }
+    while (M.stepTime(G.chartStep) < rt + LEAD() + PREVIEW() + bl * 2) {
       const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt;
       if (M.melody(s)) {
         if (gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
@@ -161,54 +165,62 @@
       } else if (s % 4 === 0 && gap >= bl * 0.95 && !M.melody(s + 1) && !M.melody(s + 2)) addNote(s, at, 'chord', gap);
     }
     // each circle finds its spot when it pops up: on the crowd nearest the tree, where they'll be by the beat
-    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD()) { if (!placeNote(n, rt)) n.done = true; }
+    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD() - PREVIEW()) { if (!placeNote(n, rt)) n.done = true; }
     G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
   function addNote(s, at, kind, gap) {
-    const n = { s, at, kind, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
+    const m = M.melody(s);
+    const n = { s, at, kind, l: m ? m.l : null, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
+  }
+  // ---- where circles go: a keyboard on the map ----
+  // (the user: "my fingers are covering where to tap because there is no rhyme or reason to where the circles appear".
+  // They used to land on random people at the front of the crowd.) Across the map is pitch: low notes left, high notes
+  // right, inside a keyboard KEYS wide that slides slowly to follow the front of the crowd. Down the map is the fight
+  // line: the front of the crowd at night, a garden row by day (a new row each bar). So a rising tune walks right, a
+  // phrase that comes back makes the same shape again, and the next note is a short hop from the last. A circle that
+  // would land on one still showing steps UP the map, away from the hand holding the phone.
+  const KEYS = () => (G.state === 'day' ? 260 : 150); // narrower at night, so the notes stay on the crowd
+  function keyU(n) {
+    const r = G.range || { lo: 0, hi: 7 };
+    let d = n.l;
+    if (d == null) { d = M.chordAt(n.s); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; } // a chord circle: its root
+    const k = r.hi > r.lo ? clamp((d - r.lo) / (r.hi - r.lo), 0, 1) : 0.5;
+    return clamp(G.kbU + (k - 0.5) * KEYS(), 14, WU - 14);
+  }
+  // where the keyboard should be: [across, down]
+  function keyTarget(n, rt) {
+    const o = ORIGIN();
+    if (G.state === 'day') {
+      const top = FRONT() - 20, bottom = o.v - 45, row = Math.floor(n.s / 16) % 3;
+      return [WU / 2, top + (row * (bottom - top)) / 2];
+    }
+    const line = FRONT(), front = [];
+    for (const e of G.loggers) if (!e.dead && e.v > line) front.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
+    if (!front.length) { // nobody down there yet: just below the line, in front of the leading group
+      let lead = null; for (const e of G.loggers) if (!e.dead && (!lead || e.v > lead.v)) lead = e;
+      return lead ? [lead.u, line + 25] : null;
+    }
+    front.sort((a, b) => a[0] - b[0]);
+    // the group nearest the tree (people arrive in groups from different sides; the middle of all of them can be empty)
+    const lead = front[0][1];
+    const pool = front.filter(([, e]) => Math.abs(e.u - lead.u) < 60 && Math.abs(e.v - lead.v) < 60).slice(0, 12);
+    let u = 0, v = 0, sp = 0; for (const [, e] of pool) { u += e.u; v += e.v; sp += e.d.speed; }
+    u /= pool.length; v /= pool.length; sp /= pool.length;
+    return [u, clamp(v + sp * (n.at - rt) * 0.7, line, o.v - 30)]; // where they'll be by the beat
   }
   const clearOf = (u, v) => !G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26);
   function placeNote(n, rt) {
     if (G.state === 'over') return false;
-    if (G.state === 'day') { // by day: on open ground in the lower part of the map (or on a young plant)
-      const young = G.plants.filter((p) => p.kind === 'sap' && p.lvl < 3);
-      for (let tries = 0; tries < 10; tries++) {
-        let u, v;
-        if (young.length && Math.random() < 0.3) { const p = young[Math.floor(Math.random() * young.length)]; u = p.u; v = p.v - 4; }
-        else { u = rand(20, WU - 20); v = rand(FRONT() - 20, ORIGIN().v - 45); if (G.plants.some((p) => (p.u - u) ** 2 + (p.v - v) ** 2 < 14 * 14)) continue; }
-        if (!clearOf(u, v)) continue;
-        n.u = u; n.v = v; n.shown = true; return true;
-      }
-      return false;
-    }
-    const o = ORIGIN(); const live = [];
-    // only on people who have walked into the lower part of the map, so the fight happens down by the tree and not up at
-    // the company's gate (the user: "everything is happening way at the top of the screen")
-    const line = FRONT();
-    for (const e of G.loggers) if (!e.dead && e.v > line) live.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
-    if (!live.length) {
-      // nobody down there yet (the start of a wave): put the circle on the line in front of the leading group, so
-      // there's something to tap from the first beat and those plants wait where the fight will be (the user: "the
-      // beat didn't start until the tree was already getting attacked")
-      let lead = null;
-      for (const e of G.loggers) if (!e.dead && (!lead || e.v > lead.v)) lead = e;
-      if (!lead) return false;
-      for (let tries = 0; tries < 8; tries++) {
-        const u = clamp(lead.u + rand(-50, 50), 14, WU - 14), v = line + rand(0, 50);
-        if (G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26)) continue;
-        n.u = u; n.v = v; n.shown = true; return true;
-      }
-      return false;
-    }
-    live.sort((a, b) => a[0] - b[0]);
-    const pool = live.slice(0, Math.max(3, Math.ceil(live.length * 0.35))); // the front of the crowd
-    for (let tries = 0; tries < 8; tries++) {
-      const e = pool[Math.floor(Math.random() * pool.length)][1];
-      const dist = Math.hypot(o.u - e.u, o.v - e.v) || 1, ahead = Math.min(dist - 24, e.d.speed * (n.at - rt) * 0.7);
-      const u = clamp(e.u + ((o.u - e.u) / dist) * ahead + rand(-8, 8), 14, WU - 14), v = clamp(e.v + ((o.v - e.v) / dist) * ahead + rand(-8, 8), YARD + 10, WV - 40);
-      if (G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 26 * 26)) continue; // not on top of another circle
-      n.u = u; n.v = v; n.shown = true; return true;
+    const tgt = keyTarget(n, rt);
+    if (!tgt) return false;
+    if (G.kbU == null) { G.kbU = tgt[0]; G.kbV = tgt[1]; }
+    G.kbU += (tgt[0] - G.kbU) * (G.state === 'day' ? 0.3 : 0.12); // slides slowly, so the shapes stay readable
+    G.kbV += (tgt[1] - G.kbV) * (G.state === 'day' ? 0.3 : 0.15);
+    const u = keyU(n);
+    for (const dv of [0, -24, -48, 24]) {
+      const v = clamp(G.kbV + dv, YARD + 10, WV - 40);
+      if (clearOf(u, v)) { n.u = u; n.v = v; n.shown = true; return true; }
     }
     return false;
   }
@@ -295,7 +307,7 @@
     if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
     // the circle under the finger (the one due soonest if two overlap)
     let n = null;
-    for (const q of G.notes) if (q.shown && !q.done && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
+    for (const q of G.notes) if (isLive(q, rt) && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
     if (!n) { G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.25, r: 5, col: '#B9BCCB' }); return; } // open ground: nothing
     n.done = true; n.hit = true;
     // any time the circle is up counts (the user: "click them immediately when they appear to reward speed").
@@ -330,7 +342,7 @@
   }
   // the seed lands hard: people right there go over, the rest get pushed back
   function burst(u, v, perfect, big) {
-    const r = big ? 32 : perfect ? 17 : 12;
+    const r = big ? 32 : perfect ? 20 : 15; // a little wider since circles sit on the keyboard, not on a person
     let downs = 0; // the nearest few go over; everyone else round it gets shoved
     const hit = [];
     near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
@@ -659,10 +671,23 @@
   // the yellow circles: a gold disc that pops up with a ring closing onto it (closed = the beat), then fades away just
   // after the beat. A faint frame round the page thumps on every beat.
   function drawNotes(bp) {
-    const rt = RT(), lead = LEAD();
-    for (const n of G.notes) {
-      if (!n.shown || n.done) continue;
-      const k = (n.at - rt) / lead; // 1 when it appears, 0 on its beat, below 0 after
+    const rt = RT(), lead = LEAD(), prev = PREVIEW();
+    // a faint path from each circle to the next, so you can see where the tune goes
+    const up = G.notes.filter((n) => n.shown && !n.done);
+    if (up.length > 1) {
+      cx.strokeStyle = 'rgba(224,162,30,0.35)'; cx.lineWidth = 2; cx.setLineDash([2, 5]); cx.beginPath();
+      cx.moveTo(sx(up[0].u, up[0].v), sy(up[0].u, up[0].v));
+      for (let i = 1; i < up.length; i++) cx.lineTo(sx(up[i].u, up[i].v), sy(up[i].u, up[i].v));
+      cx.stroke(); cx.setLineDash([]);
+    }
+    for (const n of up) {
+      const k = (n.at - rt) / lead; // 1 when it goes live, 0 on its beat, below 0 after
+      if (k > 1) { // still coming: a faint outline that firms up
+        const a = clamp(1 - (k - 1) * lead / prev, 0, 1);
+        cx.globalAlpha = 0.15 + a * 0.4; cx.strokeStyle = '#B07A00'; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
+        cx.beginPath(); cx.arc(sx(n.u, n.v), sy(n.u, n.v), (n.half ? 9 : 11.5) * S * 0.8, 0, TAU); cx.stroke(); cx.setLineDash([]);
+        continue;
+      }
       const x = sx(n.u, n.v), y = sy(n.u, n.v);
       const pop = clamp((1 - k) / 0.18, 0, 1), ease = 1 - (1 - pop) * (1 - pop); // a quick pop-in
       const fade = k < 0 ? clamp(1 + (k * lead) / GOOD, 0, 1) : 1;
@@ -723,7 +748,7 @@
     if (G.state === 'build') { if (G.toPlace > 0 && window.FOREST_BOT_NODRUM) G.toPlace = 0; if (G.toPlace > 0 && Math.random() < 0.05) { const u = rand(30, WU - 30), v = rand(FRONT(), ORIGIN().v - 30); tap(sx(u, v), sy(u, v)); } return; }
     const rt = RT();
     for (const n of G.notes) {
-      if (!n.shown || n.done) continue;
+      if (!isLive(n, rt)) continue;
       // FOREST_BOT_FAST: taps each circle a moment after it shows up; otherwise waits for its beat
       if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
