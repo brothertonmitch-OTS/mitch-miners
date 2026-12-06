@@ -73,7 +73,7 @@
 
   // ---- state ----
   let G = null;
-  const ORIGIN = () => ({ u: WU / 2, v: WV - 62 });
+  const ORIGIN = () => ({ u: WU / 2, v: WV - 116 }); // the tree, above the row of logs (was WV - 62)
   const FRONT = () => YARD + (ORIGIN().v - YARD) * 0.55; // circles land only below this line
   // START AT ANY NIGHT (the user: "I can only start in wave 1 so it is hard to have to play through each time"): the
   // title and game-over cards have a row of night buttons. Starting later skips the earlier days and nights, and you
@@ -86,9 +86,10 @@
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
-      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0
+      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: 3, kick: []
     };
     if (startAt <= 1) { startDay(); return; }
+    G.logs = Math.min(LOGS_MAX, 3 + Math.floor((startAt - 1) / 2)); // and a log for every two nights skipped
     G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1; G.buildT = 0;
     $('hud-wave').textContent = `Night ${startAt}`;
     banner(`Starting at night ${startAt}`, `place ${startAt - 1} drummer${startAt > 2 ? 's' : ''} to catch up`);
@@ -123,7 +124,7 @@
     G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     let song = ''; try { song = M.track(); } catch (e) { /* none */ }
-    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? ' · tap the circles: you play the song' : ` · ${TEMPO()} beats a minute`}`);
+    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? ' · tap a log as its acorn lands: you play the song' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
   function nextWave() {
@@ -166,7 +167,7 @@
   }
   function nearest(u, v, r) { let best = null, bd = 1e9; near(u, v, r, (e, du, dv) => { const d = du * du + dv * dv; if (!e.dead && !e.marked && d < bd) { bd = d; best = e; } }); return best; }
 
-  // ---- the chart: the song's own tune, as yellow circles on the map ----
+  // ---- the chart: the song's own tune, as acorns falling onto the logs (they were circles on the map) ----
   // Every note of the tune is a circle that lands on that note's place in the song, so tapping them plays the melody in
   // its real rhythm (the user: "it does not feel like tapping plays the actual song"; it used to play the next note of
   // the tune on every beat, whatever its rhythm). Notes too close together for a finger ride along with the circle
@@ -182,96 +183,72 @@
   //   power: how hard each circle hits (fewer circles, so each one knocks over more; Beginner nights were lost without)
   // Each song keeps its level for its day and night: songs 1-2 Beginner, 3-4 Easy, 5-6 Medium, 7+ Hard.
   const LEVELS = [
-    { name: 'Beginner', grid: 4, gap: 0.3, power: 2 },
-    { name: 'Easy', grid: 2, gap: 0.3, power: 1.5 },
-    { name: 'Medium', grid: 1, gap: 0.26, power: 1.15 },
-    { name: 'Hard', grid: 1, gap: 0.2, power: 1 }
+    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.5 },
+    { name: 'Easy', grid: 2, gap: 0.3, power: 1.25 },
+    { name: 'Medium', grid: 1, gap: 0.26, power: 1.05 },
+    { name: 'Hard', grid: 1, gap: 0.2, power: 0.95 }
   ];
   const LV = () => LEVELS[G.level || 0];
   const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
   const MIN_GAP = () => Math.max(LV().gap, BL() * 0.45);
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
   const PULSE = () => Math.max(LV().grid, BL() * 0.5 >= LV().gap ? 2 : 4);
-  // a circle pops up this long before its note and goes GOOD after it: tapping as soon as you see it lands about on the
-  // beat (the user: "people want to tap as soon as they see a yellow circle; having them stay for so long messes with
-  // the flow"). An early tap still plays its note on time.
+  // an acorn turns live this long before its note and goes GOOD after it: tapping as soon as it lights up lands about on
+  // the beat (the user: "people want to tap as soon as they see a yellow circle"). An early tap still plays its note on time.
   const LEAD = () => Math.min(0.42, BL() * 0.8);
-  // before that, it shows as a faint outline for about a beat, so your eye is already there when it pops
-  const PREVIEW = () => Math.min(0.7, BL());
   const isLive = (n, rt) => n.shown && !n.done && rt >= n.at - LEAD();
-  // circle sizes, world units (half = a quick note between beats). About 1.5x what they were: the user found them too
-  // small ("we need to be zoomed in a little more or the beats need to be larger")
-  const NOTE_R = 17, NOTE_R_HALF = 14;
-  const HIT_R = 36; // how close to a circle a tap must land (world units, about 36-40 px on a phone)
+  const NOTE_R = 13; // an acorn's size, world units (a little smaller between beats)
+  // ---- THE LOG XYLOPHONE (2026-12-05) ----
+  // The user liked how phone rhythm games tap in fixed places ("I do like the idea of predictable locations but I want
+  // to put a spin on it to make it our own") and picked this over roots, band pads and two thumbs. Before, circles
+  // landed on the crowd, a keyboard that slid about the map, so eyes jumped and fingers covered the next one.
+  //  - A row of cut logs lies along the bottom, under the tree, low notes left to high notes right, like a xylophone:
+  //    the melody walks up and down the logs. Each log is a lane, its whole strip of the screen counts as a tap on it.
+  //  - Acorns fall from the canopy line down each lane and land on the log on their note. Tap that lane as one lands.
+  //  - The hit bounces off the log and flies up its lane at the person nearest the tree there (or, if the lane is
+  //    empty, the nearest one beside it), so where the tune goes still decides where you hit. By day, it plants there.
+  //  - You start with 3 logs and earn more (up to 5) by hitting 80% of a night's acorns: more logs, finer tune shape.
+  const LOG_TOP = () => WV - 56, LOG_BOT = () => WV - 8, LOG_V = () => WV - 32; // the logs; acorns land on LOG_V
+  const LOGS_MAX = 5, LOG_EARN = 0.8;
+  const LANE_W = () => WU / G.logs;
+  const laneU = (k) => (k + 0.5) * LANE_W();
+  const laneAt = (u) => clamp(Math.floor(u / LANE_W()), 0, G.logs - 1);
+  const TOP_V = () => YARD; // where acorns start falling: the canopy line along the company's yard
+  const FALL = () => clamp(BL() * 3, 1.2, 1.9); // seconds from the top to its log: long enough to read what's coming
   function fillChart(rt) {
     const bl = BL();
-    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + LEAD() + PREVIEW()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); G.kbU = null; }
-    while (M.stepTime(G.chartStep) < rt + LEAD() + PREVIEW() + bl * 2) {
+    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); }
+    while (M.stepTime(G.chartStep) < rt + FALL() + bl * 2) {
       const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
       if (M.melody(s)) {
         if (onGrid && gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
         else if (G.lastNote) G.lastNote.carry.push(s);
       } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) addNote(s, at, 'chord', gap);
     }
-    // each circle finds its spot when it pops up: on the crowd nearest the tree, where they'll be by the beat
-    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - LEAD() - PREVIEW()) { if (!placeNote(n, rt)) n.done = true; }
+    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - FALL()) n.shown = true;
     G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
   function addNote(s, at, kind, gap) {
     const m = M.melody(s);
     const n = { s, at, kind, l: m ? m.l : null, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
+    n.lane = laneOf(n); n.u = laneU(n.lane); n.v = LOG_V();
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
   }
-  // ---- where circles go: a keyboard on the map ----
-  // (the user: "my fingers are covering where to tap because there is no rhyme or reason to where the circles appear".
-  // They used to land on random people at the front of the crowd.) Across the map is pitch: low notes left, high notes
-  // right, inside a keyboard KEYS wide that slides slowly to follow the front of the crowd. Down the map is the fight
-  // line: the front of the crowd at night, a garden row by day (a new row each bar). So a rising tune walks right, a
-  // phrase that comes back makes the same shape again, and the next note is a short hop from the last. A circle that
-  // would land on one still showing steps UP the map (a circle's width), away from the hand holding the phone.
-  const KEYS = () => (G.state === 'day' ? 260 : 170); // narrower at night, so the notes stay on the crowd (wide enough that the bigger circles don't bump)
-  function keyU(n) {
+  // its log, by pitch: the tune's lowest note on the left log, its highest on the right (a chord acorn: its root)
+  function laneOf(n) {
     const r = G.range || { lo: 0, hi: 7 };
     let d = n.l;
-    if (d == null) { d = M.chordAt(n.s); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; } // a chord circle: its root
+    if (d == null) { d = M.chordAt(n.s); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; }
     const k = r.hi > r.lo ? clamp((d - r.lo) / (r.hi - r.lo), 0, 1) : 0.5;
-    return clamp(G.kbU + (k - 0.5) * KEYS(), 14, WU - 14);
+    return clamp(Math.round(k * (G.logs - 1)), 0, G.logs - 1);
   }
-  // where the keyboard should be: [across, down]
-  function keyTarget(n, rt) {
-    const o = ORIGIN();
-    if (G.state === 'day') {
-      const top = FRONT() - 20, bottom = o.v - 45, row = Math.floor(n.s / 16) % 3;
-      return [WU / 2, top + (row * (bottom - top)) / 2];
-    }
-    const line = FRONT(), front = [];
-    for (const e of G.loggers) if (!e.dead && e.v > line) front.push([(e.u - o.u) ** 2 + (e.v - o.v) ** 2, e]);
-    if (!front.length) { // nobody down there yet: just below the line, in front of the leading group
-      let lead = null; for (const e of G.loggers) if (!e.dead && (!lead || e.v > lead.v)) lead = e;
-      return lead ? [lead.u, line + 25] : [WU / 2, line + 25];
-    }
-    front.sort((a, b) => a[0] - b[0]);
-    // the group nearest the tree (people arrive in groups from different sides; the middle of all of them can be empty)
-    const lead = front[0][1];
-    const pool = front.filter(([, e]) => Math.abs(e.u - lead.u) < 60 && Math.abs(e.v - lead.v) < 60).slice(0, 12);
-    let u = 0, v = 0, sp = 0; for (const [, e] of pool) { u += e.u; v += e.v; sp += e.d.speed; }
-    u /= pool.length; v /= pool.length; sp /= pool.length;
-    return [u, clamp(v + sp * (n.at - rt) * 0.7, line, o.v - 30)]; // where they'll be by the beat
-  }
-  const clearOf = (u, v) => !G.notes.some((q) => q.shown && !q.done && (q.u - u) ** 2 + (q.v - v) ** 2 < 30 * 30); // may just touch
-  function placeNote(n, rt) {
-    if (G.state === 'over') return false;
-    const tgt = keyTarget(n, rt);
-    if (!tgt) return false;
-    if (G.kbU == null) { G.kbU = tgt[0]; G.kbV = tgt[1]; }
-    G.kbU += (tgt[0] - G.kbU) * (G.state === 'day' ? 0.3 : 0.12); // slides slowly, so the shapes stay readable
-    G.kbV += (tgt[1] - G.kbV) * (G.state === 'day' ? 0.3 : 0.15);
-    const u = keyU(n);
-    for (const dv of [0, -30, 30, -60]) {
-      const v = clamp(G.kbV + dv, YARD + 10, WV - 40);
-      if (clearOf(u, v)) { n.u = u; n.v = v; n.shown = true; return true; }
-    }
-    return false;
+  // who a hit on this log flies at: the person nearest the tree in its strip (a quarter of a log either side). Nobody
+  // there and it plants a sapling at the front of the strip instead. (It used to fly at whoever was nearest the tree
+  // anywhere: the test bots then won every night with the tree untouched, and the logs didn't matter.)
+  function targetFor(lane) {
+    const o = ORIGIN(), lu = laneU(lane), reach = LANE_W() * 0.75; let best = null;
+    for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
+    return best && o.v - best.v > -40 ? best : null;
   }
   if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.lastAt != null) G.lastAt += sh; };
 
@@ -306,12 +283,14 @@
     G.plants = [];
     const total = G.lvHit + G.lvMiss, acc = total ? G.lvHit / total : 0, pct = Math.round(acc * 100);
     const earn = (EARN.find(([a]) => acc >= a) || [0, 0])[1];
+    const log = acc >= LOG_EARN && G.logs < LOGS_MAX;
+    if (log) G.logs++;
     G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 3;
-    banner(`Night ${G.wave} cleared`, `${pct}% of circles hit` + (earn ? ` · ${earn} drummer${earn > 1 ? 's' : ''} to place` : ' · hit 65% to earn a drummer'));
+    banner(`Night ${G.wave} cleared`, `${pct}% of acorns hit` + (log ? ' · a new log!' : '') + (earn ? ` · ${earn} drummer${earn > 1 ? 's' : ''} to place` : ' · hit 65% to earn a drummer'));
     promptUi();
   }
   function placeTower(w) {
-    if (w.v < YARD + 12 || w.v > WV - 18) return;
+    if (w.v < YARD + 12 || w.v > LOG_TOP() - 8) return; // not on the logs
     const o = ORIGIN(); if ((w.u - o.u) ** 2 + (w.v - o.v) ** 2 < 22 * 22) return; // not on the tree
     const on = G.towers.find((t) => (t.u - w.u) ** 2 + (t.v - w.v) ** 2 < 16 * 16);
     if (on) {
@@ -351,17 +330,22 @@
   }
   function tap(x, y) {
     if (!G || G.state === 'over') return;
-    const rt = RT();
     const w = toWorld(x, y);
     if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
-    // the circle under the finger (the one due soonest if two overlap)
+    hitLane(laneAt(w.u));
+  }
+  function hitLane(lane) {
+    if (!G || G.state === 'over' || G.state === 'build' || lane < 0 || lane >= G.logs) return;
+    const rt = RT();
+    G.kick[lane] = 1;
+    // the acorn coming down this log's lane (the one due soonest if two are up)
     let n = null;
-    for (const q of G.notes) if (isLive(q, rt) && (q.u - w.u) ** 2 + (q.v - w.v) ** 2 <= HIT_R * HIT_R && (!n || q.at < n.at)) n = q;
-    if (!n) { G.fx.push({ kind: 'ring', u: w.u, v: w.v, t: 0, life: 0.25, r: 5, col: '#B9BCCB' }); return; } // open ground: nothing
+    for (const q of G.notes) if (q.lane === lane && isLive(q, rt) && (!n || q.at < n.at)) n = q;
+    if (!n) { try { M.tick('tap'); } catch (e) { /* fine */ } return; } // a dull knock on the log: nothing due
     n.done = true; n.hit = true;
-    // any time the circle is up counts (the user: "click them immediately when they appear to reward speed").
+    // any time the acorn is lit counts (the user: "click them immediately when they appear to reward speed").
     // Quick taps plant a sapling at once; a tap on the beat (the rings meet) is PERFECT: a bigger sapling and a bigger
-    // knock-down. Every 8 circles in a row (no circle left to run out) grows an oak.
+    // knock-down. Every 8 in a row (none left to fall) grows an oak.
     const off = rt - n.at;
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
@@ -374,13 +358,23 @@
       const late = M.now() - 0.03; for (const s of n.carry) if (M.stepTime(s) > late) M.note(s, perfect, false);
     } catch (e) { /* no music */ }
     if (!sounded) { try { window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } }
+    // where it flies: at night the person nearest the tree up this lane; by day (or nobody about) a garden row in it
+    const e = G.state === 'play' ? targetFor(lane) : null;
+    let tu, tv;
+    if (e) { tu = e.u; tv = e.v; }
+    else if (G.state === 'play') { tu = clamp(laneU(lane) + rand(-0.25, 0.25) * LANE_W(), 14, WU - 14); tv = FRONT() + rand(0, 40); }
+    else {
+      const o = ORIGIN(), top = FRONT() - 20, bottom = o.v - 45, row = Math.floor(n.s / 16) % 3;
+      tu = clamp(laneU(lane) + rand(-0.3, 0.3) * LANE_W(), 14, WU - 14); tv = top + (row * (bottom - top)) / 2 + rand(-6, 6);
+    }
+    G.fx.push({ kind: 'wave', u: n.u, v: LOG_TOP(), u1: tu, v1: tv, t: 0, life: 0.22, col: perfect ? GOLD : LEAF });
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
     const oak = G.streak % 8 === 0;
     const lvl = oak ? 3 : perfect ? 2 : 1;
-    const on = G.plants.find((p) => (p.u - n.u) ** 2 + (p.v - n.v) ** 2 < 100);
+    const on = G.plants.find((p) => (p.u - tu) ** 2 + (p.v - tv) ** 2 < 100);
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
-    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(n.u, n.v + 4, 'sap', lvl); }
-    burst(n.u, n.v, perfect, oak);
+    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
+    burst(tu, tv, perfect, oak);
     word(n, oak ? 'OAK!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN);
   }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind] ? BRANCH[p.kind].hp : SHRUB_HP[p.lvl]);
@@ -399,8 +393,9 @@
     hit.sort((a, b) => a[0] - b[0]);
     hit.forEach(([, e, du, dv]) => {
       const d = Math.hypot(du, dv) || 1;
-      // quick taps knock over the three nearest, perfect ones four, an oak twelve (times the level's power)
-      if (downs < Math.round((big ? 12 : perfect ? 4 : 3) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
+      // quick taps knock over the two nearest, perfect ones three, an oak ten (times the level's power; fewer since the
+      // logs: a hit up a lane always finds the front of the crowd there)
+      if (downs < Math.round((big ? 10 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
       e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
       if (e.state === 'chop') e.state = 'walk';
     });
@@ -473,9 +468,10 @@
     if (G.state !== 'build') fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
-      if (n.shown) { n.missed = true; G.lvMiss++; if (G.streak) { G.streak = 0; streakUi(); } }
+      if (n.shown) { n.missed = true; G.lvMiss++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED }); if (G.streak) { G.streak = 0; streakUi(); } }
     }
     if (G.state === 'build' && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
+    for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(0, (G.kick[k] || 0) - dt * 7);
     for (const t of G.towers) { t.grow = Math.max(0, t.grow - dt * 3); t.hitT = Math.max(0, (t.hitT || 0) - dt * 4); }
     // waves
     if (G.state === 'play') { G.waveT += dt; while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift()); }
@@ -557,7 +553,8 @@
     drawTowers(bp);
     drawTree();
     drawLoggers();
-    drawNotes(bp); // over the plants and people, so the circles always show
+    drawLogs(bp);
+    drawAcorns(); // over the plants and people, so they always show
     // acorns in flight
     cx.fillStyle = '#8B5A2B'; cx.beginPath();
     for (const s of G.shots) {
@@ -707,6 +704,11 @@
       const x = sx(f.u, f.v), y = sy(f.u, f.v), k = f.t / f.life;
       if (f.kind === 'ring') { cx.strokeStyle = f.col; cx.globalAlpha = 1 - k; cx.lineWidth = Math.max(1, 2 * S * (1 - k)); cx.beginPath(); cx.arc(x, y, f.r * S * (0.4 + k * 0.8), 0, TAU); cx.stroke(); }
       else if (f.kind === 'pop') { cx.strokeStyle = INK; cx.globalAlpha = 1 - k; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.6; cx.moveTo(x + Math.cos(a) * 2 * S, y - 4 * S + Math.sin(a) * 2 * S); cx.lineTo(x + Math.cos(a) * (3 + k * 3) * S, y - 4 * S + Math.sin(a) * (3 + k * 3) * S); } cx.stroke(); }
+      else if (f.kind === 'wave') { // a hit flying up its lane from the log
+        const h = clamp(k * 1.6, 0, 1), t = clamp(k * 1.6 - 0.45, 0, 1), U = (q) => f.u + (f.u1 - f.u) * q, V = (q) => f.v + (f.v1 - f.v) * q;
+        cx.globalAlpha = 1 - k * 0.6; cx.strokeStyle = f.col; cx.lineWidth = 3 * S; cx.lineCap = 'round';
+        cx.beginPath(); cx.moveTo(sx(U(t), V(t)), sy(U(t), V(t))); cx.lineTo(sx(U(h), V(h)), sy(U(h), V(h))); cx.stroke();
+      }
       else if (f.kind === 'leaves') { cx.fillStyle = LEAF2; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
     }
     cx.globalAlpha = 1;
@@ -718,36 +720,71 @@
     }
     cx.globalAlpha = 1;
   }
-  // the yellow circles: a gold disc that pops up with a ring closing onto it (closed = the beat), then fades away just
-  // after the beat. A faint frame round the page thumps on every beat.
-  function drawNotes(bp) {
-    const rt = RT(), lead = LEAD(), prev = PREVIEW();
-    // a faint path from each circle to the next, so you can see where the tune goes
-    const up = G.notes.filter((n) => n.shown && !n.done);
-    if (up.length > 1) {
-      cx.strokeStyle = 'rgba(224,162,30,0.35)'; cx.lineWidth = 2; cx.setLineDash([2, 5]); cx.beginPath();
-      cx.moveTo(sx(up[0].u, up[0].v), sy(up[0].u, up[0].v));
-      for (let i = 1; i < up.length; i++) cx.lineTo(sx(up[i].u, up[i].v), sy(up[i].u, up[i].v));
-      cx.stroke(); cx.setLineDash([]);
+  // ---- the logs and the acorns ----
+  // a world rectangle on screen (the map runs down a phone and across a wide screen)
+  function wrect(u0, v0, u1, v1) {
+    const xa = sx(u0, v0), xb = sx(u1, v1), ya = sy(u0, v0), yb = sy(u1, v1);
+    return [Math.min(xa, xb), Math.min(ya, yb), Math.abs(xb - xa), Math.abs(yb - ya)];
+  }
+  function rrect(x, y, w, h, r) { cx.beginPath(); if (cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); }
+  // the row of logs: low notes on the long thick log at the left, high on the thin one at the right, like a
+  // xylophone's bars. A log glows while an acorn is about to land on it and dips when you tap it.
+  function drawLogs(bp) {
+    const N = G.logs, lw = LANE_W(), rt = RT();
+    // each lane's track: a faint dotted line the acorns fall along
+    cx.strokeStyle = `rgba(176,122,0,${0.16 + G.night * 0.12})`; cx.lineWidth = 1.5; cx.setLineDash([2, 7]); cx.beginPath();
+    for (let k = 0; k < N; k++) { const u = laneU(k); cx.moveTo(sx(u, TOP_V()), sy(u, TOP_V())); cx.lineTo(sx(u, LOG_TOP()), sy(u, LOG_TOP())); }
+    cx.stroke(); cx.setLineDash([]);
+    for (let k = 0; k < N; k++) {
+      const f = N > 1 ? k / (N - 1) : 0.5, kick = G.kick[k] || 0;
+      const inset = 4 + f * 6; // higher notes, shorter bars
+      const v0 = LOG_TOP() + f * 12 + kick * 3, v1 = LOG_BOT() - f * 4 + kick * 3;
+      const [x, y, w, h] = wrect(k * lw + inset, v0, (k + 1) * lw - inset, v1);
+      let due = 0; for (const n of G.notes) if (n.lane === k && isLive(n, rt)) due = Math.max(due, clamp(1 - (n.at - rt) / LEAD(), 0, 1));
+      const rad = Math.min(w, h) * 0.45;
+      if (due > 0) { cx.strokeStyle = `rgba(255,194,74,${0.35 + due * 0.5})`; cx.lineWidth = 3 + due * 5; rrect(x, y, w, h, rad); cx.stroke(); } // the glow
+      cx.fillStyle = kick > 0.05 ? `rgb(${201 + 40 * kick},${162 + 30 * kick},${122 - 40 * kick})` : '#C9A27A';
+      cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S);
+      rrect(x, y, w, h, rad); cx.fill(); cx.stroke();
+      // the grain, and a knot
+      cx.strokeStyle = 'rgba(35,38,77,0.28)'; cx.lineWidth = 1; cx.beginPath();
+      const ua = k * lw + inset + 12, ub = (k + 1) * lw - inset - 12;
+      for (const t of [0.32, 0.68]) { const v = v0 + (v1 - v0) * t; cx.moveTo(sx(ua + (t > 0.5 ? 10 : 0), v), sy(ua + (t > 0.5 ? 10 : 0), v)); cx.lineTo(sx(ub - (t > 0.5 ? 0 : 14), v), sy(ub - (t > 0.5 ? 0 : 14), v)); }
+      const ku = k * lw + inset + (lw - 2 * inset) * 0.78, kv = (v0 + v1) / 2;
+      cx.moveTo(sx(ku, kv) + 2.5 * S, sy(ku, kv)); cx.arc(sx(ku, kv), sy(ku, kv), 2.5 * S, 0, TAU);
+      cx.stroke();
+      // where the acorn lands
+      const lu = laneU(k), mx = sx(lu, LOG_V()), my = sy(lu, LOG_V());
+      cx.strokeStyle = `rgba(35,38,77,${0.35 + due * 0.4})`; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
+      cx.beginPath(); cx.arc(mx, my, NOTE_R * S, 0, TAU); cx.stroke(); cx.setLineDash([]);
     }
-    for (const n of up) {
-      const k = (n.at - rt) / lead; // 1 when it goes live, 0 on its beat, below 0 after
-      if (k > 1) { // still coming: a faint outline that firms up
-        const a = clamp(1 - (k - 1) * lead / prev, 0, 1);
-        cx.globalAlpha = 0.15 + a * 0.4; cx.strokeStyle = '#B07A00'; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
-        cx.beginPath(); cx.arc(sx(n.u, n.v), sy(n.u, n.v), (n.half ? NOTE_R_HALF : NOTE_R) * S * 0.8, 0, TAU); cx.stroke(); cx.setLineDash([]);
-        continue;
+  }
+  // the acorns: they fall at a steady speed down their lane (steady, so how far up one is tells you how long until it
+  // lands), dim until they're close, then light up gold with a ring closing onto the log (closed = the beat)
+  function drawAcorns() {
+    const rt = RT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
+    // which way is up on screen, so the cap sits on top on a phone and on the right on a wide screen
+    const ang = Math.atan2(sy(0, 0) - sy(0, 1), sx(0, 0) - sx(0, 1)) + Math.PI / 2;
+    for (const n of G.notes) {
+      if (!n.shown || n.done) continue;
+      const left = n.at - rt, p = 1 - left / fall, k = left / lead; // k: 1 when it lights up, 0 on its beat
+      const v = top + (land - top) * clamp(p, 0, 1), x = sx(n.u, v), y = sy(n.u, v);
+      const live = k <= 1, fade = k < 0 ? clamp(1 + (k * lead) / GOOD, 0, 1) : 1;
+      const r = NOTE_R * S * (n.half ? 0.82 : 1) * (live ? 1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.15 : 0.8);
+      if (live && k > 0) { // the ring closing onto the log
+        cx.globalAlpha = 1; cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2;
+        cx.beginPath(); cx.arc(sx(n.u, land), sy(n.u, land), r + k * 22 * S, 0, TAU); cx.stroke();
       }
-      const x = sx(n.u, n.v), y = sy(n.u, n.v);
-      const pop = clamp((1 - k) / 0.18, 0, 1), ease = 1 - (1 - pop) * (1 - pop); // a quick pop-in
-      const fade = k < 0 ? clamp(1 + (k * lead) / GOOD, 0, 1) : 1;
-      const r = (n.half ? NOTE_R_HALF : NOTE_R) * S * (0.5 + 0.5 * ease) * (1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.12);
-      cx.globalAlpha = fade;
-      cx.fillStyle = `rgba(255,194,74,${0.6 + clamp(1 - Math.abs(k) * 2, 0, 1) * 0.3})`; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill();
-      cx.strokeStyle = INK; cx.lineWidth = 2; cx.stroke();
-      if (k > 0) { cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + k * 18 * S, 0, TAU); cx.stroke(); }
+      cx.globalAlpha = live ? fade : clamp(0.35 + p * 0.5, 0.35, 0.75);
+      cx.save(); cx.translate(x, y); cx.rotate(ang);
+      cx.fillStyle = live ? GOLD : '#E9D3A0'; cx.strokeStyle = INK; cx.lineWidth = 2;
+      cx.beginPath(); cx.ellipse(0, r * 0.12, r * 0.82, r * 0.92, 0, 0, TAU); cx.fill(); cx.stroke(); // the nut
+      cx.fillStyle = '#8B5A2B'; cx.beginPath(); cx.ellipse(0, -r * 0.42, r * 0.95, r * 0.5, 0, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke(); // the cap
+      cx.beginPath(); cx.moveTo(0, -r * 0.9); cx.lineTo(r * 0.12, -r * 1.25); cx.stroke(); // the stalk
+      cx.restore();
     }
     cx.globalAlpha = 1;
+    const bp = G.beatPulse || 0;
     if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, H - 6); }
   }
 
@@ -780,15 +817,17 @@
     lastTreeHp = -1; newGame();
   }
   cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); tap(ev.clientX, ev.clientY); });
-  window.addEventListener('keydown', (ev) => { if (ev.key === ' ' && G && G.state !== 'over') { ev.preventDefault(); tap(lastPointer.x, lastPointer.y); } });
-  const lastPointer = { x: 0, y: 0 };
-  cv.addEventListener('pointermove', (ev) => { lastPointer.x = ev.clientX; lastPointer.y = ev.clientY; });
+  // on a keyboard: A S D F G (or 1 to 5) are the logs from left to right
+  window.addEventListener('keydown', (ev) => {
+    if (ev.repeat || !G) return;
+    let k = 'asdfg'.indexOf(ev.key.toLowerCase()); if (k < 0) k = '12345'.indexOf(ev.key);
+    if (k >= 0) { ev.preventDefault(); hitLane(k); }
+  });
   startButtons();
   $('btn-go').onclick = start;
   $('btn-again').onclick = start;
   addEventListener('resize', resize);
   resize();
-  lastPointer.x = W / 2; lastPointer.y = H / 2;
   requestAnimationFrame(frame);
 
   // a test player (?bot=1 in the link, or FOREST_BOT = true): taps each circle on its beat (a little loose), or soon
@@ -804,10 +843,10 @@
       if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
       if (b.skip || rt < n.at + b.d) continue;
-      tap(sx(n.u, n.v), sy(n.u, n.v));
+      hitLane(n.lane);
     }
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, sx, sy, get S() { return S; } };
+  window.FOREST = { get G() { return G; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
 })();
