@@ -38,7 +38,10 @@
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
-    land = W > H * 1.1;
+    // UPRIGHT EVERYWHERE (2026-12-07): on a wide screen the map used to turn sideways (tree on the left), which stacked
+    // the logs down the left edge, so the keys ran top to bottom. Now it stands upright in the middle of the screen,
+    // logs along the bottom as on a phone, and the keys run left to right like the logs (the user picked this).
+    land = false;
     const across = land ? H : W, along = land ? W : H;
     WU = 360; S = across / WU; WV = clamp(along / S, 560, 820); S = Math.min(across / WU, along / WV);
     offA = (across - WU * S) / 2; offL = (along - WV * S) / 2;
@@ -57,6 +60,12 @@
     for (let i = 0; i < 260; i++) { // pencil grass
       const u = rand(0, WU), v = rand(30, WV - 20), x = sx(u, v), y = sy(u, v);
       p.beginPath(); p.moveTo(x, y); p.lineTo(x + rand(-1.5, 1.5) * S, y - rand(2, 4) * S); p.moveTo(x + 1.5 * S, y); p.lineTo(x + rand(0, 3) * S, y - rand(1.5, 3) * S); p.stroke();
+    }
+    // on a wide screen, the map is a tall strip in the middle: shade the sides and rule its edges
+    if (offA > 8) {
+      p.fillStyle = 'rgba(35,38,77,0.05)'; p.fillRect(0, 0, offA, H); p.fillRect(offA + WU * S, 0, W - offA - WU * S, H);
+      p.strokeStyle = 'rgba(35,38,77,0.25)'; p.lineWidth = 1.5; p.beginPath();
+      p.moveTo(offA, 0); p.lineTo(offA, H); p.moveTo(offA + WU * S, 0); p.lineTo(offA + WU * S, H); p.stroke();
     }
     // the company's side: a gravel strip, a site office, a lorry
     p.strokeStyle = 'rgba(35,38,77,0.22)'; p.setLineDash([3, 4]);
@@ -757,6 +766,11 @@
       const lu = laneU(k), mx = sx(lu, LOG_V()), my = sy(lu, LOG_V());
       cx.strokeStyle = `rgba(35,38,77,${0.35 + due * 0.4})`; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
       cx.beginPath(); cx.arc(mx, my, NOTE_R * S, 0, TAU); cx.stroke(); cx.setLineDash([]);
+      if (keysShown) { // its key, in the landing ring (an acorn landing covers it)
+        const key = (KEYMAP[N] || KEYMAP[5])[k], label = key === ' ' ? 'space' : key.toUpperCase();
+        cx.fillStyle = `rgba(35,38,77,${0.55 + kick * 0.45})`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.font = `800 ${Math.round((key === ' ' ? 7 : 11) * S)}px 'Shantell Sans', sans-serif`; cx.fillText(label, mx, my + 0.5);
+      }
     }
   }
   // the acorns: they fall at a steady speed down their lane (steady, so how far up one is tells you how long until it
@@ -814,14 +828,27 @@
   function start() {
     try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ }
     $('title').classList.add('hidden'); $('over').classList.add('hidden');
+    try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
     lastTreeHp = -1; newGame();
   }
   cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); tap(ev.clientX, ev.clientY); });
   // on a keyboard: A S D F G (or 1 to 5) are the logs from left to right
+  // KEYS (the user asked how PC rhythm games do it, then picked this): two hands on the home row, as in osu!mania,
+  // with the middle log on Space when there is one; the arrow keys too (StepMania's order: left, down, up, right; with
+  // 5 logs they skip the middle one); 1 to 5 still work. Each log shows its key once a keyboard is in use.
+  const KEYMAP = { 3: ['f', ' ', 'j'], 4: ['d', 'f', 'j', 'k'], 5: ['d', 'f', ' ', 'j', 'k'] };
+  const ARROWS = { 3: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 1, ArrowRight: 2 }, 4: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 }, 5: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4 } };
+  let keysShown = false; try { keysShown = matchMedia('(pointer: fine)').matches; } catch (e) { /* touch */ }
   window.addEventListener('keydown', (ev) => {
-    if (ev.repeat || !G) return;
-    let k = 'asdfg'.indexOf(ev.key.toLowerCase()); if (k < 0) k = '12345'.indexOf(ev.key);
-    if (k >= 0) { ev.preventDefault(); hitLane(k); }
+    if (!G || G.state === 'over' || !$('title').classList.contains('hidden')) return;
+    const map = KEYMAP[G.logs] || KEYMAP[5];
+    let k = map.indexOf(ev.key.toLowerCase());
+    if (k < 0) k = (ARROWS[G.logs] || ARROWS[5])[ev.key] ?? -1;
+    if (k < 0) k = '12345'.indexOf(ev.key);
+    if (k < 0 || k >= G.logs) return;
+    ev.preventDefault(); // Space must not scroll or press a button
+    keysShown = true;
+    if (!ev.repeat) hitLane(k);
   });
   startButtons();
   $('btn-go').onclick = start;
