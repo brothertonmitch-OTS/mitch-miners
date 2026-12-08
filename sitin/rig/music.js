@@ -183,7 +183,78 @@
         A: ['0 . 0 . 1 . 2 . 0 . 2 . 1 . -3 . 0 . 0 . 1 . 2 . 0 ~ ~ . -1 ~ ~ . 0 . 0 . 1 . 2 . 3 . 2 . 1 . 0 . -1 . -3 . -2 . -1 . 0 ~ ~ . 0 ~ ~ .', [0, 4, 0, 4]]
       },
       drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
-      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'triangle', leadWave: 'triangle' })
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // ---- nine more (2026-12-08; the user: "get to adding even more songs to the library"). Tunes nearly everyone can
+    // hum, in 4/4, long out of copyright; our own arrangements, written from memory. Bars are 16 sixteenths:
+    // 'x ~ ~ .' is a quarter note, 'x .' an eighth, 'x x x .' the William Tell gallop (16th, 16th, 8th).
+    // Twinkle Twinkle Little Star
+    T({ id: 'twinkle', name: 'Twinkle Twinkle', bpm: 110, key: 48, scale: MAJ, form: 'ABA',
+      parts: {
+        A: ['0 ~ ~ . 0 ~ ~ . 4 ~ ~ . 4 ~ ~ . 5 ~ ~ . 5 ~ ~ . 4 ~ ~ ~ ~ ~ ~ . 3 ~ ~ . 3 ~ ~ . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ .', [0, 3, 3, 4]],
+        B: ['4 ~ ~ . 4 ~ ~ . 3 ~ ~ . 3 ~ ~ . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ ~ ~ . 4 ~ ~ . 4 ~ ~ . 3 ~ ~ . 3 ~ ~ . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ ~ ~ .', [0, 4, 0, 4]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // Frère Jacques
+    T({ id: 'frere', name: 'Frère Jacques', bpm: 110, key: 48, scale: MAJ, form: 'AB',
+      parts: {
+        A: ['0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 0 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 0 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ ~ ~ ~ ~ .', [0, 0, 0, 0]],
+        B: ['4 . 5 . 4 . 3 . 2 ~ ~ . 0 ~ ~ . 4 . 5 . 4 . 3 . 2 ~ ~ . 0 ~ ~ . 0 ~ ~ . -3 ~ ~ . 0 ~ ~ ~ ~ ~ ~ . 0 ~ ~ . -3 ~ ~ . 0 ~ ~ ~ ~ ~ ~ .', [0, 0, 4, 4]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'square' }),
+    // William Tell Overture, the finale's gallop (Rossini)
+    T({ id: 'williamtell', name: 'William Tell', bpm: 120, key: 48, scale: MAJ, form: 'AA',
+      parts: {
+        A: ['4 4 4 . 4 4 4 . 4 4 7 . 8 . 9 . 4 4 4 . 4 4 4 . 4 4 9 . 7 . 4 . 4 4 4 . 4 4 4 . 4 4 7 . 8 . 9 . 4 4 4 . 4 4 9 . 8 . 6 . 7 ~ ~ .', [0, 0, 0, 0]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'square', leadWave: 'square' }),
+    // Mary Had a Little Lamb
+    T({ id: 'mary', name: 'Mary Had a Little Lamb', bpm: 110, key: 48, scale: MAJ, form: 'AB',
+      parts: {
+        A: ['2 ~ ~ . 1 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 ~ ~ ~ ~ ~ ~ . 1 ~ ~ . 1 ~ ~ . 1 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 4 ~ ~ . 4 ~ ~ ~ ~ ~ ~ .', [0, 0, 4, 0]],
+        B: ['2 ~ ~ . 1 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ . 1 ~ ~ . 2 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ .', [0, 0, 4, 0]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // London Bridge Is Falling Down
+    T({ id: 'london', name: 'London Bridge', bpm: 116, key: 48, scale: MAJ, form: 'AA',
+      parts: {
+        A: ['4 ~ ~ 5 4 . 3 . 2 . 3 . 4 ~ ~ . 1 . 2 . 3 ~ ~ . 2 . 3 . 4 ~ ~ . 4 ~ ~ 5 4 . 3 . 2 . 3 . 4 ~ ~ . 1 ~ ~ . 4 ~ ~ . 2 . 0 ~ ~ ~ ~ .', [0, 4, 0, 0]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'triangle', leadWave: 'square' }),
+    // Camptown Races (Stephen Foster): "doo-dah, doo-dah"
+    T({ id: 'camptown', name: 'Camptown Races', bpm: 120, key: 48, scale: MAJ, form: 'AA',
+      parts: {
+        A: ['4 . 4 . 2 . 4 . 5 . 4 . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ . 2 ~ ~ . 1 ~ ~ . 4 . 4 . 2 . 4 . 5 . 4 . 2 ~ ~ . 1 ~ ~ . 2 . 1 . 0 ~ ~ ~ ~ ~ ~ .', [0, 4, 0, 4]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'square', leadWave: 'triangle' }),
+    // Auld Lang Syne
+    T({ id: 'auldlangsyne', name: 'Auld Lang Syne', bpm: 100, key: 48, scale: MAJ, form: 'AB',
+      parts: {
+        A: ['0 ~ ~ ~ ~ ~ 0 . 0 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ ~ 0 . 1 ~ ~ . 2 ~ ~ . 0 ~ ~ ~ ~ ~ 0 . 2 ~ ~ . 4 ~ ~ . 5 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . 5 ~ ~ .', [0, 4, 0, 3]],
+        B: ['4 ~ ~ ~ ~ ~ 2 . 2 ~ ~ . 0 ~ ~ . 1 ~ ~ ~ ~ ~ 0 . 1 ~ ~ . 2 ~ ~ . 0 ~ ~ ~ ~ ~ -2 . -2 ~ ~ . -3 ~ ~ . 0 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . . . -3 .', [0, 4, 3, 0]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // Eine kleine Nachtmusik (Mozart), the opening (G major)
+    T({ id: 'nachtmusik', name: 'Eine kleine Nachtmusik', bpm: 120, key: 55, scale: MAJ, form: 'AA',
+      parts: {
+        A: ['0 ~ ~ . . . -3 . 0 ~ ~ . . . -3 . 0 . -3 . 0 . 2 . 4 ~ ~ ~ ~ ~ ~ . 3 ~ ~ . . . 1 . 3 ~ ~ . . . 1 . 3 . 1 . -1 . 1 . -3 ~ ~ ~ ~ ~ ~ .', [0, 0, 4, 4]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . o . 0 . o . 0 . o . 0 . o .', bassWave: 'triangle', leadWave: 'square' }),
+    // Old MacDonald Had a Farm, with the "moo-moo here" bit
+    T({ id: 'macdonald', name: 'Old MacDonald', bpm: 116, key: 48, scale: MAJ, form: 'ABA',
+      parts: {
+        A: ['0 ~ ~ . 0 ~ ~ . 0 ~ ~ . -3 ~ ~ . -2 ~ ~ . -2 ~ ~ . -3 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . . . -3 .', [0, 3, 4, 0]],
+        B: ['-3 . -3 . 0 ~ ~ . 0 ~ ~ . 0 ~ ~ . -3 . -3 . 0 ~ ~ . 0 ~ ~ . 0 ~ ~ . 0 . 0 . 0 ~ ~ . 0 . 0 . 0 ~ ~ . 0 . 0 . 0 . 0 . 0 ~ ~ . 0 ~ ~ .', [0, 0, 0, 0]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'square', leadWave: 'triangle' })
 
   ];
   const BOSS = [

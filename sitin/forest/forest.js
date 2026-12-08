@@ -240,18 +240,27 @@
   // beat on Expert (77 a minute on Hard at 141 bpm), while at a quick tempo the gaps kept Easy and Medium to one acorn
   // a beat. Now Medium has none, Hard one every two bars, Expert one a bar, and the gaps let eighths through from
   // Medium on (an eighth at 141 bpm is 0.21 s) and sixteenths through on Hard and Expert at the medley's tempos.
+  // RHYTHM, NOT A METRONOME (2026-12-08; the user asked to look over every song's timing and difficulty). Measured
+  // over every song: from Easy up, the fillers plugged every gap in the tune on the half beat, so all of them tapped an
+  // even stream of eighths (2 a beat, Easy to Expert alike, only faster), up to 66% of it filler, and nothing faster
+  // than an eighth anywhere but one bar of The Entertainer. Now:
+  //   fill: the filler pulse in 16ths. Easy fills a beat at a time, so the tune's own quicker notes stand out from it.
+  //   pick: a GALLOP: every this many 16ths, the 16th just before a beat gets a quick pickup acorn where the tune rests
+  //   (eighth, sixteenth, sixteenth: the "faster notes" the user asked for). Hard every other beat, Expert every beat.
+  // Doubles cut again, to one every four bars (Hard) or two (Expert).
   const LEVELS = [
-    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0 },
-    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0 },
-    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0 },
-    { name: 'Hard', grid: 1, gap: 0.15, power: 0.9, dbl: 32 },
-    { name: 'Expert', grid: 1, gap: 0.12, power: 0.85, dbl: 16 }
+    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0 },
+    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0 },
+    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0 },
+    { name: 'Hard', grid: 1, gap: 0.13, power: 0.9, dbl: 64, fill: 2, pick: 8 },
+    { name: 'Expert', grid: 1, gap: 0.1, power: 0.85, dbl: 32, fill: 2, pick: 4 }
   ];
   const LV = () => LEVELS[G.level || 0];
   const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
-  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25);
+  // (less a millisecond: a gallop's 16th could miss it by a rounding hair and drop the tune note after it)
+  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25) - 0.001;
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
-  const PULSE = () => Math.max(LV().grid, BL() * 0.5 >= LV().gap ? 2 : 4);
+  const PULSE = () => Math.max(LV().grid, LV().fill || 2, BL() * 0.5 >= LV().gap ? 2 : 4);
   // an acorn turns live this long before its note and goes GOOD after it: tapping as soon as it lights up lands about on
   // the beat (the user: "people want to tap as soon as they see a yellow circle"). An early tap still plays its note on time.
   const LEAD = () => Math.min(0.42, BL() * 0.8);
@@ -288,6 +297,9 @@
         // where the tune rests: the chord, climbing root, third, fifth, third across the logs (it used to sit on the
         // root's log, the same tap over and over)
         addNote(s, at, 'chord', gap, [0, 2, 4, 2][Math.floor(s / PULSE()) % 4]);
+      } else if (LV().pick && s % LV().pick === LV().pick - 1 && gap >= MIN_GAP() && !M.melody(s - 1) && !M.melody(s - 2)) {
+        // a gallop pickup into the next beat: a step above the chord note that beat brings, so it runs into it
+        addNote(s, at, 'chord', gap, [0, 2, 4, 2][Math.floor((s + 1) / PULSE()) % 4] + 1);
       }
     }
     for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - FALL()) n.shown = true;
