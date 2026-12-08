@@ -252,9 +252,14 @@
     { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0 },
     { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0 },
     { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0 },
-    { name: 'Hard', grid: 1, gap: 0.13, power: 0.9, dbl: 64, fill: 2, pick: 8 },
-    { name: 'Expert', grid: 1, gap: 0.1, power: 0.85, dbl: 32, fill: 2, pick: 4 }
+    { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8 },
+    { name: 'Expert', grid: 1, gap: 0.15, power: 0.85, dbl: 32, fill: 2, pick: 4 }
   ];
+  // NO TWO ACORNS UNDER 0.15 s (2026-12-08; the user, on Banana in My Pocket night 9: "The notes right next to each
+  // other are not just too hard, they are impossible"). Expert's gap was 0.1 s, so at 141 bpm a gallop put acorns
+  // 0.106 s apart, two in a row. Hard 0.16 / Expert 0.15 keep gallops only for songs slow enough to tap them (16ths
+  // 0.15 s or more: up to about 100 bpm); at the medley's Hard and Expert tempos and on Banana they drop out, and the
+  // eighths (0.21 s and up) stay.
   const LV = () => LEVELS[G.level || 0];
   const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
   // (less a millisecond: a gallop's 16th could miss it by a rounding hair and drop the tune note after it)
