@@ -127,7 +127,64 @@
       bass: '0 . . . o . . . 4 . . . o . . .', bassWave: 'triangle',
       lead: '2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ . . 1 1s 2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 5 4 3s 5 7 9 ~ 8 7 5 8 ~ ~ ~ ~ ~ . . 1 1s',
       leadB: '2 7 ~ 2 7 ~ 2 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ 7 8 8s 9 7 8 9 ~ 6 8 ~ 7 ~ ~ ~ ~ ~ ~ . . 7 ~ . . 4 ~ . . 7 ~ . . . . 1 1s',
-      leadWave: 'triangle' })
+      leadWave: 'triangle' }),
+    // ---- more well-known tunes (2026-12-07; the user: "I did one song and I had no idea what the beat was supposed
+    // to be... I want songs either well known or songs that have incredibly catchy beats"). Longer songs: parts A, B ...
+    // of 4 bars each (lead + the chord of each bar), played in the order of form, so a song is 8-16 bars, not one
+    // 4-bar loop. All long out of copyright; our own arrangements, written from memory.
+    // Ode to Joy (Beethoven's 9th)
+    T({ id: 'odetojoy', name: 'Ode to Joy', bpm: 110, key: 48, scale: MAJ, form: 'ACBC',
+      parts: {
+        A: ['2 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ . 4 ~ ~ . 3 ~ ~ . 2 ~ ~ . 1 ~ ~ . 0 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 2 ~ ~ ~ ~ . 1 . 1 ~ ~ ~ ~ ~ ~ .', [0, 4, 0, 4]],
+        C: ['2 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ . 4 ~ ~ . 3 ~ ~ . 2 ~ ~ . 1 ~ ~ . 0 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ . 0 . 0 ~ ~ ~ ~ ~ ~ .', [0, 4, 0, 0]],
+        B: ['1 ~ ~ . 1 ~ ~ . 2 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 . 3 . 2 ~ ~ . 0 ~ ~ . 1 ~ ~ . 2 . 3 . 2 ~ ~ . 1 ~ ~ . 0 ~ ~ . 1 ~ ~ . -3 ~ ~ ~ ~ ~ ~ .', [4, 0, 4, 4]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // Jingle Bells (James Lord Pierpont, 1857): the chorus
+    T({ id: 'jinglebells', name: 'Jingle Bells', bpm: 120, key: 48, scale: MAJ, form: 'ABAD',
+      parts: {
+        A: ['2 ~ ~ . 2 ~ ~ . 2 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 4 ~ ~ . 0 ~ ~ ~ ~ . 1 . 2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ .', [0, 0, 0, 0]],
+        B: ['3 ~ ~ . 3 ~ ~ . 3 ~ ~ ~ ~ . 3 . 3 ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 . 2 . 2 ~ ~ . 1 ~ ~ . 1 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ ~ ~ . 4 ~ ~ ~ ~ ~ ~ .', [3, 0, 4, 4]],
+        D: ['3 ~ ~ . 3 ~ ~ . 3 ~ ~ ~ ~ . 3 . 3 ~ ~ . 2 ~ ~ . 2 ~ ~ . 2 . 2 . 4 ~ ~ . 4 ~ ~ . 3 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . . . .', [3, 0, 4, 0]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'square' }),
+    // When the Saints Go Marching In
+    T({ id: 'saints', name: 'When the Saints', bpm: 120, key: 48, scale: MAJ, form: 'ABC',
+      parts: {
+        A: ['0 ~ ~ . 0 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . . . . . 0 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ .', [0, 0, 0, 0]],
+        B: ['. . . . 0 ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ . 2 ~ ~ . 0 ~ ~ . 2 ~ ~ . 1 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . . . . . . . . 2 ~ ~ . 2 ~ ~ . 1 ~ ~ .', [0, 0, 4, 4]],
+        C: ['0 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ . 0 ~ ~ . 2 ~ ~ . 4 ~ ~ . 4 ~ ~ . 3 ~ ~ ~ 3 ~ ~ ~ ~ ~ ~ . 2 ~ ~ . 3 ~ ~ . 4 ~ ~ . 2 ~ ~ . 0 ~ ~ . 1 ~ ~ .', [0, 0, 3, 4]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 2 . . . 4 . . . 2 . . .', bassWave: 'triangle', leadWave: 'triangle' }),
+    // Can-Can (Offenbach's Galop infernal)
+    T({ id: 'cancan', name: 'Can-Can', bpm: 120, key: 48, scale: MAJ, form: 'AB',
+      parts: {
+        A: ['0 ~ ~ ~ ~ ~ ~ . 1 . 3 . 2 . 1 . 4 ~ ~ . 4 ~ ~ . 4 . 5 . 2 . 3 . 1 ~ ~ . 1 ~ ~ . 1 . 3 . 2 . 1 . 0 . 7 . 6 . 5 . 4 . 3 . 2 . 1 .', [0, 4, 4, 0]],
+        B: ['0 ~ ~ ~ ~ ~ ~ . 1 . 3 . 2 . 1 . 4 ~ ~ . 4 ~ ~ . 4 . 5 . 2 . 3 . 1 ~ ~ . 1 ~ ~ . 1 . 3 . 2 . 1 . 0 . 4 . 1 . 2 . 0 ~ ~ ~ ~ ~ ~ .', [0, 4, 4, 0]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'square', leadWave: 'square' }),
+    // Drunken Sailor (sea shanty, D dorian): two verse lines, then the chorus
+    T({ id: 'sailor', name: 'Drunken Sailor', bpm: 120, key: 50, scale: DOR, form: 'ABCD',
+      parts: {
+        A: ['4 ~ ~ . 4 . 4 . 4 ~ ~ . 4 . 4 . 4 ~ ~ . 0 ~ ~ . 2 ~ ~ . 4 ~ ~ . 3 ~ ~ . 3 . 3 . 3 ~ ~ . 3 . 3 . 3 ~ ~ . -1 ~ ~ . 1 ~ ~ . 3 ~ ~ .', [0, 0, 6, 6]],
+        B: ['4 ~ ~ . 4 . 4 . 4 ~ ~ . 4 . 4 . 4 ~ ~ . 5 ~ ~ . 6 ~ ~ . 7 ~ ~ . 6 ~ ~ . 4 ~ ~ . 3 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ . 0 ~ ~ ~ ~ ~ ~ .', [0, 0, 6, 0]],
+        C: ['4 ~ ~ ~ ~ ~ ~ . 4 ~ ~ . 4 . 4 . 4 ~ ~ . 0 ~ ~ . 2 ~ ~ . 4 ~ ~ . 3 ~ ~ ~ ~ ~ ~ . 3 ~ ~ . 3 . 3 . 3 ~ ~ . -1 ~ ~ . 1 ~ ~ . 3 ~ ~ .', [0, 0, 6, 6]],
+        D: ['4 ~ ~ ~ ~ ~ ~ . 4 ~ ~ . 4 . 4 . 4 ~ ~ . 5 ~ ~ . 6 ~ ~ . 7 ~ ~ . 6 ~ ~ . 4 ~ ~ . 3 ~ ~ . 1 ~ ~ . 0 ~ ~ ~ ~ ~ ~ . 0 ~ ~ ~ ~ ~ ~ .', [0, 0, 6, 0]]
+      },
+      drums: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . . . 4 . . . 0 . . . 4 . . .', bassWave: 'triangle', leadWave: 'square' }),
+    // Yankee Doodle
+    T({ id: 'yankee', name: 'Yankee Doodle', bpm: 120, key: 48, scale: MAJ, form: 'AA',
+      parts: {
+        A: ['0 . 0 . 1 . 2 . 0 . 2 . 1 . -3 . 0 . 0 . 1 . 2 . 0 ~ ~ . -1 ~ ~ . 0 . 0 . 1 . 2 . 3 . 2 . 1 . 0 . -1 . -3 . -2 . -1 . 0 ~ ~ . 0 ~ ~ .', [0, 4, 0, 4]]
+      },
+      drums: { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', c: '' },
+      bass: '0 . o . 4 . o . 0 . o . 4 . o .', bassWave: 'triangle', leadWave: 'triangle' })
+
   ];
   const BOSS = [
     T({ id: 'anthem', name: 'Iron Anthem', bpm: 140, key: 52, scale: MIN, prog: [0, 0, 5, 6], boss: true,
@@ -160,7 +217,16 @@
   // a sharp or flat is stored a quarter step off its degree (deg() turns that into a semitone)
   const tok = (x) => (x === '.' ? null : x === 'o' || x === '~' ? x : /[sf]$/.test(x) ? Number(x.slice(0, -1)) + (x.endsWith('s') ? 0.25 : -0.25) : Number(x));
   const parse = (s, n) => { const a = (s || '').trim().split(/\s+/).map(tok); while (a.length < n) a.push(null); return a; };
-  [...TRACKS, ...FOLK, ...BOSS].forEach((t) => { t.bassP = parse(t.bass, 16); t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null; });
+  [...TRACKS, ...FOLK, ...BOSS].forEach((t) => {
+    t.bassP = parse(t.bass, 16);
+    if (t.parts) { // a longer song: its phrases (4 bars each) and their chords, in the order of form
+      t.phrases = [...t.form].map((c) => parse(t.parts[c][0], 64)); t.progs = [...t.form].map((c) => t.parts[c][1]);
+      t.leadP = t.phrases[0]; t.leadBP = null; t.prog = t.progs[0];
+    } else {
+      t.leadP = parse(t.lead, 64); t.leadBP = t.leadB ? parse(t.leadB, 64) : null;
+      t.phrases = t.leadBP ? [t.leadP, t.leadBP] : [t.leadP]; t.progs = t.phrases.map(() => t.prog);
+    }
+  });
 
   const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   const deg = (t, d) => {
@@ -182,6 +248,19 @@
   // one bar of count-in, and the game plays its tune note by note on the song's own grid (melody, note, stab).
   // bpm sets the tempo (0 = the track's own).
   let bpmSet = 0, solo = false, melOff = 0;
+  // a MEDLEY (forest, 2026-12-07; the user: "the beat gets so repetitive"): queue(id, plays) has the next song take
+  // over, on the same clock and tempo, once the one playing has gone round `plays` times. segOff = the step where the
+  // playing song's tune began; nextTr/nextAt = the song queued and the step it starts on. The game reads the tune ahead
+  // of time, so everything that takes a step (melody, chords, notes) asks which song that step belongs to.
+  let segOff = 0, nextTr = null, nextAt = 0;
+  const trAt = (s) => (nextTr && s >= nextAt ? nextTr : cur);
+  const offAt = (s) => (nextTr && s >= nextAt ? nextAt : segOff);
+  // the chord root (scale degree) on step s of a song with phrases (the count-in plays the first bar's)
+  function chordOf(s) {
+    const t = trAt(s); if (!t || !t.progs) return 0;
+    const i = Math.max(0, s - offAt(s));
+    return t.progs[Math.floor(i / 64) % t.progs.length][Math.floor((i % 64) / 16)];
+  }
   const BAND = 0.45; // how loud the backing band plays under the player in solo mode
   const BPM = () => bpmSet || (cur ? cur.bpm : 120);
 
@@ -268,7 +347,8 @@
     const i16 = s % 16;
     const bar = solo ? barOf(s) : Math.floor(s / 16) % 4; // in solo mode the chords follow the tune, a bar late
     const loop = Math.floor(s / 64);
-    const root = tr.key + deg(tr, tr.prog[bar]);
+    const ch = solo ? chordOf(s) : tr.prog[bar];
+    const root = tr.key + deg(tr, ch);
     const d = tr.drums;
     const at = (str) => str && str[i16] && str[i16] !== '.' ? (str[i16] === 'o' ? 0.55 : 1) : 0;
     let v;
@@ -283,14 +363,14 @@
     const sl = stepLen();
     const b = tr.bassP[i16];
     if (b !== null) {
-      const m = b === 'o' ? root : root - 12 + deg(tr, tr.prog[bar] + b) - deg(tr, tr.prog[bar]);
+      const m = b === 'o' ? root : root - 12 + deg(tr, ch + b) - deg(tr, ch);
       tone(midiHz(m), tr.bassWave, t, sl * 1.4, (tr.bassWave === 'sine' ? 0.4 : 0.22) * bv);
     }
     if (tr.arp && i16 % 2 === 0) {
-      const ch = [0, 2, 4, 7][(i16 / 2) % 4];
-      tone(midiHz(tr.key + 12 + deg(tr, tr.prog[bar] + ch)), 'triangle', t, sl * 1.3, 0.1 * bv);
+      const up = [0, 2, 4, 7][(i16 / 2) % 4];
+      tone(midiHz(tr.key + 12 + deg(tr, ch + up)), 'triangle', t, sl * 1.3, 0.1 * bv);
     }
-    if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, tr.prog[bar] + k)), 'triangle', t, sl * 15, 0.06 * bv));
+    if (tr.pad && i16 === 0) [0, 2, 4].forEach((k) => tone(midiHz(tr.key + deg(tr, ch + k)), 'triangle', t, sl * 15, 0.06 * bv));
     if (solo) return;
     const phrase = tr.leadBP && loop % 2 === 1 ? tr.leadBP : tr.leadP;
     const l = phrase[s % 64];
@@ -334,6 +414,7 @@
     }
     const play = audible();
     while (nextT < n + 0.2) { // 0.2 s ahead: a busy phone frame can hold up the timer without a gap in the song
+      if (nextTr && step >= nextAt) { cur = nextTr; segOff = nextAt; nextTr = null; lastId = cur.id; }
       if (play) { try { playStep(step, Math.max(nextT, getBus().ctx.currentTime)); } catch (e) { /* audio hiccup */ } }
       step++;
       nextT += stepLen();
@@ -341,9 +422,9 @@
   }
   const CALIB = { id: 'calib', name: 'Sync check', bpm: 100, calib: true };
   function start(kind, how) {
-    bpmSet = (how && how.bpm) || 0; solo = !!(how && how.solo); melOff = solo ? 16 : 0;
-    // kind 'forest': our songs and the old tunes; how.id picks one by name
-    const pool = kind === 'boss' ? BOSS : kind === 'forest' ? [...FOLK, ...TRACKS] : TRACKS;
+    bpmSet = (how && how.bpm) || 0; solo = !!(how && how.solo); melOff = solo ? 16 : 0; segOff = melOff; nextTr = null;
+    // kind 'forest': the well-known tunes only (our own songs weren't catchy enough to play along to); how.id picks one
+    const pool = kind === 'boss' ? BOSS : kind === 'forest' ? FOLK : TRACKS;
     const opts = pool.filter((t) => t.id !== lastId);
     const named = how && how.id && pool.find((t) => t.id === how.id);
     const tr = kind === 'calib' ? CALIB : named || opts[Math.floor(Math.random() * opts.length)];
@@ -364,28 +445,29 @@
   const stepTime = (s) => t0 + s * stepLen();
   const stepAt = (t) => (t - t0) / stepLen();
   function melody(s) {
-    const i = s - melOff;
-    if (!cur || !cur.leadP || i < 0) return null;
-    const ph = cur.leadBP && Math.floor(i / 64) % 2 === 1 ? cur.leadBP : cur.leadP;
+    const t = trAt(s), i = s - offAt(s);
+    if (!t || !t.phrases || i < 0) return null;
+    const ph = t.phrases[Math.floor(i / 64) % t.phrases.length];
     const l = ph[i % 64];
     if (typeof l !== 'number') return null;
     let hold = 0; while (hold < 15 && ph[(i + 1 + hold) % 64] === '~') hold++;
     return { l, hold, bar: Math.floor((i % 64) / 16) };
   }
   // the lowest and highest notes of the tune (scale degrees), so a game can lay its notes out like a keyboard
-  function tuneRange() {
-    if (!cur || !cur.leadP) return { lo: 0, hi: 7 };
+  function tuneRange(s) {
+    const t = s == null ? cur : trAt(s);
+    if (!t || !t.phrases) return { lo: 0, hi: 7 };
     let lo = 99, hi = -99;
-    for (const ph of [cur.leadP, cur.leadBP]) if (ph) for (const l of ph) if (typeof l === 'number') { lo = Math.min(lo, l); hi = Math.max(hi, l); }
+    for (const ph of t.phrases) for (const l of ph) if (typeof l === 'number') { lo = Math.min(lo, l); hi = Math.max(hi, l); }
     return hi < lo ? { lo: 0, hi: 7 } : { lo, hi };
   }
   // the chord's root (scale degree) on step s
-  const chordAt = (s) => (cur && cur.prog ? cur.prog[barOf(s)] : 0);
+  const chordAt = (s) => (solo ? chordOf(s) : cur && cur.prog ? cur.prog[barOf(s)] : 0);
   const barOf = (s) => (((Math.floor((s - melOff) / 16) % 4) + 4) % 4);
   // the note of the tune on step s, played ON that step (an early tap waits for it, so the song keeps its own rhythm;
   // a late one plays at once). lead = the note the circle was for: a tick right away for the finger. PERFECT adds a sparkle an octave up. Returns false when the song can't be heard.
   function note(s, perfect, lead) {
-    const m = melody(s);
+    const m = melody(s), cur = trAt(s); // the song this step belongs to (a medley may have moved on)
     if (!m || !audible()) return false;
     const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
     if (lead && t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
@@ -399,12 +481,14 @@
   }
   // a circle where the tune rests: on a beat, the band's chord on step s (root, third, fifth and the bass), short;
   // between beats, one light chord note
-  function stab(s, perfect) {
+  // arp (optional): the chord note (degrees above the root) to play between beats, so a run of them climbs the chord
+  function stab(s, perfect, arp) {
+    const cur = trAt(s);
     if (!cur || !cur.prog || !audible()) return false;
     const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
     if (t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
-    const r = cur.prog[barOf(s)], v = perfect ? 1 : 0.8;
-    if (s % 4) { tone(midiHz(cur.key + 12 + deg(cur, r + (s % 8 < 4 ? 2 : 4))), 'triangle', t, sl * 1.5, 0.09 * v); return true; }
+    const r = chordAt(s), v = perfect ? 1 : 0.8;
+    if (s % 4) { tone(midiHz(cur.key + 12 + deg(cur, r + (arp != null ? arp : s % 8 < 4 ? 2 : 4))), 'triangle', t, sl * 1.5, 0.09 * v); return true; }
     [0, 2, 4].forEach((k) => tone(midiHz(cur.key + deg(cur, r + k)), 'triangle', t, sl * 3, 0.07 * v));
     tone(midiHz(cur.key - 12 + deg(cur, r)), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, sl * 4, 0.2 * v);
     return true;
@@ -502,7 +586,7 @@
     tickLast[kind] = k;
     const at = Math.max(t0 + k * sl, getBus().ctx.currentTime + 0.002);
     const bar = barAt(k);
-    const root = cur.prog[bar];
+    const root = solo ? chordOf(k) : cur.prog[bar];
     if (kind === 'pluck') { pluckN = (pluckN + 1) % 4; tone(midiHz(cur.key + 24 + deg(cur, root + [0, 2, 4, 7][pluckN])), 'triangle', at, 0.13, 0.045); }
     else if (kind === 'block') { const f = midiHz(cur.key + 19 + deg(cur, root + (k % 2 ? 4 : 0))); tone(f, 'triangle', at, 0.07, 0.07); noise(at, 0.02, 0.04, 3000, 2); }
     else if (kind === 'thud') bongo(at, k % 4 === 2 ? 1 : 0, 0.13);
@@ -510,7 +594,7 @@
     return true;
   }
   function stop(mode) {
-    cur = null; solo = false; bpmSet = 0; melOff = 0;
+    cur = null; solo = false; bpmSet = 0; melOff = 0; segOff = 0; nextTr = null;
     fever = false;
     if (timer) { clearInterval(timer); timer = null; }
     try { MM.Audio.setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
@@ -541,6 +625,12 @@
     playing: () => !!cur,
     kind: () => (!cur ? '' : BOSS.includes(cur) ? 'boss' : cur.calib ? 'calib' : 'combat'),
     track: () => (cur ? cur.name : ''),
+    // the medley: the next song takes over once this one has gone round `plays` times; returns its first step
+    queue: (id, plays) => {
+      const t = FOLK.find((q) => q.id === id); if (!cur || !t || !cur.phrases) return -1;
+      nextTr = t; nextAt = segOff + Math.max(1, plays) * cur.phrases.length * 64; return nextAt;
+    },
+    songSteps: () => (cur && cur.phrases ? cur.phrases.length * 64 : 64),
     setFever: (on) => { fever = !!on; },
     TRACKS, BOSS, FOLK
   };

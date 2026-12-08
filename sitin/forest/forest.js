@@ -127,12 +127,22 @@
   const TEMPO = () => Math.min(124, 76 + G.wave * 6);
   // the old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come first each game in a random order,
   // then any song, ours or theirs
+  // A MEDLEY (the user: "the beat gets so repetitive"): a song used to play all day and night, its 4-8 bars round and
+  // round. Now each song plays about 16 bars and the next takes over on the same beat (M.queue), with its name shown.
+  function nextSong() {
+    if (!G.folk || !G.folk.length) { G.folk = []; try { G.folk = M.FOLK.map((t) => t.id).filter((id) => id !== G.lastSong).sort(() => Math.random() - 0.5); } catch (e) { /* none */ } }
+    return (G.lastSong = G.folk.shift());
+  }
+  function queueNext() {
+    try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
+  }
   function startDay() {
-    if (!G.folk) { G.folk = []; try { G.folk = M.FOLK.map((t) => t.id).sort(() => Math.random() - 0.5); } catch (e) { /* none */ } }
-    try { M.start('forest', { solo: true, bpm: TEMPO(), id: G.folk.shift() }); } catch (e) { /* no music */ }
+    try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ }
+    try { G.song = M.track(); } catch (e) { G.song = ''; }
+    queueNext();
     G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
-    let song = ''; try { song = M.track(); } catch (e) { /* none */ }
+    const song = G.song;
     banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? ' · tap a log as its acorn lands: you play the song' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
@@ -147,7 +157,9 @@
     // wave 1, a machine from wave 3
     // (was 50 + 90n + 10n², then 50 + 80n + 6n² when circles moved onto a keyboard line; now gentler early and
     // steeper late, like the levels: the first nights should feel easy)
-    let left = 40 + n * 50 + n * n * 14, t = 1.5; // 104, 196, 316, 464, 640...
+    // (then 40 + 50n + 14n²; from 2026-12-07 bigger early and flatter late: with more acorns and combo power the early
+    // nights were too easy, and night 8 (1336 people) beat a player on a 215 streak)
+    let left = 60 + n * 80 + n * n * 6, t = 1.5; // 146, 244, 354, 476, 610, 756, 914, 1084...
     const gap = Math.max(0.25, 1.0 - n * 0.11);
     while (left > 0) { // groups walk in together from one spot
       const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
@@ -191,22 +203,28 @@
   //   grid: circles only on these 16ths (4 = beats, 2 = half beats, 1 = any)   gap: the closest two circles get (s)
   //   power: how hard each circle hits (fewer circles, so each one knocks over more; Beginner nights were lost without)
   // Each song keeps its level for its day and night: songs 1-2 Beginner, 3-4 Easy, 5-6 Medium, 7+ Hard.
+  //   dbl: every this many 16ths, a tune acorn on the beat comes with a second one on a far log (the band's chord and
+  //   bass), both thumbs at once; 0 = never
+  // HARDER, MORE TAPS (2026-12-07; the user: "I think it can be harder and the user can tap more"): smaller gaps from
+  // Easy on, doubles from Medium, and Expert from song 9. MIN_GAP's tempo floor is a 16th (it was 0.45 of a beat, which
+  // quietly held Medium and Hard to the same density).
   const LEVELS = [
-    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.5 },
-    { name: 'Easy', grid: 2, gap: 0.3, power: 1.25 },
-    { name: 'Medium', grid: 1, gap: 0.26, power: 1.05 },
-    { name: 'Hard', grid: 1, gap: 0.2, power: 0.95 }
+    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0 },
+    { name: 'Easy', grid: 2, gap: 0.26, power: 1.05, dbl: 0 },
+    { name: 'Medium', grid: 1, gap: 0.22, power: 0.95, dbl: 16 },
+    { name: 'Hard', grid: 1, gap: 0.17, power: 0.9, dbl: 8 },
+    { name: 'Expert', grid: 1, gap: 0.14, power: 0.85, dbl: 4 }
   ];
   const LV = () => LEVELS[G.level || 0];
   const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
-  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.45);
+  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25);
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
   const PULSE = () => Math.max(LV().grid, BL() * 0.5 >= LV().gap ? 2 : 4);
   // an acorn turns live this long before its note and goes GOOD after it: tapping as soon as it lights up lands about on
   // the beat (the user: "people want to tap as soon as they see a yellow circle"). An early tap still plays its note on time.
   const LEAD = () => Math.min(0.42, BL() * 0.8);
   const isLive = (n, rt) => n.shown && !n.done && rt >= n.at - LEAD();
-  const NOTE_R = 13; // an acorn's size, world units (a little smaller between beats)
+  const NOTE_R = 15; // an acorn's size, world units (a little smaller between beats); was 13
   // ---- THE LOG XYLOPHONE (2026-12-05) ----
   // The user liked how phone rhythm games tap in fixed places ("I do like the idea of predictable locations but I want
   // to put a spin on it to make it our own") and picked this over roots, band pads and two thumbs. Before, circles
@@ -223,31 +241,45 @@
   const laneU = (k) => (k + 0.5) * LANE_W();
   const laneAt = (u) => clamp(Math.floor(u / LANE_W()), 0, G.logs - 1);
   const TOP_V = () => YARD; // where acorns start falling: the canopy line along the company's yard
-  const FALL = () => clamp(BL() * 3, 1.2, 1.9); // seconds from the top to its log: long enough to read what's coming
+  // seconds from the top to its log: long enough to read what's coming (was 3 beats, 1.2-1.9 s: the user found the
+  // incoming notes hard to see; a longer fall spreads them out, so the gaps between them show the rhythm)
+  const FALL = () => clamp(BL() * 4, 1.6, 2.2);
   function fillChart(rt) {
     const bl = BL();
     if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); }
     while (M.stepTime(G.chartStep) < rt + FALL() + bl * 2) {
       const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
       if (M.melody(s)) {
-        if (onGrid && gap >= MIN_GAP()) addNote(s, at, 'tune', gap);
+        if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0) addDouble(n); }
         else if (G.lastNote) G.lastNote.carry.push(s);
-      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) addNote(s, at, 'chord', gap);
+      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) {
+        // where the tune rests: the chord, climbing root, third, fifth, third across the logs (it used to sit on the
+        // root's log, the same tap over and over)
+        addNote(s, at, 'chord', gap, [0, 2, 4, 2][Math.floor(s / PULSE()) % 4]);
+      }
     }
     for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - FALL()) n.shown = true;
     G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
-  function addNote(s, at, kind, gap) {
+  function addNote(s, at, kind, gap, arp) {
     const m = M.melody(s);
-    const n = { s, at, kind, l: m ? m.l : null, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
+    const n = { s, at, kind, l: m ? m.l : null, arp, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
     n.lane = laneOf(n); n.u = laneU(n.lane); n.v = LOG_V();
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
+    return n;
+  }
+  // a second acorn with a tune note: the band's chord and bass, on the log farthest from it
+  function addDouble(t) {
+    const lane = t.lane < G.logs / 2 ? G.logs - 1 : 0;
+    const n = { s: t.s, at: t.at, kind: 'chord', l: null, carry: [], half: false, done: false, shown: false, lane, pair: t };
+    n.u = laneU(lane); n.v = LOG_V(); t.pair = n;
+    G.notes.push(n);
   }
   // its log, by pitch: the tune's lowest note on the left log, its highest on the right (a chord acorn: its root)
   function laneOf(n) {
-    const r = G.range || { lo: 0, hi: 7 };
+    let r = G.range || { lo: 0, hi: 7 }; try { r = M.tuneRange(n.s); } catch (e) { /* none */ } // its own song's range
     let d = n.l;
-    if (d == null) { d = M.chordAt(n.s); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; }
+    if (d == null) { d = M.chordAt(n.s) + (n.arp || 0); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; }
     const k = r.hi > r.lo ? clamp((d - r.lo) / (r.hi - r.lo), 0, 1) : 0.5;
     return clamp(Math.round(k * (G.logs - 1)), 0, G.logs - 1);
   }
@@ -363,7 +395,7 @@
     // its note of the tune (or the band's chord), on its place in the song, and the quick notes that ride along with it
     let sounded = false;
     try {
-      sounded = n.kind === 'tune' ? M.note(n.s, perfect, true) : M.stab(n.s, perfect);
+      sounded = n.kind === 'tune' ? M.note(n.s, perfect, true) : M.stab(n.s, perfect, n.arp);
       const late = M.now() - 0.03; for (const s of n.carry) if (M.stepTime(s) > late) M.note(s, perfect, false);
     } catch (e) { /* no music */ }
     if (!sounded) { try { window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } }
@@ -393,9 +425,12 @@
     G.plants.push(p); G.planted++;
   }
   // the seed lands hard: people right there go over, the rest get pushed back
+  // COMBO POWER (the user: "I got 215 in a row on wave 8 and still lost"): a streak makes every hit stronger, up to 3x
+  // the knock-downs at 100 in a row (and a bit more reach), so playing well wins
+  const COMBO = () => 1 + Math.min(G.streak, 100) / 50;
   function burst(u, v, perfect, big) {
-    const pw = LV().power;
-    const r = (big ? 34 : perfect ? 26 : 20) * Math.sqrt(pw); // at least the circle's own size (NOTE_R), so a hit lands on what you saw
+    const pw = LV().power * COMBO();
+    const r = (big ? 34 : perfect ? 26 : 20) * Math.sqrt(LV().power) * Math.min(1.5, Math.sqrt(COMBO())); // at least the circle's own size (NOTE_R), so a hit lands on what you saw
     let downs = 0; // the nearest few go over; everyone else round it gets shoved
     const hit = [];
     near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
@@ -480,6 +515,10 @@
       if (n.shown) { n.missed = true; G.lvMiss++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED }); if (G.streak) { G.streak = 0; streakUi(); } }
     }
     if (G.state === 'build' && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
+    if (G.state === 'play' || G.state === 'day') { // the medley moved on: name the new song, queue the one after
+      let song = ''; try { song = M.track(); } catch (e) { /* none */ }
+      if (song && song !== G.song) { G.song = song; banner(`♪ ${song}`, 'next song'); queueNext(); }
+    }
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(0, (G.kick[k] || 0) - dt * 7);
     for (const t of G.towers) { t.grow = Math.max(0, t.grow - dt * 3); t.hitT = Math.max(0, (t.hitT || 0) - dt * 4); }
     // waves
@@ -774,24 +813,38 @@
     }
   }
   // the acorns: they fall at a steady speed down their lane (steady, so how far up one is tells you how long until it
-  // lands), dim until they're close, then light up gold with a ring closing onto the log (closed = the beat)
+  // lands). Easier to see (the user: "it needs to be a little easier to see the incoming notes"): solid from the top
+  // (they used to start faint), bigger, a pale halo so they stand out over the crowd, a soft beam down the lane once
+  // one is close, and a bar joining two that land together.
   function drawAcorns() {
     const rt = RT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
-    // which way is up on screen, so the cap sits on top on a phone and on the right on a wide screen
+    const posV = (n) => top + (land - top) * clamp(1 - (n.at - rt) / fall, 0, 1);
+    const up = G.notes.filter((n) => n.shown && !n.done);
+    // beams: the lane lights up under an acorn about to land
+    for (const n of up) {
+      const k = (n.at - rt) / lead; if (k > 1 || k < 0) continue;
+      const [x, y, w, h] = wrect(n.u - LANE_W() * 0.3, posV(n), n.u + LANE_W() * 0.3, LOG_TOP());
+      cx.fillStyle = `rgba(255,194,74,${0.1 + (1 - k) * 0.14})`; cx.fillRect(x, y, w, h);
+    }
+    // two at once: a bar between them
+    cx.strokeStyle = '#B07A00'; cx.lineWidth = 4 * S; cx.lineCap = 'round'; cx.globalAlpha = 0.7; cx.beginPath();
+    for (const n of up) if (n.pair && n.pair.lane > n.lane && !n.pair.done) { const v = posV(n); cx.moveTo(sx(n.u, v), sy(n.u, v)); cx.lineTo(sx(n.pair.u, v), sy(n.pair.u, v)); }
+    cx.stroke(); cx.globalAlpha = 1;
+    // which way is up on screen, so the cap sits on top
     const ang = Math.atan2(sy(0, 0) - sy(0, 1), sx(0, 0) - sx(0, 1)) + Math.PI / 2;
-    for (const n of G.notes) {
-      if (!n.shown || n.done) continue;
+    for (const n of up) {
       const left = n.at - rt, p = 1 - left / fall, k = left / lead; // k: 1 when it lights up, 0 on its beat
-      const v = top + (land - top) * clamp(p, 0, 1), x = sx(n.u, v), y = sy(n.u, v);
+      const v = posV(n), x = sx(n.u, v), y = sy(n.u, v);
       const live = k <= 1, fade = k < 0 ? clamp(1 + (k * lead) / GOOD, 0, 1) : 1;
-      const r = NOTE_R * S * (n.half ? 0.82 : 1) * (live ? 1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.15 : 0.8);
+      const r = NOTE_R * S * (n.half ? 0.85 : 1) * (live ? 1 + clamp(1 - Math.abs(k) * 3, 0, 1) * 0.15 : 0.92);
       if (live && k > 0) { // the ring closing onto the log
-        cx.globalAlpha = 1; cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2;
+        cx.globalAlpha = 1; cx.strokeStyle = '#E0A21E'; cx.lineWidth = 2.5;
         cx.beginPath(); cx.arc(sx(n.u, land), sy(n.u, land), r + k * 22 * S, 0, TAU); cx.stroke();
       }
-      cx.globalAlpha = live ? fade : clamp(0.35 + p * 0.5, 0.35, 0.75);
+      cx.globalAlpha = live ? fade : clamp(0.75 + p * 0.25, 0.75, 1);
       cx.save(); cx.translate(x, y); cx.rotate(ang);
-      cx.fillStyle = live ? GOLD : '#E9D3A0'; cx.strokeStyle = INK; cx.lineWidth = 2;
+      cx.fillStyle = 'rgba(251,250,244,0.85)'; cx.beginPath(); cx.arc(0, 0, r * 1.22, 0, TAU); cx.fill(); // the halo
+      cx.fillStyle = live ? GOLD : '#E2BE7E'; cx.strokeStyle = INK; cx.lineWidth = 2;
       cx.beginPath(); cx.ellipse(0, r * 0.12, r * 0.82, r * 0.92, 0, 0, TAU); cx.fill(); cx.stroke(); // the nut
       cx.fillStyle = '#8B5A2B'; cx.beginPath(); cx.ellipse(0, -r * 0.42, r * 0.95, r * 0.5, 0, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke(); // the cap
       cx.beginPath(); cx.moveTo(0, -r * 0.9); cx.lineTo(r * 0.12, -r * 1.25); cx.stroke(); // the stalk
@@ -810,7 +863,7 @@
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);
   }
   function word(p, s, col) { G.words.push({ u: p.u, v: p.v, s, col, t: 0 }); }
-  function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · an oak at ${Math.floor(G.streak / 8) * 8 + 8}` : ''; el.classList.toggle('on', G.streak >= 3); }
+  function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); }
   let lastTreeHp = -1;
   function treeUi() {
     const hp = Math.max(0, Math.round(G.tree.hp)); if (hp === lastTreeHp) return; lastTreeHp = hp;
