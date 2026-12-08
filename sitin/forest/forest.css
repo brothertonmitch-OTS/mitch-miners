@@ -43,3 +43,42 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .card .songs button { margin: 0; padding: 4px 12px; font-size: 14px; font-weight: 600; background: #fff; border-width: 1.5px; border-radius: 11px 5px 11px 5px; }
 .card .songs button.on { background: #FFC24A; font-weight: 800; }
 .card .back { display: block; margin-top: 12px; color: #23264D; font-size: 13px; }
+
+/* SCORE, RANKS, RECORDS AND THE GROVE (2026-12-08) */
+#score { position: fixed; right: max(8px, calc(50% - 272px)); top: calc(38px + env(safe-area-inset-top)); font-weight: 800; font-size: 14px; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #FBFAF4, 0 0 3px #FBFAF4; }
+.card button.ghost { display: block; margin: 8px auto 0; padding: 5px 20px; font-size: 15px; background: #fff; }
+#results .card, #results p { text-align: center; }
+#results .card { animation: pop 0.35s ease-out; }
+.rank { margin: 6px auto 2px; width: 84px; height: 84px; line-height: 84px; border: 3px solid #23264D; border-radius: 30px 12px 30px 12px; font-size: 52px; font-weight: 800; background: #fff; animation: stamp 0.5s 0.15s cubic-bezier(.2,1.6,.5,1) both; }
+@keyframes stamp { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { transform: scale(1) rotate(-4deg); opacity: 1; } }
+.rank.rS, .recs i.rS b { background: #FFC24A; }
+.rank.rA, .recs i.rA b { background: #CFE6B8; }
+.rank.rB, .recs i.rB b { background: #DCE7F2; }
+.badge { display: inline-block; margin-top: 6px; padding: 1px 10px; border-radius: 8px; background: #23264D; color: #FFC24A; font-weight: 800; font-size: 13px; letter-spacing: 0.5px; }
+#res-p small { opacity: 0.75; }
+#res-news { line-height: 1.5; }
+/* the records under the song choice */
+.recs { width: 100%; margin-top: 4px; }
+.recs small { display: block; font-weight: 600; opacity: 0.8; }
+.recs .chips { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.recs i { font-style: normal; font-size: 10px; font-weight: 600; display: flex; flex-direction: column; align-items: center; width: 54px; }
+.recs i b { display: block; width: 26px; height: 22px; line-height: 22px; border: 1.5px solid #23264D; border-radius: 8px 4px 8px 4px; font-size: 14px; background: #fff; }
+.recs i.none b { opacity: 0.35; }
+.recs i em { font-style: normal; font-size: 9px; font-weight: 800; color: #B07A00; }
+/* the grove */
+#grove .seeds { text-align: center; font-weight: 800; font-size: 18px; margin: 6px 0 10px; }
+.ups { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.up { display: flex; align-items: center; gap: 10px; justify-content: space-between; border-bottom: 1px dashed rgba(35, 38, 77, 0.2); padding-bottom: 7px; }
+.up b { font-size: 15px; }
+.up small { display: block; font-size: 12px; opacity: 0.8; }
+.up small.next { color: #3F7A3A; opacity: 1; }
+.card .up button { margin: 0; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+.card .up button:disabled { opacity: 0.4; cursor: default; }
+.up .done { font-weight: 800; font-size: 13px; color: #3F7A3A; }
+#grove h2 { font-size: 17px; margin: 14px 0 6px; }
+.looks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.card .looks button { margin: 0; padding: 4px 10px; font-size: 13px; font-weight: 600; background: #fff; border-width: 1.5px; display: flex; flex-direction: column; align-items: center; min-width: 74px; }
+.card .looks button.on { background: #FFC24A; font-weight: 800; }
+.card .looks button:disabled { opacity: 0.55; cursor: default; }
+.looks button i { display: block; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #23264D; margin-bottom: 2px; }
+.looks button small { font-size: 9px; font-weight: 600; max-width: 80px; line-height: 1.1; }

@@ -15,6 +15,7 @@
   // M is whichever player the song choice uses: the main game's (the medley of tunes) or the recording player
   // (forest/record.js: the user's own songs). Both answer the same questions, so the rest of the game doesn't care.
   const MUSIC = window.RigMusic, REC = window.ForestRec;
+  const PG = window.ForestProgress; // ranks, records, seeds, upgrades and tree looks (forest/progress.js)
   let M = MUSIC;
   let syncOffset = 0;
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
@@ -103,7 +104,7 @@
   function songButtons() {
     const list = [{ id: 'medley', name: 'Tunes you know' }].concat(ownSongs());
     for (const row of document.querySelectorAll('.songs')) {
-      row.innerHTML = '<span>Song</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('');
+      row.innerHTML = '<span>Song</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
         const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
@@ -117,19 +118,26 @@
     try { (isRec() ? MUSIC : REC).stop('external'); } catch (e) { /* fine */ }
     try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
     M = isRec() ? REC : MUSIC;
+    const treeMax = 100 * (1 + 0.15 * PG.up('roots')); // Deep roots
     G = {
-      state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
+      state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
-      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: 3, kick: []
+      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: 3, kick: [],
+      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false
     };
-    if (startAt <= 1) { startDay(); return; }
+    scoreUi();
+    const extra = PG.up('band'); // Head start: drummers to place before the first day
+    if (startAt <= 1 && !extra) { startDay(); return; }
     G.logs = Math.min(LOGS_MAX, 3 + Math.floor((startAt - 1) / 2)); // and a log for every two nights skipped
-    G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1; G.buildT = 0;
-    $('hud-wave').textContent = `Night ${startAt}`;
-    banner(`Starting at night ${startAt}`, `place ${startAt - 1} drummer${startAt > 2 ? 's' : ''} to catch up`);
+    G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1 + extra; G.buildT = 0;
+    $('hud-wave').textContent = startAt > 1 ? `Night ${startAt}` : 'Day 1';
+    if (startAt > 1) banner(`Starting at night ${startAt}`, `place ${G.toPlace} drummer${G.toPlace > 1 ? 's' : ''} to catch up`);
+    else banner('Head start', `place ${extra} drummer${extra > 1 ? 's' : ''} before the day begins`);
     promptUi();
   }
+  // one day and night's acorns, for its rank: perfect, good, quick, missed, and its longest streak
+  const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
       row.innerHTML = '<span>Start at night</span>' + Array.from({ length: MAX_START }, (_, i) => `<button data-n="${i + 1}" class="${i + 1 === startAt ? 'on' : ''}">${i + 1}</button>`).join('');
@@ -167,7 +175,7 @@
     else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
-    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.level = levelFor(G.wave + 1);
+    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     const song = G.song;
     banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a log as its acorn lands' : ' · tap a log as its acorn lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
@@ -377,8 +385,30 @@
     const earn = (EARN.find(([a]) => acc >= a) || [0, 0])[1];
     const log = acc >= LOG_EARN && G.logs < LOGS_MAX;
     if (log) G.logs++;
-    G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 3;
-    banner(`Night ${G.wave} cleared`, `${pct}% of acorns hit` + (log ? ' · a new log!' : '') + (earn ? ` · ${earn} drummer${earn > 1 ? 's' : ''} to place` : ' · hit 65% to earn a drummer'));
+    G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 1.5;
+    // the results card: its rank, seeds and any record; drummers are placed once it is closed
+    const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
+    G.ranks.push(r.letter); G.seeds += r.seeds;
+    const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
+    $('res-h').textContent = `Night ${G.wave} cleared`;
+    $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
+    $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
+    const lv = G.lv;
+    $('res-p').innerHTML = `${LV().name} · ${Math.round(r.acc * 100)}%<br><small>${lv.p} perfect · ${lv.g} good · ${lv.q} quick · ${lv.m} missed · ${lv.best} in a row</small>`;
+    const news = [`<b>+${r.seeds} 🌰 seeds</b>`];
+    if (r.newRank) news.push(`best rank on ${r.newRank}!`);
+    if (r.newNight) news.push(`furthest night on this song!`);
+    for (const name of r.unlocked) news.push(`new tree look: <b>${name}</b>`);
+    if (log) news.push('a new log!');
+    news.push(earn ? `${earn} drummer${earn > 1 ? 's' : ''} to place` : `${pct}% hit · 65% earns a drummer`);
+    $('res-news').innerHTML = news.join('<br>');
+    G.card = true; $('results').classList.remove('hidden');
+    promptUi();
+  }
+  function closeResults() {
+    if (!G || !G.card) return;
+    G.card = false; $('results').classList.add('hidden');
+    try { document.activeElement.blur(); } catch (e) { /* fine */ }
     promptUi();
   }
   function placeTower(w) {
@@ -399,7 +429,7 @@
     promptUi();
   }
   function promptUi() {
-    const el = $('prompt'), on = G && G.state === 'build' && G.toPlace > 0;
+    const el = $('prompt'), on = G && G.state === 'build' && G.toPlace > 0 && !G.card;
     el.classList.toggle('hidden', !on);
     if (on) el.innerHTML = `Tap the map to place a drummer <b>· ${G.toPlace} left</b><small>tap a drummer you have to make it louder</small>`;
   }
@@ -421,7 +451,7 @@
     try { localStorage.setItem('sitin_sync', String(Math.round(syncOffset * 1000))); } catch (e) { /* fine */ }
   }
   function tap(x, y) {
-    if (!G || G.state === 'over') return;
+    if (!G || G.state === 'over' || G.card) return;
     const w = toWorld(x, y);
     if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
     hitLane(laneAt(w.u));
@@ -442,6 +472,9 @@
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
     G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
+    G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
+    // SCORE: 300 on the beat, 200 near it, 100 for a quick tap, times the streak's power (up to 3x)
+    G.score += (perfect ? 300 : onBeat ? 200 : 100) * COMBO();
     streakUi();
     // its note of the tune (or the band's chord), on its place in the song, and the quick notes that ride along with it
     let sounded = false;
@@ -461,7 +494,7 @@
     }
     G.fx.push({ kind: 'wave', u: n.u, v: LOG_TOP(), u1: tu, v1: tv, t: 0, life: 0.22, col: perfect ? GOLD : LEAF });
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
-    const oak = G.streak % 8 === 0;
+    const oak = G.streak % (PG.up('lucky') ? 6 : 8) === 0; // Lucky acorns: every 6
     const lvl = oak ? 3 : perfect ? 2 : 1;
     const on = G.plants.find((p) => (p.u - tu) ** 2 + (p.v - tv) ** 2 < 100);
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
@@ -563,9 +596,12 @@
     if (G.state !== 'build') fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
-      if (n.shown) { n.missed = true; G.lvMiss++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED }); if (G.streak) { G.streak = 0; streakUi(); } }
+      if (n.shown) {
+        n.missed = true; G.lvMiss++; G.lv.m++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
+        if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); } // Steady hands: halved
+      }
     }
-    if (G.state === 'build' && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
+    if (G.state === 'build' && !G.card && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
     if (G.state === 'play' || G.state === 'day') { // the medley moved on: name the new song, queue the one after
       let song = ''; try { song = M.track(); } catch (e) { /* none */ }
       if (song && song !== G.song) { G.song = song; banner(`♪ ${song}`, 'next song'); queueNext(); }
@@ -622,7 +658,9 @@
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
     G.words = G.words.filter((w) => (w.t += dt) < 0.7);
     G.tree.hitT = Math.max(0, G.tree.hitT - dt);
-    if (G.tree.hp <= 0 && G.state !== 'over') gameOver();
+    if (G.tree.hp <= 0 && G.state !== 'over') {
+      if (PG.up('wind') && !G.windUsed) secondWind(); else gameOver();
+    }
     treeUi();
   }
   function stepBodies(dt) {
@@ -633,10 +671,26 @@
     const i = G.plants.indexOf(p); if (i >= 0) G.plants.splice(i, 1);
     G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
   }
+  // SECOND WIND (an upgrade): once a game the tree springs back to 40% and everyone round it is thrown back
+  function secondWind() {
+    G.windUsed = true; G.tree.hp = G.tree.max * 0.4;
+    const o = ORIGIN();
+    for (const e of G.loggers) if (!e.dead) {
+      const du = e.u - o.u, dv = e.v - o.v, d = Math.hypot(du, dv) || 1;
+      if (d < 90) { if (e.state === 'saw' || e.state === 'chop') e.state = 'walk'; e.kx += (du / d) * 140; e.kv += (dv / d) * 140; }
+    }
+    G.fx.push({ kind: 'ring', u: o.u, v: o.v - 20, t: 0, life: 0.7, r: 90, col: GOLD });
+    banner('Second wind!', 'the tree springs back');
+  }
   function gameOver() {
     G.state = 'over'; G.tree.hp = 0; promptUi();
+    const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
     setTimeout(() => {
-      $('over-p').textContent = `Night ${G.wave}. ${G.kos} people knocked over, ${G.planted} things planted, ${G.towers.length} drummer${G.towers.length === 1 ? '' : 's'}, best streak ${G.best}.`;
+      $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : 'The tree is down';
+      $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · night ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
+        `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
+        `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '');
+      songButtons(); groveButtons();
       $('over').classList.remove('hidden');
     }, 1400);
   }
@@ -735,7 +789,7 @@
     cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * k); cx.lineJoin = 'round';
     cx.fillStyle = '#C9A27A'; cx.beginPath(); cx.moveTo(-5 * k, 6 * k); cx.lineTo(-3 * k, -26 * k); cx.lineTo(3 * k, -26 * k); cx.lineTo(5 * k, 6 * k); cx.closePath(); cx.fill(); cx.stroke();
     const blobs = [[-11, -30, 11], [10, -31, 11], [0, -40, 13], [-4, -26, 9], [6, -24, 8]];
-    cx.fillStyle = LEAF; cx.beginPath(); blobs.forEach(([a, b, r]) => { cx.moveTo((a + r) * k, b * k); cx.arc(a * k, b * k, r * k, 0, TAU); }); cx.fill(); cx.stroke();
+    cx.fillStyle = PG.leaf(); cx.beginPath(); blobs.forEach(([a, b, r]) => { cx.moveTo((a + r) * k, b * k); cx.arc(a * k, b * k, r * k, 0, TAU); }); cx.fill(); cx.stroke();
     // the platform and the protester
     cx.fillStyle = '#fff'; cx.beginPath(); cx.rect(-9 * k, -22 * k, 18 * k, 3 * k); cx.fill(); cx.stroke();
     cx.beginPath(); cx.arc(2 * k, -29 * k, 2.4 * k, 0, TAU); cx.fillStyle = '#fff'; cx.fill(); cx.stroke();
@@ -914,10 +968,15 @@
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);
   }
   function word(p, s, col) { G.words.push({ u: p.u, v: p.v, s, col, t: 0 }); }
-  function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); }
+  function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); scoreUi(); }
+  let shownScore = -1;
+  function scoreUi() {
+    const s = Math.round(G.score); if (s === shownScore) return; shownScore = s;
+    $('score').textContent = PG.fmt(s);
+  }
   let lastTreeHp = -1;
   function treeUi() {
-    const hp = Math.max(0, Math.round(G.tree.hp)); if (hp === lastTreeHp) return; lastTreeHp = hp;
+    const hp = Math.max(0, Math.round((G.tree.hp / G.tree.max) * 100)); if (hp === lastTreeHp) return; lastTreeHp = hp;
     $('tree-fill').style.width = hp + '%'; $('hud-tree').classList.toggle('low', hp < 30);
   }
 
@@ -955,9 +1014,26 @@
   function quit() {
     if (paused) letGo();
     try { M.stop('external'); } catch (e) { /* fine */ }
-    G = null; $('over').classList.add('hidden'); $('title').classList.remove('hidden');
-    startButtons(); songButtons();
+    G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden');
+    startButtons(); songButtons(); groveButtons();
   }
+  // THE GROVE: spend seeds on upgrades, pick the tree's look (forest/progress.js keeps them)
+  function groveButtons() {
+    for (const b of document.querySelectorAll('.btn-grove')) b.innerHTML = `The grove · ${PG.fmt(PG.seeds())} 🌰`;
+  }
+  function openGrove(from) {
+    $('grove').dataset.from = from;
+    $('grove-body').innerHTML = PG.groveHtml();
+    $(from).classList.add('hidden'); $('grove').classList.remove('hidden');
+  }
+  $('grove-body').onclick = (ev) => {
+    const b = ev.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.buy && PG.buy(b.dataset.buy)) { try { window.MM.Audio.SFX.pickup(); } catch (e) { /* no audio */ } }
+    if (b.dataset.look) PG.pickLook(b.dataset.look);
+    $('grove-body').innerHTML = PG.groveHtml();
+  };
+  $('btn-grove-done').onclick = () => { $('grove').classList.add('hidden'); $($('grove').dataset.from || 'title').classList.remove('hidden'); groveButtons(); };
+  for (const b of document.querySelectorAll('.btn-grove')) b.onclick = () => openGrove(b.closest('.screen').id);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause('Paused while you were away.'); });
   addEventListener('blur', () => pause('Paused while you were away.'));
   let starting = false;
@@ -977,7 +1053,7 @@
       });
       return;
     }
-    $('title').classList.add('hidden'); $('over').classList.add('hidden');
+    for (const id of ['title', 'over', 'results', 'grove']) $(id).classList.add('hidden');
     try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
     lastTreeHp = -1; newGame();
   }
@@ -994,7 +1070,8 @@
       if (paused) { ev.preventDefault(); resume(); return; }
       if (canPause()) { ev.preventDefault(); pause(); return; }
     }
-    if (paused || !G || G.state === 'over' || !$('title').classList.contains('hidden')) return;
+    if (G && G.card && !paused && (ev.key === ' ' || ev.key === 'Enter')) { ev.preventDefault(); closeResults(); return; }
+    if (paused || !G || G.state === 'over' || G.card || !$('title').classList.contains('hidden')) return;
     const map = KEYMAP[G.logs] || KEYMAP[5];
     let k = map.indexOf(ev.key.toLowerCase());
     if (k < 0) k = (ARROWS[G.logs] || ARROWS[5])[ev.key] ?? -1;
@@ -1004,7 +1081,8 @@
     keysShown = true;
     if (!ev.repeat) hitLane(k);
   });
-  startButtons(); songButtons();
+  startButtons(); songButtons(); groveButtons();
+  $('btn-next').onclick = closeResults;
   if (isRec()) REC.preload(songPick); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
   $('btn-pause').onclick = () => pause();
@@ -1020,6 +1098,7 @@
   const botPlan = new Map();
   function bot() {
     if (!G || G.state === 'over') return;
+    if (G.card) { if (Math.random() < 0.02) closeResults(); return; }
     if (G.state === 'build') { if (G.toPlace > 0 && window.FOREST_BOT_NODRUM) G.toPlace = 0; if (G.toPlace > 0 && Math.random() < 0.05) { const u = rand(30, WU - 30), v = rand(FRONT(), ORIGIN().v - 30); tap(sx(u, v), sy(u, v)); } return; }
     const rt = RT();
     for (const n of G.notes) {
@@ -1033,5 +1112,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
 })();
