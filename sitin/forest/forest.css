@@ -34,4 +34,9 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .starts span { width: 100%; }
 .card .starts button { margin: 0; padding: 2px 0; width: 30px; font-size: 15px; background: #fff; border-width: 1.5px; border-radius: 9px 4px 9px 4px; }
 .card .starts button.on { background: #FFC24A; }
+/* the song choice: one button per song, the chosen one gold */
+.songs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.songs span { width: 100%; }
+.card .songs button { margin: 0; padding: 4px 12px; font-size: 14px; font-weight: 600; background: #fff; border-width: 1.5px; border-radius: 11px 5px 11px 5px; }
+.card .songs button.on { background: #FFC24A; font-weight: 800; }
 .card .back { display: block; margin-top: 12px; color: #23264D; font-size: 13px; }

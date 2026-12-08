@@ -28,7 +28,9 @@
       <p><b>You are the band.</b> The drums keep the beat; you play the tune on the row of logs at the bottom, low notes on the left, high on the right. Acorns fall down onto the logs: tap a log as its acorn lands (anywhere in its strip counts) and its note plays.</p>
       <p>On a computer, play the logs with <b>F · Space · J</b> (then <b>D F J K</b>, and <b>D F Space J K</b> as you earn logs), or the arrow keys.</p>
       <p>By day, each hit grows the forest up that log's strip. At night the loggers come, and each hit flies up its strip at the one nearest the tree. The songs are tunes you know, one after another, a little faster each day, and the levels step up: Beginner, Easy, Medium, Hard, Expert. Two acorns joined by a bar land together: hit both. A long streak makes every hit stronger.</p>
+      <p>Or pick <b>your own song</b> below: it plays through from night to night, the acorns follow its beat, and each tap knocks its log in the song's key.</p>
       <p>Hit enough acorns and you earn <b>drummers</b> to place after each night, and at 80% <b>a new log</b> (up to 5). They stay for good.</p>
+      <div class="songs"></div>
       <div class="starts"></div>
       <button id="btn-go">Start</button>
     </div>
@@ -37,6 +39,7 @@
     <div class="card">
       <h1 id="over-h">The tree is down</h1>
       <p id="over-p"></p>
+      <div class="songs"></div>
       <div class="starts"></div>
       <button id="btn-again">Again</button>
       <a class="back" href="../">Back to the main game</a>
@@ -44,6 +47,8 @@
   </div>
   <script src="../js/audio.js"></script>
   <script src="../rig/music.js"></script>
+  <script src="songs/banana.js"></script>
+  <script src="record.js"></script>
   <script src="forest.js"></script>
 </body>
 </html>

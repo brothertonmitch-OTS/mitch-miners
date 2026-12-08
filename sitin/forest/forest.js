@@ -12,7 +12,10 @@
   const $ = (id) => document.getElementById(id);
 
   // ---- rhythm: the main game's clock (what the player hears now) ----
-  const M = window.RigMusic;
+  // M is whichever player the song choice uses: the main game's (the medley of tunes) or the recording player
+  // (forest/record.js: the user's own songs). Both answer the same questions, so the rest of the game doesn't care.
+  const MUSIC = window.RigMusic, REC = window.ForestRec;
+  let M = MUSIC;
   let syncOffset = 0;
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
   const RT = () => { try { return M.now() - M.latency() - syncOffset; } catch (e) { return performance.now() / 1000; } };
@@ -90,7 +93,30 @@
   const MAX_START = 8;
   let startAt = 1;
   try { startAt = clamp(+localStorage.getItem('forest_start') || 1, 1, MAX_START); } catch (e) { /* none */ }
+  // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
+  // the title and game-over cards. A recording plays through from night to night at its own tempo.
+  let songPick = 'medley';
+  try { songPick = localStorage.getItem('forest_song') || 'medley'; } catch (e) { /* none */ }
+  const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
+  if (songPick !== 'medley' && !ownSongs().some((q) => q.id === songPick)) songPick = 'medley';
+  const isRec = () => songPick !== 'medley';
+  function songButtons() {
+    const list = [{ id: 'medley', name: 'Tunes you know' }].concat(ownSongs());
+    for (const row of document.querySelectorAll('.songs')) {
+      row.innerHTML = '<span>Song</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('');
+      row.onclick = (ev) => {
+        const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
+        songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
+        if (isRec()) REC.load(id); // start fetching it now, so Start doesn't wait
+        songButtons();
+      };
+    }
+  }
   function newGame() {
+    // switch players: stop the other one, and start a recording from the top
+    try { (isRec() ? MUSIC : REC).stop('external'); } catch (e) { /* fine */ }
+    try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
+    M = isRec() ? REC : MUSIC;
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
@@ -137,13 +163,14 @@
     try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
   }
   function startDay() {
-    try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ }
+    if (isRec()) { try { M.start('forest', { id: songPick }); } catch (e) { /* no music */ } } // keeps playing from yesterday
+    else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
     try { G.song = M.track(); } catch (e) { G.song = ''; }
-    queueNext();
+    if (!isRec()) queueNext();
     G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     const song = G.song;
-    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? ' · tap a log as its acorn lands: you play the song' : ` · ${TEMPO()} beats a minute`}`);
+    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a log as its acorn lands' : ' · tap a log as its acorn lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
   function nextWave() {
@@ -280,6 +307,7 @@
     let r = G.range || { lo: 0, hi: 7 }; try { r = M.tuneRange(n.s); } catch (e) { /* none */ } // its own song's range
     let d = n.l;
     if (d == null) { d = M.chordAt(n.s) + (n.arp || 0); while (d < r.lo) d += 7; while (d > r.hi && d - 7 >= r.lo) d -= 7; }
+    if (M.laneFor) return M.laneFor(d, G.logs); // a recording splits its logs by how often each note comes up
     const k = r.hi > r.lo ? clamp((d - r.lo) / (r.hi - r.lo), 0, 1) : 0.5;
     return clamp(Math.round(k * (G.logs - 1)), 0, G.logs - 1);
   }
@@ -291,7 +319,8 @@
     for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
     return best && o.v - best.v > -40 ? best : null;
   }
-  if (M) M.onClockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.lastAt != null) G.lastAt += sh; };
+  const clockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.lastAt != null) G.lastAt += sh; };
+  for (const p of [MUSIC, REC]) if (p) p.onClockShift = clockShift;
 
   // ---- big trees: a fully grown sapling turns into a pine or a willow by itself (whichever there are fewer of) ----
   // (A tap-to-choose version, two circles beside the sapling, was dropped: the user found "there is no time to pick".)
@@ -878,8 +907,22 @@
     update(dt); render();
     requestAnimationFrame(frame);
   }
-  function start() {
-    try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ }
+  let starting = false;
+  function start(ev) {
+    try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ } // inside the tap, so phones allow sound
+    // the user's own song: wait for it to arrive (it is a few MB), saying so on the button
+    if (isRec() && !REC.ready(songPick)) {
+      if (starting) return;
+      starting = true;
+      const btn = ev && ev.target, label = btn && btn.textContent;
+      if (btn) btn.textContent = 'Loading the song…';
+      REC.load(songPick).then((ok) => {
+        starting = false; if (btn) btn.textContent = label;
+        if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead
+        start();
+      });
+      return;
+    }
     $('title').classList.add('hidden'); $('over').classList.add('hidden');
     try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
     lastTreeHp = -1; newGame();
@@ -903,7 +946,8 @@
     keysShown = true;
     if (!ev.repeat) hitLane(k);
   });
-  startButtons();
+  startButtons(); songButtons();
+  if (isRec()) REC.load(songPick);
   $('btn-go').onclick = start;
   $('btn-again').onclick = start;
   addEventListener('resize', resize);
