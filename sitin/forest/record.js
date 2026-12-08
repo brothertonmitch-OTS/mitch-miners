@@ -18,6 +18,7 @@
 
   let song = null, beats = [], deg = '', hit = '', buf = null, bufFor = null, loading = null;
   let loopA = 0, loopB = 0, loopLen = 0, loopK = 0; // the song repeats from beat loopA to loopB (whole bars)
+  let failT = -1e9; // when the recording last failed to start (pump waits a moment before trying again)
   let cdf = []; // per scale degree: the share of the song's notes below it (see pick)
   let started = false, src = null, srcGain = null, t0 = 0; // t0: the clock time of the recording's start
   let useCtx = false, perf0 = 0, timer = null;
@@ -90,18 +91,34 @@
   function phaseAt(t) { const b = secBeat(t - t0); const p = b % 1; return p < 0 ? p + 1 : p; }
 
   // ---- loading: fetch and decode the recording (about 3 MB), once ----
+  // Decoded on an OFFLINE context of its own, never the game's live one (2026-12-08: on an iPhone the song never
+  // played). Decoding on the live context made it before any tap, so it sat asleep; the first tap then found it "would
+  // not wake" and js/audio.js rebuilt it, closing the context the song was decoded on. An offline context needs no tap,
+  // and the buffer it makes plays on whatever live context there is, rebuilt or not.
+  const diary = (m) => { try { audio().note('song: ' + m); } catch (e) { /* no diary */ } };
+  let why = ''; // the last reason the song couldn't load or play, for the game to show
+  function decode(ab) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OAC) return Promise.reject(new Error('no offline audio'));
+    const oc = new OAC(2, 1, 44100);
+    return new Promise((res, rej) => {
+      const pr = oc.decodeAudioData(ab, res, rej); // older Safari: callbacks only
+      if (pr && pr.then) pr.then(res, rej);
+    });
+  }
   function load(id) {
     const s = pick(id); if (!s) return Promise.resolve(false);
     if (buf && bufFor === s) return Promise.resolve(true);
     if (loading && loading.for === s) return loading.p;
+    diary('loading');
     const p = fetch(new URL(s.src, BASE).href)
-      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-      .then((ab) => new Promise((res, rej) => {
-        const b = bus(); if (!b) { rej(new Error('no audio')); return; }
-        const pr = b.ctx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); // older Safari: callbacks only
-      }))
-      .then((decoded) => { if (song === s) { buf = decoded; bufFor = s; } return true; })
-      .catch(() => false);
+      .then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); })
+      .then(decode)
+      .then((decoded) => {
+        if (song === s) { buf = decoded; bufFor = s; }
+        diary('ready, ' + Math.round(decoded.duration) + ' s'); why = ''; return true;
+      })
+      .catch((e) => { why = (e && e.message) || 'could not load'; diary('failed: ' + why); loading = null; return false; });
     loading = { for: s, p };
     return p;
   }
@@ -119,7 +136,8 @@
     const when = Math.max(c.currentTime + 0.03, t0); // the song's top may still be ahead (a fresh start)
     let off = when - t0;
     if (off >= beats[loopB]) off = beats[loopA] + ((off - beats[loopA]) % loopLen);
-    src.start(when, off);
+    try { src.start(when, off); } catch (e) { why = 'could not play: ' + e.message; diary(why); src = null; failT = performance.now(); return false; }
+    diary('playing at ' + Math.round(off) + ' s (audio ' + c.state + ')');
     return true;
   }
   function silence(fade) {
@@ -150,7 +168,7 @@
     const ok = running() && buf && bufFor === song;
     if (ok && !useCtx) setClock(true);
     else if (!ok && useCtx) { silence(0); setClock(false); }
-    else if (ok && useCtx && !src) sound();
+    else if (ok && useCtx && !src && performance.now() - failT > 2000) sound();
     if (!running()) { try { audio().resume(); } catch (e) { /* needs a tap */ } }
   }
   // a fresh audio context (js/audio.js health check): carry on in wall time from where the old one was, until pump
@@ -243,6 +261,8 @@
     load, start, stop, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt,
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,
+    status: () => ({ loaded: !!buf, sounding: !!src, clock: useCtx ? 'audio' : 'wall', why }),
+    why: () => why,
     track: () => (started && song ? song.name : ''),
     ready: (id) => { const s = SONGS().find((q) => q.id === id); return !!(s && buf && bufFor === s); },
     queue: () => -1, // no medley: one recording

@@ -728,7 +728,9 @@ window.MM = window.MM || {};
     health: () => health,
     // the pause screen's "Restart sound" button: a fresh audio context now (it runs inside the tap)
     rebuild(why) { health.lastFix = 0; rebuild(why || 'button'); },
-    log: () => audioLog.slice()
+    log: () => audioLog.slice(),
+    // other players write their own lines in the diary (the forest's recording player)
+    note: (msg) => alog(msg)
   };
 
   // ---- iPhone audio health (Tree's Company, 2026-12-04: "the sound still cuts off on iPhones a lot").

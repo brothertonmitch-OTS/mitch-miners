@@ -918,8 +918,9 @@
       if (btn) btn.textContent = 'Loading the song…';
       REC.load(songPick).then((ok) => {
         starting = false; if (btn) btn.textContent = label;
-        if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead
+        if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead, and say why
         start();
+        if (!ok) setTimeout(() => banner("Your song didn't load", `${REC.why() || 'no connection?'} · playing the tunes you know`), 2400);
       });
       return;
     }
