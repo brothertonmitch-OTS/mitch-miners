@@ -664,7 +664,18 @@
     else if (kind === 'tap') noise(at, 0.03, 0.05, 2400, 1.2);
     return true;
   }
+  // a PAUSE (the forest, 2026-12-08): stop scheduling and let the clock stand. On the audio clock, js/audio.js's hold
+  // suspends the context, which stops its time; on wall time, the time held is taken off when it lets go.
+  let heldAt = 0;
+  function hold(on) {
+    if (on) { if (heldAt) return; heldAt = performance.now() / 1000; if (timer) { clearInterval(timer); timer = null; } return; }
+    if (!heldAt) return;
+    if (!useCtx) perf0 += performance.now() / 1000 - heldAt;
+    heldAt = 0; seenCt = -1; probeCt = -1; wakeT = performance.now();
+    if (cur && !timer) { timer = setInterval(pump, 25); pump(); }
+  }
   function stop(mode) {
+    heldAt = 0;
     cur = null; solo = false; bpmSet = 0; melOff = 0; segOff = 0; nextTr = null;
     fever = false;
     if (timer) { clearInterval(timer); timer = null; }
@@ -688,7 +699,7 @@
     return Math.max(0, Math.min(0.5, (c.outputLatency || 0) + (c.baseLatency || 0)));
   }
   window.RigMusic = {
-    start, stop, toBeat, phase, phaseAt, latency, chime, hit, melody, note, stab, stepTime, stepAt, tuneRange, chordAt, fill, block, cheer, tick,
+    start, stop, hold, toBeat, phase, phaseAt, latency, chime, hit, melody, note, stab, stepTime, stepAt, tuneRange, chordAt, fill, block, cheer, tick,
     now: () => now(),
     beatLen: () => 60 / BPM(),
     stepLen: () => stepLen(),

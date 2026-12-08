@@ -920,10 +920,41 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (window.FOREST_BOT) bot();
-    update(dt); render();
+    if (!paused) { if (window.FOREST_BOT) bot(); update(dt); }
+    render();
     requestAnimationFrame(frame);
   }
+  // PAUSE (2026-12-08; the user: "Need a pause button and... it keeps playing even when I switch out of the browser").
+  // Everything stops: the song's clock (RigMusic / ForestRec hold) and the audio itself (MM.Audio.hold suspends it,
+  // and keeps the phone-audio health check from waking it under the pause screen), so the acorns, the loggers and the
+  // music wait together and carry on exactly where they were. Leaving the page or the window pauses too; coming back
+  // waits for Resume (a tap, which phones need to start sound again).
+  let paused = false;
+  const canPause = () => !!G && G.state !== 'over' && !paused && $('title').classList.contains('hidden');
+  function pause(why) {
+    if (!canPause()) return;
+    paused = true;
+    try { M.hold(true); } catch (e) { /* no music */ }
+    try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
+    $('paused-p').textContent = why || 'The acorns, the loggers and the song all wait for you.';
+    $('paused').classList.remove('hidden');
+  }
+  function letGo() {
+    try { window.MM.Audio.hold(false); } catch (e) { /* no audio */ } // first: inside the tap, so phones allow it
+    try { M.hold(false); } catch (e) { /* no music */ }
+    paused = false; last = performance.now();
+    $('paused').classList.add('hidden');
+    try { document.activeElement.blur(); } catch (e) { /* fine */ }
+  }
+  function resume() { if (paused) letGo(); }
+  function quit() {
+    if (paused) letGo();
+    try { M.stop('external'); } catch (e) { /* fine */ }
+    G = null; $('over').classList.add('hidden'); $('title').classList.remove('hidden');
+    startButtons(); songButtons();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause('Paused while you were away.'); });
+  addEventListener('blur', () => pause('Paused while you were away.'));
   let starting = false;
   function start(ev) {
     try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ } // inside the tap, so phones allow sound
@@ -954,7 +985,11 @@
   const ARROWS = { 3: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 1, ArrowRight: 2 }, 4: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 }, 5: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4 } };
   let keysShown = false; try { keysShown = matchMedia('(pointer: fine)').matches; } catch (e) { /* touch */ }
   window.addEventListener('keydown', (ev) => {
-    if (!G || G.state === 'over' || !$('title').classList.contains('hidden')) return;
+    if (ev.key === 'Escape' || ev.key === 'p' || ev.key === 'P' || (paused && (ev.key === ' ' || ev.key === 'Enter'))) {
+      if (paused) { ev.preventDefault(); resume(); return; }
+      if (canPause()) { ev.preventDefault(); pause(); return; }
+    }
+    if (paused || !G || G.state === 'over' || !$('title').classList.contains('hidden')) return;
     const map = KEYMAP[G.logs] || KEYMAP[5];
     let k = map.indexOf(ev.key.toLowerCase());
     if (k < 0) k = (ARROWS[G.logs] || ARROWS[5])[ev.key] ?? -1;
@@ -967,6 +1002,9 @@
   startButtons(); songButtons();
   if (isRec()) REC.preload(songPick); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
+  $('btn-pause').onclick = () => pause();
+  $('btn-resume').onclick = resume;
+  $('btn-quit').onclick = (ev) => { ev.preventDefault(); quit(); };
   $('btn-again').onclick = start;
   addEventListener('resize', resize);
   resize();
@@ -990,5 +1028,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
+  window.FOREST = { get G() { return G; }, pause, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
 })();

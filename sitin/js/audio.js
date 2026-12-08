@@ -77,6 +77,10 @@ window.MM = window.MM || {};
     try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not offered */ }
   }
   playbackSession();
+  // HELD (2026-12-08, the forest's pause): the game suspends the audio on purpose, which freezes its clock and every
+  // scheduled sound. While held, nothing here wakes it (taps, coming back to the page, the health check), or the music
+  // would carry on under the pause screen; hold(false), from the Resume tap, wakes it.
+  let held = false;
   function ensureCtx() {
     playbackSession();
     if (!ctx) {
@@ -143,7 +147,7 @@ window.MM = window.MM || {};
       applyVolumes();
       try { alog('new audio (' + ctx.state + ')'); const c0 = ctx; ctx.addEventListener('statechange', () => { if (c0 === ctx) alog('audio ' + c0.state); }); } catch (e) { /* old browser */ }
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' && !held) {
       ctx.resume().catch(() => {});
     }
     return ctx;
@@ -680,7 +684,16 @@ window.MM = window.MM || {};
     getTrackOverride: () => trackOverride,
     setSfxMix(k) { sfxMix = Math.max(0, Math.min(1, Number(k) || 0)); applyVolumes(); },
     // phones suspend or interrupt audio (calls, app switches, first load): wake it on the next touch
-    resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+    resume() { if (ctx && !held && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+    // hold the audio still (a pause) or let it go again (call that from a tap, so phones allow it)
+    hold(on) {
+      held = !!on;
+      if (!ctx) return;
+      Object.assign(health, { frozen: 0, quiet: 0, sleepSince: 0, lastCt: -1 });
+      alog(held ? 'held (paused)' : 'released');
+      try { if (held) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); } catch (e) { /* old browser */ }
+    },
+    held: () => held,
     setSfxVolume(v) {
       sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
       if (sfxVolume > 0) sfxEnabled = true;
@@ -750,6 +763,7 @@ window.MM = window.MM || {};
   const health = { state: '', moving: false, level: 0, frozen: 0, quiet: 0, broken: '', rebuilds: 0, sleepSince: 0, lastCt: -1, lastFix: 0 };
   let meterBuf = null;
   function checkHealth() {
+    if (held) { health.frozen = 0; health.quiet = 0; health.lastCt = -1; health.sleepSince = 0; return; }
     if (!ctx || document.hidden) { health.frozen = 0; health.quiet = 0; health.lastCt = -1; return; }
     const ct = ctx.currentTime;
     health.state = ctx.state;
@@ -790,7 +804,7 @@ window.MM = window.MM || {};
     rebuildFns.forEach((fn) => { try { fn(); } catch (e) { /* a listener failed */ } });
   }
   const wake = (ev) => {
-    if (!ctx) return;
+    if (!ctx || held) return;
     if (health.broken) { rebuild(health.broken); return; }
     if (ctx.state !== 'running') {
       // still asleep 1.5 s after the touches started: resuming isn't working, so start a fresh one

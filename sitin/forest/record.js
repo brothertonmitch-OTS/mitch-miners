@@ -175,6 +175,7 @@
   // every so often: follow the audio as it wakes, sleeps or is rebuilt (iPhones suspend it; see js/audio.js)
   function pump() {
     if (!started) return;
+    if (performance.now() - releasedT < 600) return; // just let go of a pause: give the audio a moment to wake
     if (useCtx) { seenCt = now(); seenPerf = performance.now() / 1000; }
     const c = liveCtx();
     const ok = running() && buf && bufFor === song && bufCtx === c;
@@ -206,7 +207,18 @@
     if (!timer) timer = setInterval(pump, 100);
     return song;
   }
+  // a PAUSE (2026-12-08): stop following the audio and let the clock stand (js/audio.js's hold suspends the audio
+  // context, which stops its time and the recording with it; on wall time, the time held is taken off on release)
+  let heldAt = 0, releasedT = -1e9;
+  function hold(on) {
+    if (on) { if (heldAt) return; heldAt = performance.now() / 1000; if (timer) { clearInterval(timer); timer = null; } return; }
+    if (!heldAt) return;
+    if (!useCtx) perf0 += performance.now() / 1000 - heldAt;
+    heldAt = 0; releasedT = performance.now(); seenCt = now(); seenPerf = performance.now() / 1000;
+    if (started && !timer) timer = setInterval(pump, 100);
+  }
   function stop(mode) {
+    heldAt = 0;
     started = false; silence(0.4);
     if (timer) { clearInterval(timer); timer = null; }
     try { audio().setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
@@ -271,7 +283,7 @@
   }
 
   const api = {
-    load, start, stop, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt,
+    load, start, stop, hold, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt,
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,
     status: () => ({ loaded: !!buf, sounding: !!src, clock: useCtx ? 'audio' : 'wall', why }),

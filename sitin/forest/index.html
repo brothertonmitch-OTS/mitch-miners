@@ -15,6 +15,7 @@
   <canvas id="c"></canvas>
   <div id="hud">
     <div id="hud-wave" class="tag">Wave 1</div>
+    <button id="btn-pause" class="tag" aria-label="Pause" title="Pause (Esc)">❚❚</button>
     <div id="hud-tree" class="tag"><span>Tree</span><i><b id="tree-fill"></b></i></div>
   </div>
   <div id="streak"></div>
@@ -33,6 +34,14 @@
       <div class="songs"></div>
       <div class="starts"></div>
       <button id="btn-go">Start</button>
+    </div>
+  </div>
+  <div id="paused" class="screen hidden">
+    <div class="card">
+      <h1>Paused</h1>
+      <p id="paused-p"></p>
+      <button id="btn-resume">Resume</button>
+      <a class="back" href="#" id="btn-quit">Quit to the title</a>
     </div>
   </div>
   <div id="over" class="screen hidden">
