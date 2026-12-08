@@ -409,6 +409,189 @@
     o.connect(g); g.connect(outNode()); o.start(t); o.stop(t + 0.16);
   }
 
+  // ---- THE FOREST BAND (2026-12-08; the user asked for better-sounding built-in tunes). Only the forest's tunes (FOLK,
+  // played in solo mode) use it; the main game's tracks sound as before. Each tune has a STYLE: its drums (with a fill
+  // at the end of every phrase and a cymbal at the start), a bass line that walks into the next chord, and the band's
+  // chords played the way that style plays them (oom-pah, strummed, broken, held). The tune itself (the player's notes)
+  // gets a real instrument per style instead of a bare square wave, and everything sits in a little room (reverb).
+  //   comp: 16 steps: x = a short chord, h = a chord held to the next one, a = one note of the broken chord, . = rest
+  //   bass: as a track's bass (scale steps above the chord root, o = an octave up), held for `bassLen` 16ths
+  //   fill: the snare in the last bar of each 4-bar phrase (o = soft)
+  const STYLES = {
+    march: { k: 'x.......x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.', fill: '....x.......xxxx', comp: 'x...x...x...x...', bass: '0 . . . 4 . . . 0 . . . 4 . . .', walk: true,
+      lead: 'brass', chords: 'keys', bassV: 'tuba', bassLen: 3 },
+    oompah: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.', fill: '....x...x.x.xxxx', comp: '....x.......x...', bass: '0 . . . . . . . 4 . . . . . . .', walk: true,
+      lead: 'reed', chords: 'keys', bassV: 'tuba', bassLen: 3 },
+    gallop: { k: 'x...x...x...x...', s: '....x.......x...', h: 'xxxxxxxxxxxxxxxx', fill: '....x...xxxxxxxx', comp: '..x...x...x...x.', bass: '0 . 4 . 0 . 4 . 0 . 4 . 0 . 4 .', walk: true,
+      lead: 'brass', chords: 'keys', bassV: 'pluck', bassLen: 2 },
+    pop: { k: 'x.....x.x.......', s: '....x.......x...', h: 'x.x.x.x.x.x.x.xo', fill: '....x.......x.xx', comp: 'h.....x...x.....', bass: '0 . . 0 . . 4 . 0 . . 0 . . 4 .', walk: true,
+      lead: 'keys', chords: 'strum', bassV: 'round', bassLen: 2 },
+    lullaby: { k: 'o.......o.......', s: '', r: '....x.......x...', sh: 'x.x.x.x.x.x.x.x.', fill: '', comp: 'a.a.a.a.a.a.a.a.', bass: '0 . . . . . . . 4 . . . . . . .', walk: false,
+      lead: 'bell', chords: 'harp', bassV: 'round', bassLen: 7 },
+    rag: { k: 'x.......x.......', s: '....o.......o...', h: '..x...x...x...x.', fill: '....o.......xoxx', comp: '....x.......x...', bass: '0 . . . . . . . 4 . . . . . . .', walk: true,
+      lead: 'keys', chords: 'keys', bassV: 'round', bassLen: 3 },
+    spooky: { k: 'x.......x..x....', s: '', r: '....x.......x...', h: '', sh: 'x.x.x.x.x.x.x.x.', fill: '....x...x.x.x.xx', comp: 'x...x...x...x...', bass: '0 . 0 . 0 . 0 . 0 . 0 . 0 . 0 .', walk: false,
+      lead: 'pluck', chords: 'pizz', bassV: 'pluck', bassLen: 1 },
+    classical: { k: 'o.......o.......', s: '', r: '', h: '', sh: 'x.x.x.x.x.x.x.x.', fill: '', comp: 'a.a.a.a.a.a.a.a.', bass: '0 . . . 4 . . . 0 . . . 4 . . .', walk: false,
+      lead: 'flute', chords: 'alberti', bassV: 'round', bassLen: 3 }
+  };
+  const STYLE_OF = {
+    korobeiniki: 'oompah', mountainking: 'spooky', entertainer: 'rag', odetojoy: 'pop', jinglebells: 'gallop', saints: 'march', cancan: 'gallop',
+    sailor: 'oompah', yankee: 'march', twinkle: 'lullaby', frere: 'pop', williamtell: 'gallop', mary: 'pop', london: 'pop', camptown: 'oompah',
+    auldlangsyne: 'lullaby', nachtmusik: 'classical', macdonald: 'oompah'
+  };
+  const styleOf = (tr) => (solo && tr && STYLES[STYLE_OF[tr.id]]) || null;
+  // a small room: a decaying noise impulse, shared by everything sent to it
+  let room = null;
+  function roomSend() {
+    const c = bus.ctx;
+    if (room && room.context === c) return room;
+    const len = Math.floor(c.sampleRate * 1.4), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    const wet = c.createGain(); wet.gain.value = 0.22;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280; // no boomy bass in the room
+    room = c.createGain(); room.connect(hp); hp.connect(conv); conv.connect(wet); wet.connect(outNode());
+    return room;
+  }
+  // one voice of an instrument: an oscillator through a filter and an envelope, optionally into the room
+  function voice(t, f, o) {
+    const c = bus.ctx, osc = c.createOscillator(), g = c.createGain();
+    osc.type = o.wave || 'sine'; osc.frequency.setValueAtTime(f, t);
+    if (o.det) osc.detune.setValueAtTime(o.det, t);
+    let head = osc;
+    if (o.lp) {
+      const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = o.q || 0.7;
+      fl.frequency.setValueAtTime(o.lp, t);
+      if (o.lpTo) fl.frequency.exponentialRampToValueAtTime(o.lpTo, t + (o.lpT || 0.25));
+      osc.connect(fl); head = fl;
+    }
+    if (o.vib) { // vibrato that fades in on long notes
+      const lfo = c.createOscillator(), lg = c.createGain();
+      lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * o.vib, t + Math.min(0.35, o.dur * 0.6));
+      lfo.connect(lg); lg.connect(osc.frequency); lfo.start(t); lfo.stop(t + o.dur + 0.05);
+    }
+    const a = o.a || 0.006, v = o.v;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a);
+    if (o.sus != null) g.gain.setTargetAtTime(v * o.sus, t + a, o.dec || 0.1); // decay to a sustain level
+    g.gain.setTargetAtTime(0.0001, t + Math.max(a, o.dur), o.rel || 0.06); // release
+    head.connect(g); g.connect(outNode());
+    if (o.room) { const s = c.createGain(); s.gain.value = o.room; g.connect(s); s.connect(roomSend()); }
+    osc.start(t); osc.stop(t + o.dur + (o.rel || 0.06) * 6 + 0.05);
+  }
+  // the instruments, each a few voices: f = pitch, dur = how long it is held, v = loudness
+  const INSTR = {
+    // the player's tune
+    keys: (t, f, dur, v) => { // an electric piano: a round tone with a bright bell on top that dies away fast
+      voice(t, f, { wave: 'sine', v: v * 0.9, dur, sus: 0.35, dec: 0.35, rel: 0.12, room: 0.6 });
+      voice(t, f * 2, { wave: 'sine', v: v * 0.25, dur: 0.15, sus: 0.1, dec: 0.06, rel: 0.08, room: 0.6 });
+      voice(t, f, { wave: 'triangle', v: v * 0.3, dur, sus: 0.3, dec: 0.3, rel: 0.12, det: 6 });
+    },
+    bell: (t, f, dur, v) => { // a glockenspiel / music box
+      voice(t, f, { wave: 'sine', v: v * 0.85, dur: Math.max(dur, 0.5), sus: 0.0001, dec: 0.45, rel: 0.3, room: 0.9 });
+      voice(t, f * 2.76, { wave: 'sine', v: v * 0.2, dur: 0.2, sus: 0.0001, dec: 0.08, rel: 0.1, room: 0.9 });
+      voice(t, f * 4, { wave: 'sine', v: v * 0.08, dur: 0.1, sus: 0.0001, dec: 0.04, rel: 0.05 });
+    },
+    brass: (t, f, dur, v) => { // a soft trumpet: a sawtooth whose filter opens as it blows
+      voice(t, f, { wave: 'sawtooth', v: v * 0.55, dur, a: 0.02, sus: 0.8, dec: 0.15, rel: 0.07, lp: 700, lpTo: 2600, lpT: 0.08, vib: 0.006, room: 0.45 });
+      voice(t, f, { wave: 'triangle', v: v * 0.35, dur, a: 0.02, sus: 0.8, dec: 0.15, rel: 0.07, det: -7 });
+    },
+    reed: (t, f, dur, v) => { // an accordion: two reeds a little out of tune with each other
+      voice(t, f, { wave: 'square', v: v * 0.32, dur, a: 0.015, sus: 0.85, dec: 0.2, rel: 0.06, lp: 1500, det: 7, room: 0.4 });
+      voice(t, f, { wave: 'square', v: v * 0.32, dur, a: 0.015, sus: 0.85, dec: 0.2, rel: 0.06, lp: 1500, det: -7 });
+      voice(t, f / 2, { wave: 'triangle', v: v * 0.25, dur, a: 0.015, sus: 0.85, dec: 0.2, rel: 0.06 });
+    },
+    pluck: (t, f, dur, v) => { // a plucked string: bright at first, then mellow
+      voice(t, f, { wave: 'sawtooth', v: v * 0.6, dur: Math.min(dur, 0.6), sus: 0.0001, dec: 0.3, rel: 0.15, lp: 3800, lpTo: 500, lpT: 0.35, room: 0.5 });
+      voice(t, f, { wave: 'triangle', v: v * 0.4, dur: Math.min(dur, 0.6), sus: 0.0001, dec: 0.35, rel: 0.15 });
+    },
+    flute: (t, f, dur, v) => { // breathy, with vibrato on long notes
+      voice(t, f, { wave: 'sine', v: v * 0.85, dur, a: 0.04, sus: 0.85, dec: 0.2, rel: 0.08, vib: 0.008, room: 0.7 });
+      voice(t, f * 2, { wave: 'triangle', v: v * 0.12, dur, a: 0.05, sus: 0.7, dec: 0.2, rel: 0.08 });
+      noise(t, 0.08, v * 0.12, Math.min(9000, f * 3), 1.2); // the breath
+    }
+  };
+  // the band's chords (notes: MIDI numbers)
+  const CHORDS = {
+    keys: (t, notes, dur, v) => notes.forEach((m) => voice(t, midiHz(m), { wave: 'triangle', v, dur, sus: 0.4, dec: 0.25, rel: 0.08, lp: 2200, room: 0.5 })),
+    strum: (t, notes, dur, v) => notes.forEach((m, i) => { // a guitar strum: the strings a moment apart
+      voice(t + i * 0.014, midiHz(m), { wave: 'sawtooth', v: v * 0.7, dur, sus: 0.25, dec: 0.4, rel: 0.12, lp: 2400, lpTo: 700, lpT: 0.5, room: 0.5 });
+    }),
+    harp: (t, notes, dur, v) => voice(t, midiHz(notes[0]), { wave: 'triangle', v: v * 1.3, dur: Math.max(dur, 0.4), sus: 0.0001, dec: 0.5, rel: 0.3, room: 1 }),
+    pizz: (t, notes, dur, v) => notes.forEach((m) => voice(t, midiHz(m), { wave: 'sawtooth', v: v * 0.6, dur: 0.12, sus: 0.0001, dec: 0.07, rel: 0.05, lp: 1800, lpTo: 400, lpT: 0.1, room: 0.6 }))
+  };
+  const BASS = {
+    tuba: (t, f, dur, v) => { voice(t, f, { wave: 'square', v: v * 0.55, dur, a: 0.015, sus: 0.6, dec: 0.12, rel: 0.05, lp: 420 }); voice(t, f, { wave: 'sine', v: v * 0.6, dur, a: 0.01, sus: 0.6, dec: 0.12, rel: 0.05 }); },
+    round: (t, f, dur, v) => { voice(t, f, { wave: 'triangle', v: v * 0.8, dur, sus: 0.5, dec: 0.3, rel: 0.06, lp: 900 }); voice(t, f / 2, { wave: 'sine', v: v * 0.5, dur, sus: 0.5, dec: 0.3, rel: 0.06 }); },
+    pluck: (t, f, dur, v) => { voice(t, f, { wave: 'sawtooth', v: v * 0.6, dur, sus: 0.2, dec: 0.12, rel: 0.05, lp: 1400, lpTo: 300, lpT: 0.15 }); voice(t, f, { wave: 'sine', v: v * 0.6, dur, sus: 0.3, dec: 0.15, rel: 0.05 }); }
+  };
+  // better drums (forest only)
+  function hiss(t, dur, vol, hp, room) {
+    const c = bus.ctx;
+    if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noiseBuf; s.loop = dur > 0.45; f.type = 'highpass'; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(outNode());
+    if (room) { const r = c.createGain(); r.gain.value = room; g.connect(r); r.connect(roomSend()); }
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+  const DRUMS = {
+    kick: (t, v) => { kick(t, 0.62 * v); hiss(t, 0.012, 0.12 * v, 3000); },
+    snare: (t, v) => { hiss(t, 0.14, 0.2 * v, 1400, 0.5); voice(t, 190, { wave: 'triangle', v: 0.2 * v, dur: 0.05, sus: 0.0001, dec: 0.03, rel: 0.03 }); },
+    rim: (t, v) => { voice(t, 1700, { wave: 'square', v: 0.035 * v, dur: 0.02, sus: 0.0001, dec: 0.01, rel: 0.01, lp: 3000 }); hiss(t, 0.02, 0.07 * v, 2500, 0.6); },
+    hat: (t, v) => hiss(t, 0.035, 0.07 * v, 7500),
+    open: (t, v) => hiss(t, 0.22, 0.06 * v, 7000),
+    shaker: (t, v) => hiss(t, 0.05, 0.045 * v, 5500),
+    crash: (t, v) => hiss(t, 1.3, 0.07 * v, 5000, 0.6)
+  };
+  // a chord's notes near the middle of the keyboard (so changing chord doesn't jump around): root, third, fifth
+  function voicing(tr, ch, base) {
+    return [0, 2, 4].map((k) => { let m = tr.key + deg(tr, ch + k); while (m < base) m += 12; while (m >= base + 12) m -= 12; return m; }).sort((a, b) => a - b);
+  }
+  // MIX: the band sits well under the tune you play (measured: band alone about 6 dB under band + player)
+  const BAND_MIX = 0.55;
+  function playBand(tr, st, s, t) {
+    const i16 = s % 16, sl = stepLen(), bv = BAND * BAND_MIX;
+    const ph = Math.max(0, s - offAt(s)), barInPh = Math.floor((ph % 64) / 16);
+    const ch = chordOf(s), nextCh = chordOf(s + (16 - i16));
+    const at = (str, i) => (str && str[i] && str[i] !== '.' ? (str[i] === 'o' ? 0.55 : 1) : 0);
+    const hum = () => 0.88 + Math.random() * 0.12; // a little life in the hands
+    let v;
+    // drums: the phrase's last bar plays its fill, its first beat a cymbal
+    const sn = barInPh === 3 && st.fill ? st.fill : st.s;
+    const dv = BAND_MIX * 1.3; // the drums a touch louder than the rest of the band: they keep the time
+    if ((v = at(st.k, i16))) DRUMS.kick(t, v * dv);
+    if ((v = at(sn, i16))) DRUMS.snare(t, dv * v * hum() * (barInPh === 3 && st.fill ? 0.6 + 0.4 * (i16 / 15) : 1));
+    if ((v = at(st.r, i16))) DRUMS.rim(t, v * dv);
+    if ((v = at(st.h, i16))) (st.h[i16] === 'o' ? DRUMS.open : DRUMS.hat)(t, dv * v * hum() * (i16 % 4 ? 0.7 : 1));
+    if ((v = at(st.sh, i16))) DRUMS.shaker(t, dv * v * hum() * (i16 % 4 ? 0.7 : 1));
+    if (i16 === 0 && barInPh === 0 && ph >= 64 && st.fill) DRUMS.crash(t, 0.8 * dv);
+    // bass, walking into the next chord on the bar's last 8th
+    if (!st.bassP) st.bassP = parse(st.bass, 16);
+    const b = st.bassP[i16];
+    if (st.walk && i16 === 14 && nextCh !== ch) { // the step below (or above) the next chord's root
+      const step = deg(tr, nextCh) > deg(tr, ch) ? -1 : 1;
+      BASS[st.bassV](t, midiHz(tr.key - 12 + deg(tr, nextCh + step)), sl * 1.6, 0.42 * bv);
+    } else if (b !== null) {
+      const m = b === 'o' ? tr.key + deg(tr, ch) : tr.key - 12 + deg(tr, ch + b);
+      BASS[st.bassV](t, midiHz(m), sl * st.bassLen, 0.42 * bv);
+    }
+    // the band's chords
+    const c = st.comp[i16];
+    if (st.chords === 'alberti' && c === 'a') { // Mozart's left hand: low, high, middle, high
+      const vo = voicing(tr, ch, tr.key - 5); const m = vo[[0, 2, 1, 2][(i16 / 2) % 4]];
+      CHORDS.keys(t, [m], sl * 2, 0.07 * bv);
+    } else if (c === 'a') { // a broken chord climbing and falling
+      const vo = voicing(tr, ch, tr.key + 2), up = [vo[0], vo[1], vo[2], vo[0] + 12, vo[2], vo[1], vo[0], vo[1]][(i16 / 2) % 8];
+      CHORDS[st.chords](t, [up], sl * 3, 0.08 * bv);
+    } else if (c === 'x' || c === 'h') {
+      let len = sl * 1.5;
+      if (c === 'h') { let k = 1; while (k < 16 && st.comp[(i16 + k) % 16] === '.') k++; len = sl * k; }
+      CHORDS[st.chords](t, voicing(tr, ch, tr.key), len, 0.07 * bv);
+    }
+  }
+
   function playStep(s, t) {
     const tr = cur;
     if (tr.calib) { // sync check: a plain click track, accent on the first beat of each bar
@@ -420,6 +603,8 @@
     const loop = Math.floor(s / 64);
     const ch = solo ? chordOf(s) : tr.prog[bar];
     const root = tr.key + deg(tr, ch);
+    const st = styleOf(tr);
+    if (st) { playBand(tr, st, s, t); return; } // the forest band
     const d = tr.drums;
     const at = (str) => str && str[i16] && str[i16] !== '.' ? (str[i16] === 'o' ? 0.55 : 1) : 0;
     let v;
@@ -545,6 +730,8 @@
     const len = Math.min(sl * (1.8 + m.hold), 60 / BPM() * 2);
     const f = midiHz(cur.key + 12 + deg(cur, m.l));
     const v = perfect ? 1 : 0.8;
+    const st = styleOf(cur);
+    if (st) { INSTR[st.lead](t, f, len, 0.2 * v); if (perfect) voice(t, f * 2, { wave: 'sine', v: 0.025, dur: 0.12, sus: 0.0001, dec: 0.06, rel: 0.05, room: 1 }); return true; }
     tone(f, cur.leadWave, t, len, (cur.leadWave === 'square' ? 0.13 : 0.16) * v, 5);
     tone(f, 'triangle', t, len, 0.09 * v, -5);
     if (perfect) tone(f * 2, 'sine', t, Math.min(len, 0.25), 0.04);
@@ -559,6 +746,13 @@
     const nowA = getBus().ctx.currentTime + 0.004, t = Math.max(nowA, stepTime(s)), sl = stepLen();
     if (t - nowA > 0.03) noise(nowA, 0.02, 0.05, 3000, 1.5);
     const r = chordAt(s), v = perfect ? 1 : 0.8;
+    const st = styleOf(cur);
+    if (st) { // in the band's own sound: between beats one chord note on the tune's instrument, on a beat the chord and its bass
+      if (s % 4) { INSTR[st.lead](t, midiHz(cur.key + 12 + deg(cur, r + (arp != null ? arp : s % 8 < 4 ? 2 : 4))), sl * 1.5, 0.13 * v); return true; }
+      CHORDS[st.chords === 'harp' || st.chords === 'pizz' || st.chords === 'alberti' ? 'keys' : st.chords](t, voicing(cur, r, cur.key), sl * 3, 0.09 * v);
+      BASS[st.bassV](t, midiHz(cur.key - 12 + deg(cur, r)), sl * 3, 0.22 * v);
+      return true;
+    }
     if (s % 4) { tone(midiHz(cur.key + 12 + deg(cur, r + (arp != null ? arp : s % 8 < 4 ? 2 : 4))), 'triangle', t, sl * 1.5, 0.09 * v); return true; }
     [0, 2, 4].forEach((k) => tone(midiHz(cur.key + deg(cur, r + k)), 'triangle', t, sl * 3, 0.07 * v));
     tone(midiHz(cur.key - 12 + deg(cur, r)), cur.bassWave === 'sine' ? 'sine' : 'triangle', t, sl * 4, 0.2 * v);
