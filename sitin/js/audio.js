@@ -69,7 +69,16 @@ window.MM = window.MM || {};
     return buf;
   }
 
+  // THE SILENT SWITCH (2026-12-08; the user: "I have to have the switch up and my phone on loud so the music plays"):
+  // by default an iPhone files web page sound as "ambient", which the ring/silent switch mutes. A game should sound like
+  // a video does, so ask for "playback" (Safari 16.4+ / iOS 17; older phones ignore it). The trade: like a video, the
+  // game's sound pauses other apps' music while it plays.
+  function playbackSession() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not offered */ }
+  }
+  playbackSession();
   function ensureCtx() {
+    playbackSession();
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
