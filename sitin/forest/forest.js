@@ -107,7 +107,7 @@
       row.onclick = (ev) => {
         const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
-        if (isRec()) REC.load(id); // start fetching it now, so Start doesn't wait
+        if (isRec()) REC.preload(id); // start downloading it now, so Start waits less
         songButtons();
       };
     }
@@ -235,12 +235,17 @@
   // HARDER, MORE TAPS (2026-12-07; the user: "I think it can be harder and the user can tap more"): smaller gaps from
   // Easy on, doubles from Medium, and Expert from song 9. MIN_GAP's tempo floor is a 16th (it was 0.45 of a beat, which
   // quietly held Medium and Hard to the same density).
+  // FASTER NOTES, FEWER DOUBLES (2026-12-08; the user: "tone down number of double holds... I'd value faster notes
+  // over so many double holds", for every song). Doubles came every bar on Medium, every half bar on Hard and every
+  // beat on Expert (77 a minute on Hard at 141 bpm), while at a quick tempo the gaps kept Easy and Medium to one acorn
+  // a beat. Now Medium has none, Hard one every two bars, Expert one a bar, and the gaps let eighths through from
+  // Medium on (an eighth at 141 bpm is 0.21 s) and sixteenths through on Hard and Expert at the medley's tempos.
   const LEVELS = [
     { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0 },
-    { name: 'Easy', grid: 2, gap: 0.26, power: 1.05, dbl: 0 },
-    { name: 'Medium', grid: 1, gap: 0.22, power: 0.95, dbl: 16 },
-    { name: 'Hard', grid: 1, gap: 0.17, power: 0.9, dbl: 8 },
-    { name: 'Expert', grid: 1, gap: 0.14, power: 0.85, dbl: 4 }
+    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0 },
+    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0 },
+    { name: 'Hard', grid: 1, gap: 0.15, power: 0.9, dbl: 32 },
+    { name: 'Expert', grid: 1, gap: 0.12, power: 0.85, dbl: 16 }
   ];
   const LV = () => LEVELS[G.level || 0];
   const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
@@ -948,7 +953,7 @@
     if (!ev.repeat) hitLane(k);
   });
   startButtons(); songButtons();
-  if (isRec()) REC.load(songPick);
+  if (isRec()) REC.preload(songPick); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
   $('btn-again').onclick = start;
   addEventListener('resize', resize);

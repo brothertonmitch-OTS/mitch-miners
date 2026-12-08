@@ -90,36 +90,47 @@
   const chordAt = (s) => { const e = eighth(s - (s % 2)); return e < 0 ? 0 : +deg[e]; };
   function phaseAt(t) { const b = secBeat(t - t0); const p = b % 1; return p < 0 ? p + 1 : p; }
 
-  // ---- loading: fetch and decode the recording (about 3 MB), once ----
-  // Decoded on an OFFLINE context of its own, never the game's live one (2026-12-08: on an iPhone the song never
-  // played). Decoding on the live context made it before any tap, so it sat asleep; the first tap then found it "would
-  // not wake" and js/audio.js rebuilt it, closing the context the song was decoded on. An offline context needs no tap,
-  // and the buffer it makes plays on whatever live context there is, rebuilt or not.
+  // ---- loading: download the recording (about 3 MB) early, decode it on the game's live audio after a tap ----
+  // (2026-12-08, two tries on an iPhone.) 1: decoding as the page opened made the live audio before any tap; asleep,
+  // it was rebuilt on the first tap ("would not wake", js/audio.js), closing what the song was decoded on. 2: decoding
+  // on an offline context of its own played in Chrome, but the iPhone stayed silent. So: download as early as you
+  // like (preload, no audio needed), and decode on the live audio once Start's tap has made it (load). If the audio is
+  // rebuilt mid-game, pump decodes the downloaded copy again on the new one.
   const diary = (m) => { try { audio().note('song: ' + m); } catch (e) { /* no diary */ } };
   let why = ''; // the last reason the song couldn't load or play, for the game to show
-  function decode(ab) {
-    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!OAC) return Promise.reject(new Error('no offline audio'));
-    const oc = new OAC(2, 1, 44100);
-    return new Promise((res, rej) => {
-      const pr = oc.decodeAudioData(ab, res, rej); // older Safari: callbacks only
-      if (pr && pr.then) pr.then(res, rej);
-    });
-  }
-  function load(id) {
-    const s = pick(id); if (!s) return Promise.resolve(false);
-    if (buf && bufFor === s) return Promise.resolve(true);
-    if (loading && loading.for === s) return loading.p;
-    diary('loading');
+  let bytes = null, bytesFor = null, fetching = null, bufCtx = null, decoding = null;
+  const liveCtx = () => { try { return audio().ctx(); } catch (e) { return null; } }; // never makes one
+  function download(s) {
+    if (bytes && bytesFor === s) return Promise.resolve(bytes);
+    if (fetching && fetching.for === s) return fetching.p;
+    diary('downloading');
     const p = fetch(new URL(s.src, BASE).href)
       .then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); })
-      .then(decode)
+      .then((ab) => { bytes = ab; bytesFor = s; diary('downloaded ' + Math.round(ab.byteLength / 1024) + ' KB'); return ab; })
+      .catch((e) => { fetching = null; throw e; });
+    fetching = { for: s, p };
+    return p;
+  }
+  function preload(id) { const s = pick(id); if (s) download(s).catch((e) => { why = e.message; diary('failed: ' + why); }); }
+  // decode on the live audio (made by the tap that called unlock): resolves true once the song can play
+  function load(id) {
+    const s = pick(id); if (!s) return Promise.resolve(false);
+    const c = liveCtx(); if (!c) { why = 'no sound on this device'; return Promise.resolve(false); }
+    if (buf && bufFor === s && bufCtx === c) return Promise.resolve(true);
+    if (decoding && decoding.for === s && decoding.ctx === c) return decoding.p;
+    const p = download(s)
+      .then((ab) => new Promise((res, rej) => {
+        diary('decoding (audio ' + c.state + ')');
+        const pr = c.decodeAudioData(ab.slice(0), res, rej); // a copy: decoding empties it. Older Safari: callbacks only
+        if (pr && pr.then) pr.then(res, rej);
+      }))
       .then((decoded) => {
-        if (song === s) { buf = decoded; bufFor = s; }
+        decoding = null;
+        if (song === s) { buf = decoded; bufFor = s; bufCtx = c; }
         diary('ready, ' + Math.round(decoded.duration) + ' s'); why = ''; return true;
       })
-      .catch((e) => { why = (e && e.message) || 'could not load'; diary('failed: ' + why); loading = null; return false; });
-    loading = { for: s, p };
+      .catch((e) => { decoding = null; failT = performance.now(); why = (e && e.message) || 'could not decode'; diary('failed: ' + why); return false; });
+    decoding = { for: s, ctx: c, p };
     return p;
   }
 
@@ -165,7 +176,9 @@
   function pump() {
     if (!started) return;
     if (useCtx) { seenCt = now(); seenPerf = performance.now() / 1000; }
-    const ok = running() && buf && bufFor === song;
+    const c = liveCtx();
+    const ok = running() && buf && bufFor === song && bufCtx === c;
+    if (!ok && c && bytes && bytesFor === song && !decoding && performance.now() - failT > 2000) load(song.id); // rebuilt audio: decode the song again on it
     if (ok && !useCtx) setClock(true);
     else if (!ok && useCtx) { silence(0); setClock(false); }
     else if (ok && useCtx && !src && performance.now() - failT > 2000) sound();
@@ -186,7 +199,7 @@
     if (started) return song;
     try { audio().setMusicMode('external'); } catch (e) { /* fine */ }
     started = true;
-    useCtx = !!(running() && buf && bufFor === song);
+    useCtx = !!(running() && buf && bufFor === song && bufCtx === liveCtx());
     if (!useCtx) perf0 = performance.now() / 1000;
     t0 = now() + 0.1;
     if (useCtx) sound();
@@ -264,7 +277,8 @@
     status: () => ({ loaded: !!buf, sounding: !!src, clock: useCtx ? 'audio' : 'wall', why }),
     why: () => why,
     track: () => (started && song ? song.name : ''),
-    ready: (id) => { const s = SONGS().find((q) => q.id === id); return !!(s && buf && bufFor === s); },
+    ready: (id) => { const s = SONGS().find((q) => q.id === id); return !!(s && buf && bufFor === s && bufCtx && bufCtx === liveCtx()); },
+    preload,
     queue: () => -1, // no medley: one recording
     songSteps: () => loopK * 4,
     songs: () => SONGS().map((s) => ({ id: s.id, name: s.name })),
