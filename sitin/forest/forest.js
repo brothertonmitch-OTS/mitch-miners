@@ -574,6 +574,12 @@
       tu = clamp(laneU(lane) + rand(-0.3, 0.3) * LANE_W(), 14, WU - 14); tv = top + (row * (bottom - top)) / 2 + rand(-6, 6);
     }
     G.fx.push({ kind: 'wave', u: n.u, v: LOG_TOP(), u1: tu, v1: tv, t: 0, life: 0.22, col: perfect ? GOLD : LEAF });
+    // IMPACT (2026-12-09; the user: "hitting the notes just doesn't feel impactful. there is no feedback"): the pad
+    // flashes and punches down, the crate bursts into flying planks with a shock ring, the word pops in big, and the
+    // phone gives a tiny tap where it can (buzz)
+    G.fx.push({ kind: 'crack', lane, u: n.u, v: LOG_V(), t: 0, life: perfect ? 0.5 : 0.4, perfect, spin: rand(0, TAU) });
+    G.kick[lane] = perfect ? 1.6 : 1.1;
+    buzz();
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
     const oak = G.streak % (PG.up('lucky') ? 6 : 8) === 0; // Lucky acorns: every 6
     const lvl = oak ? 3 : perfect ? 2 : 1;
@@ -581,7 +587,7 @@
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
-    word(n, oak ? 'OAK!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN);
+    word(n, oak ? 'OAK!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
   }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind] ? BRANCH[p.kind].hp : SHRUB_HP[p.lvl]);
   function plant(u, v, kind, lvl) {
@@ -1070,13 +1076,26 @@
         cx.globalAlpha = 1 - k * 0.6; cx.strokeStyle = f.col; cx.lineWidth = 3 * S; cx.lineCap = 'round';
         cx.beginPath(); cx.moveTo(sx(U(t), V(t)), sy(U(t), V(t))); cx.lineTo(sx(U(h), V(h)), sy(U(h), V(h))); cx.stroke();
       }
+      else if (f.kind === 'crack') { // the pad flashes, a shock ring, the crate's planks fly
+        const lw = LANE_W(), N = G.logs, fl = N > 1 ? f.lane / (N - 1) : 0.5, inset = 4 + fl * 6;
+        const [rx, ry, rw, rh] = wrect(f.lane * lw + inset, LOG_TOP() + fl * 12, (f.lane + 1) * lw - inset, LOG_BOT() - fl * 4);
+        cx.globalAlpha = Math.max(0, 1 - k * 2.2) * 0.85; cx.fillStyle = f.perfect ? '#FFF4C9' : '#fff'; rrect(rx, ry, rw, rh, 8); cx.fill();
+        cx.globalAlpha = 1 - k; cx.strokeStyle = f.perfect ? GOLD : LEAF; cx.lineWidth = Math.max(1.5, (f.perfect ? 4 : 3) * S * (1 - k));
+        cx.beginPath(); cx.arc(x, y, (8 + k * (f.perfect ? 38 : 28)) * S, 0, TAU); cx.stroke();
+        cx.fillStyle = f.perfect ? GOLD : '#C9BF8E'; cx.strokeStyle = INK; cx.lineWidth = 1;
+        for (let i = 0; i < 6; i++) { // planks: out and up, then falling, spinning
+          const a = f.spin + i * TAU / 6, d = (6 + k * 30) * S, px = x + Math.cos(a) * d, py = y - 8 * S + Math.sin(a) * d * 0.7 + k * k * 30 * S;
+          cx.save(); cx.translate(px, py); cx.rotate(a + k * 7); cx.fillRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.strokeRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.restore();
+        }
+      }
       else if (f.kind === 'leaves') { cx.fillStyle = LEAF2; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
     }
     cx.globalAlpha = 1;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     for (const w of G.words) {
       const k = w.t / 0.7; const x = sx(w.u, w.v), y = sy(w.u, w.v) - 14 - k * 16;
-      cx.globalAlpha = 1 - k * k; cx.font = `800 ${w.s === 'OAK!' ? 17 : 13}px 'Shantell Sans', sans-serif`;
+      const big = w.pop ? (w.s === 'PERFECT' || w.s === 'OAK!' ? 19 : 16) * (1 + 0.45 * Math.max(0, 1 - k * 6)) : 0; // starts big, settles
+      cx.globalAlpha = 1 - k * k; cx.font = `800 ${Math.round(big || (w.s === 'OAK!' ? 17 : 13))}px 'Shantell Sans', sans-serif`;
       cx.lineWidth = 3; cx.strokeStyle = PAPER; cx.strokeText(w.s, x, y); cx.fillStyle = w.col === GOLD ? '#B07A00' : w.col; cx.fillText(w.s, x, y);
     }
     cx.globalAlpha = 1;
@@ -1239,7 +1258,22 @@
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);
   }
-  function word(p, s, col) { G.words.push({ u: p.u, v: p.v, s, col, t: 0 }); }
+  function word(p, s, col, pop) { G.words.push({ u: p.u, v: p.v, s, col, t: 0, pop: !!pop }); }
+  // THE HAPTIC TAP. Android: navigator.vibrate. iPhone Safari (iOS 18+) has no vibrate, but ticking its built-in
+  // "switch" checkbox gives the system's light tap; a hidden one is clicked on each hit (taps are user gestures).
+  let hapticEl = null;
+  function buzz() {
+    try { if (navigator.vibrate) { navigator.vibrate(8); return; } } catch (e) { /* fine */ }
+    try {
+      if (!hapticEl) {
+        const lab = document.createElement('label'), inp = document.createElement('input');
+        inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1; lab.appendChild(inp);
+        lab.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+        lab.setAttribute('aria-hidden', 'true'); document.body.appendChild(lab); hapticEl = lab;
+      }
+      hapticEl.click();
+    } catch (e) { /* no haptics */ }
+  }
   function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); scoreUi(); }
   let shownScore = -1;
   function scoreUi() {
