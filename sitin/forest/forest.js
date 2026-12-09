@@ -250,6 +250,9 @@
     instruments: { sign: 'ADVERSARY LLC', crowd: 'the threats', labels: ['Disinformation', 'Propaganda', 'Rival coalition', 'Sanctions dodger', 'Trade war', "Uncle's memes"] },
     knowyourwindow: { sign: 'NOT-READY CO.', crowd: 'the readiness gaps', labels: ['Expired PHA', 'Overdue PT test', 'Ad hoc tasking', 'Leave Tuesday?!', 'Affairs not in order', 'Missed window'] }
   };
+  // how each lesson's obstacles LOOK (2026-12-09; the user picked "each lesson's ideas as creatures"): the swarm is a
+  // small thing, the sign-carriers a bigger thing picked by their sign, the machine a giant one. Drawn in drawLoggers.
+  FOES.medley.look = 'memo'; FOES.teambuilding.look = 'chat'; FOES.herrclausewitz.look = 'fog'; FOES.instruments.look = 'paper'; FOES.knowyourwindow.look = 'forms';
   const foes = () => FOES[(G && G.pick) || songPick] || FOES.medley;
   function spawn(s) {
     const d = TYPES[s.type], L = foes().labels;
@@ -419,7 +422,7 @@
     const kind = pines <= willows ? 'pine' : 'willow';
     p.kind = kind; p.hp = maxHp(p); p.grow = 1;
     G.fx.push({ kind: 'ring', u: p.u, v: p.v, t: 0, life: 0.6, r: 22, col: kind === 'pine' ? '#2F5E3A' : LEAF });
-    word(p, kind === 'pine' ? 'PINE!' : 'WILLOW!', GREEN);
+    word(p, kind === 'pine' ? 'TOWER!' : 'LOUDSPEAKER!', GREEN);
   }
 
   // ---- drummers: permanent towers, earned by tapping well ----
@@ -587,7 +590,7 @@
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
-    word(n, oak ? 'OAK!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
+    word(n, oak ? 'HESCO!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
   }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind] ? BRANCH[p.kind].hp : SHRUB_HP[p.lvl]);
   function plant(u, v, kind, lvl) {
@@ -822,45 +825,69 @@
     drawFx();
     drawDanger(bp);
   }
+  // THE DEFENCES (2026-12-09; the user picked "barriers from the crates"): what the hits build is drawn as kit off
+  // the crates, not trees. Same pieces and rules underneath: a sapling (sap) is sandbags at level 1, a jersey
+  // barrier at 2 (PERFECT), a HESCO wall at 3 (every 8 in a row); a hedge (shrub) is concertina wire; the pine is an
+  // overwatch tower (long shots); the willow a loudspeaker (blasts everyone back).
+  const SAND = '#D8C79A', CONC = '#CFCCC2', MESH = '#BFA878';
   function drawPlants(bp) {
-    // trunks
-    cx.strokeStyle = INK; cx.lineWidth = Math.max(1, 0.9 * S); cx.lineCap = 'round'; cx.beginPath();
-    for (const p of G.plants) if (p.kind !== 'shrub') { const x = sx(p.u, p.v), y = sy(p.u, p.v); const h = (p.kind === 'sap' ? 3 + p.lvl * 2.2 : 6) * S; cx.moveTo(x, y); cx.lineTo(x + Math.sin(p.sway + G.t) * 0.4 * S, y - h); }
-    cx.stroke();
-    // canopies and hedges: one fill and one outline for all
-    const blobs = [];
+    cx.strokeStyle = INK; cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.lineWidth = Math.max(0.8, 0.75 * S);
+    const g = (p) => (1 + p.grow * 0.35 + bp * 0.06) * S;
+    // sandbags: two bags with one on top
+    cx.fillStyle = SAND; cx.beginPath();
+    for (const p of G.plants) if (p.kind === 'sap' && p.lvl === 1) {
+      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
+      for (const [a, b] of [[-2.6, -1.6], [2.6, -1.6], [0, -4.4]]) { cx.moveTo(x + (a + 3) * k, y + b * k); cx.ellipse(x + a * k, y + b * k, 3 * k, 1.5 * k, 0, 0, TAU); }
+    }
+    cx.fill(); cx.stroke();
+    // jersey barriers: the concrete profile, wide at the foot
+    cx.fillStyle = CONC; cx.beginPath();
+    for (const p of G.plants) if (p.kind === 'sap' && p.lvl === 2) {
+      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
+      cx.moveTo(x - 7 * k, y); cx.lineTo(x - 5.5 * k, y - 2.5 * k); cx.lineTo(x - 3.5 * k, y - 7.5 * k); cx.lineTo(x + 3.5 * k, y - 7.5 * k); cx.lineTo(x + 5.5 * k, y - 2.5 * k); cx.lineTo(x + 7 * k, y); cx.closePath();
+    }
+    cx.fill(); cx.stroke();
+    // HESCO: a big mesh box of earth
+    cx.fillStyle = MESH; cx.beginPath();
+    for (const p of G.plants) if (p.kind === 'sap' && p.lvl >= 3) { const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p); cx.rect(x - 7 * k, y - 11 * k, 14 * k, 11 * k); }
+    cx.fill(); cx.stroke();
+    cx.strokeStyle = 'rgba(35,38,77,0.45)'; cx.beginPath();
+    for (const p of G.plants) if (p.kind === 'sap' && p.lvl >= 3) {
+      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
+      for (let i = 1; i < 4; i++) { cx.moveTo(x - 7 * k + i * 3.5 * k, y - 11 * k); cx.lineTo(x - 7 * k + i * 3.5 * k, y); }
+      for (let j = 1; j < 3; j++) { cx.moveTo(x - 7 * k, y - j * 3.7 * k); cx.lineTo(x + 7 * k, y - j * 3.7 * k); }
+    }
+    cx.stroke(); cx.strokeStyle = INK;
+    // concertina wire: a row of loops
+    cx.strokeStyle = '#6B6F7E'; cx.beginPath();
+    for (const p of G.plants) if (p.kind === 'shrub') {
+      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p), n = 2 + p.lvl, r = 2.6 * k;
+      for (let i = 0; i < n; i++) { const cxp = x + (i - (n - 1) / 2) * r * 1.3; cx.moveTo(cxp + r, y - r); cx.arc(cxp, y - r, r, 0, TAU); }
+    }
+    cx.stroke(); cx.strokeStyle = INK;
+    // overwatch towers and loudspeakers
     for (const p of G.plants) {
-      const x = sx(p.u, p.v), y = sy(p.u, p.v);
-      const g = 1 + p.grow * 0.35 + bp * 0.08;
-      if (p.kind === 'pine' || p.kind === 'willow') continue; // drawn below
-      if (p.kind === 'sap') { const h = (3 + p.lvl * 2.2) * S; blobs.push([x + Math.sin(p.sway + G.t) * 0.6 * S, y - h, (2.2 + p.lvl * 1.4) * S * g, p]); }
-      else { const r = (3.2 + p.lvl * 1.1) * S * g; blobs.push([x - r * 0.55, y - r * 0.5, r * 0.7, p], [x + r * 0.5, y - r * 0.55, r * 0.75, p], [x, y - r * 0.95, r * 0.8, p]); }
-    }
-    cx.fillStyle = LEAF; cx.beginPath(); for (const b of blobs) if (b[3].kind === 'sap') { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
-    cx.fillStyle = LEAF2; cx.beginPath(); for (const b of blobs) if (b[3].kind !== 'sap') { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.fill();
-    cx.lineWidth = Math.max(0.8, 0.7 * S); cx.beginPath(); for (const b of blobs) { cx.moveTo(b[0] + b[2], b[1]); cx.arc(b[0], b[1], b[2], 0, TAU); } cx.stroke();
-    // pines: three stacked triangles, dark; willows: a wide dome with hanging strands
-    const big = G.plants.filter((p) => p.kind === 'pine' || p.kind === 'willow');
-    if (big.length) {
-      cx.lineWidth = Math.max(0.8, 0.7 * S); cx.lineJoin = 'round';
-      cx.fillStyle = '#3E7444'; cx.beginPath();
-      for (const p of big) if (p.kind === 'pine') {
-        const x = sx(p.u, p.v), y = sy(p.u, p.v), g = (1 + p.grow * 0.35 + bp * 0.08) * S;
-        for (let i = 0; i < 3; i++) { const top = y - (10 + i * 4.5) * g, w = (7 - i * 1.8) * g; cx.moveTo(x, top - 6 * g); cx.lineTo(x + w, top + 2 * g); cx.lineTo(x - w, top + 2 * g); cx.closePath(); }
+      if (p.kind !== 'pine' && p.kind !== 'willow') continue;
+      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
+      cx.beginPath();
+      if (p.kind === 'pine') {
+        cx.moveTo(x - 5 * k, y); cx.lineTo(x - 3.5 * k, y - 14 * k); cx.moveTo(x + 5 * k, y); cx.lineTo(x + 3.5 * k, y - 14 * k);
+        cx.moveTo(x - 4.5 * k, y - 5 * k); cx.lineTo(x + 4.2 * k, y - 10 * k); cx.stroke();
+        cx.fillStyle = CONC; cx.beginPath(); cx.rect(x - 5.5 * k, y - 20 * k, 11 * k, 6 * k); cx.fill(); cx.stroke();
+        cx.fillStyle = INK; cx.fillRect(x - 3.5 * k, y - 18.5 * k, 7 * k, 2 * k);
+      } else {
+        cx.moveTo(x, y); cx.lineTo(x, y - 14 * k); cx.stroke();
+        cx.fillStyle = CONC; cx.beginPath(); cx.moveTo(x - 1 * k, y - 15 * k); cx.lineTo(x + 6 * k, y - 18.5 * k); cx.lineTo(x + 6 * k, y - 10.5 * k); cx.lineTo(x - 1 * k, y - 13.5 * k); cx.closePath(); cx.fill(); cx.stroke();
+        cx.strokeStyle = 'rgba(35,38,77,0.5)'; cx.beginPath(); const w = 1 + bp * 2;
+        for (let i = 1; i <= 2; i++) cx.arc(x + 6 * k, y - 14.5 * k, (3 + i * 3 + w) * k, -0.6, 0.6); cx.stroke(); cx.strokeStyle = INK;
       }
-      cx.fill(); cx.stroke();
-      cx.fillStyle = '#93BF6A'; cx.beginPath();
-      for (const p of big) if (p.kind === 'willow') { const x = sx(p.u, p.v), y = sy(p.u, p.v) - 9 * S, r = 8 * S * (1 + p.grow * 0.35 + bp * 0.08); cx.moveTo(x + r, y); cx.arc(x, y, r, Math.PI, 0); cx.closePath(); }
-      cx.fill(); cx.stroke();
-      cx.strokeStyle = LEAF2; cx.beginPath();
-      for (const p of big) if (p.kind === 'willow') { const x = sx(p.u, p.v), y = sy(p.u, p.v) - 9 * S, sw = Math.sin(G.t * 2 + p.sway) * 1.2 * S; for (let i = -3; i <= 3; i++) { const a = x + i * 2.4 * S; cx.moveTo(a, y); cx.quadraticCurveTo(a + sw, y + 4 * S, a + sw * 1.5, y + 8 * S); } }
-      cx.stroke(); cx.strokeStyle = INK;
     }
-    // hurt plants: a little red nick
+    // damaged kit: a little red crack
     cx.strokeStyle = RED; cx.beginPath();
-    for (const p of G.plants) if (p.hp < maxHp(p) * 0.6) { const x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x - 2 * S, y - 1 * S); cx.lineTo(x + 2 * S, y - 2.5 * S); }
-    cx.stroke();
+    for (const p of G.plants) if (p.hp < maxHp(p) * 0.6) { const x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x - 2 * S, y - 2 * S); cx.lineTo(x, y - 3.5 * S); cx.lineTo(x + 2 * S, y - 2 * S); }
+    cx.stroke(); cx.strokeStyle = INK;
   }
+
   // a drummer on a stump: a white figure with a gold drum, arms up on the beat; gold dots for its level. While you place
   // them, each one shows its reach.
   function drawTowers(bp) {
@@ -994,50 +1021,79 @@
     lines.forEach((l, i) => cx.fillText(l, bx + pad, by + pad + i * lh));
     cx.globalAlpha = 1;
   }
+  // THE CROWD, as each lesson's creatures (they walk, chop and saw exactly as the loggers did). Small: drawn in one
+  // batch (there can be hundreds). Big ones: each drawn on its own, with eyes and cross brows, under its sign.
+  const SMALL = { // path only, feet at (x, y), size h
+    fog: (x, y, h) => { for (const [a, b, r] of [[-0.3, -0.42, 0.3], [0.3, -0.42, 0.3], [0, -0.62, 0.36]]) { cx.moveTo(x + (a + r) * h, y + b * h); cx.arc(x + a * h, y + b * h, r * h, 0, TAU); } },
+    paper: (x, y, h) => { cx.moveTo(x - 0.6 * h, y - 0.35 * h); cx.lineTo(x + 0.6 * h, y - 0.7 * h); cx.lineTo(x - 0.25 * h, y - 0.95 * h); cx.closePath(); cx.moveTo(x - 0.25 * h, y - 0.95 * h); cx.lineTo(x - 0.05 * h, y - 0.5 * h); },
+    forms: (x, y, h) => { cx.rect(x - 0.35 * h, y - h, 0.7 * h, 0.95 * h); for (let i = 1; i <= 3; i++) { cx.moveTo(x - 0.22 * h, y - h + i * 0.22 * h); cx.lineTo(x + 0.22 * h, y - h + i * 0.22 * h); } },
+    chat: (x, y, h) => { cx.moveTo(x + 0.55 * h, y - 0.62 * h); cx.ellipse(x, y - 0.62 * h, 0.55 * h, 0.36 * h, 0, 0, TAU); cx.moveTo(x - 0.25 * h, y - 0.32 * h); cx.lineTo(x - 0.4 * h, y - 0.08 * h); cx.lineTo(x - 0.02 * h, y - 0.3 * h); },
+    memo: (x, y, h) => { cx.rect(x - 0.48 * h, y - 0.8 * h, 0.96 * h, 0.62 * h); cx.moveTo(x - 0.48 * h, y - 0.8 * h); cx.lineTo(x, y - 0.45 * h); cx.lineTo(x + 0.48 * h, y - 0.8 * h); }
+  };
+  const SMALL_FILL = { fog: '#C3C7D3', paper: '#fff', forms: '#fff', chat: '#fff', memo: '#F2E6C4' };
+  // which big shape a sign-carrier is, by look and its sign
+  function bigKind(look, label) {
+    if (look === 'fog') return /Friction|Murphy/.test(label) ? 'gear' : /Chance|luck/.test(label) ? 'die' : 'cloud';
+    if (look === 'paper') return /Propaganda|Disinformation|memes/.test(label) ? 'megaphone' : 'flag';
+    if (look === 'forms') return /PT/.test(label) ? 'stopwatch' : 'calendar';
+    if (look === 'chat') return 'angry';
+    return 'cabinet';
+  }
+  const BOSS = { fog: 'cloud', paper: 'megaphone', forms: 'calendar', chat: 'angry', memo: 'copier' };
+  // a big shape centred on (x, y) with half-size r; eyes and brows after
+  function drawBig(kind, x, y, r, t) {
+    cx.strokeStyle = INK; cx.lineWidth = Math.max(1, r * 0.09); cx.lineJoin = 'round'; cx.beginPath();
+    let eyeY = y - r * 0.1, eyeX = r * 0.28;
+    if (kind === 'gear') {
+      for (let i = 0; i < 8; i++) { const a = t * 1.5 + i * TAU / 8; cx.moveTo(x + Math.cos(a - 0.18) * r * 0.78, y + Math.sin(a - 0.18) * r * 0.78); cx.lineTo(x + Math.cos(a - 0.14) * r, y + Math.sin(a - 0.14) * r); cx.lineTo(x + Math.cos(a + 0.14) * r, y + Math.sin(a + 0.14) * r); cx.lineTo(x + Math.cos(a + 0.18) * r * 0.78, y + Math.sin(a + 0.18) * r * 0.78); }
+      cx.moveTo(x + r * 0.8, y); cx.arc(x, y, r * 0.8, 0, TAU); cx.fillStyle = '#9AA0AE';
+    } else if (kind === 'die') { rrect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6, r * 0.25); cx.fillStyle = '#fff'; }
+    else if (kind === 'cloud') { for (const [a, b, q] of [[-0.45, 0.1, 0.5], [0.45, 0.1, 0.5], [0, -0.25, 0.6]]) { cx.moveTo(x + (a + q) * r, y + b * r); cx.arc(x + a * r, y + b * r, q * r, 0, TAU); } cx.fillStyle = '#A9AEBC'; }
+    else if (kind === 'megaphone') { cx.moveTo(x - r * 0.8, y - r * 0.3); cx.lineTo(x + r * 0.7, y - r * 0.85); cx.lineTo(x + r * 0.7, y + r * 0.55); cx.lineTo(x - r * 0.8, y + r * 0.2); cx.closePath(); cx.fillStyle = RED; eyeX = r * 0.22; }
+    else if (kind === 'flag') { cx.moveTo(x - r * 0.6, y + r); cx.lineTo(x - r * 0.6, y - r); cx.lineTo(x + r * 0.8, y - r * 0.6); cx.lineTo(x - r * 0.6, y - r * 0.1); cx.fillStyle = '#8E5A9E'; eyeY = y - r * 0.55; eyeX = r * 0.16; }
+    else if (kind === 'stopwatch') { cx.moveTo(x + r * 0.8, y + r * 0.1); cx.arc(x, y + r * 0.1, r * 0.8, 0, TAU); cx.rect(x - r * 0.15, y - r * 0.95, r * 0.3, r * 0.2); cx.fillStyle = '#fff'; }
+    else if (kind === 'calendar') { cx.rect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 1.6); cx.fillStyle = '#fff'; eyeY = y + r * 0.15; }
+    else if (kind === 'angry') { cx.moveTo(x + r * 0.9, y - r * 0.1); cx.ellipse(x, y - r * 0.1, r * 0.9, r * 0.65, 0, 0, TAU); cx.moveTo(x - r * 0.35, y + r * 0.45); cx.lineTo(x - r * 0.55, y + r * 0.95); cx.lineTo(x, y + r * 0.5); cx.fillStyle = '#F3B3A8'; }
+    else if (kind === 'copier') { cx.rect(x - r * 0.9, y - r * 0.5, r * 1.8, r * 1.2); cx.rect(x - r * 0.7, y - r * 0.8, r * 1.4, r * 0.3); cx.fillStyle = CONC; eyeY = y; }
+    else { cx.rect(x - r * 0.6, y - r, r * 1.2, r * 2); cx.moveTo(x - r * 0.6, y - r * 0.33); cx.lineTo(x + r * 0.6, y - r * 0.33); cx.moveTo(x - r * 0.6, y + r * 0.33); cx.lineTo(x + r * 0.6, y + r * 0.33); cx.fillStyle = CONC; eyeY = y - r * 0.66; eyeX = r * 0.22; } // cabinet
+    cx.fill(); cx.stroke();
+    if (kind === 'die') { cx.fillStyle = INK; for (const [a, b] of [[-0.45, 0.45], [0.45, 0.45], [0, 0.45]]) { cx.beginPath(); cx.arc(x + a * r, y + b * r, r * 0.1, 0, TAU); cx.fill(); } }
+    if (kind === 'calendar') { cx.fillStyle = RED; cx.fillRect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 0.4); cx.strokeRect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 0.4); }
+    if (kind === 'stopwatch') { cx.beginPath(); const a = t * 4; cx.moveTo(x, y + r * 0.1); cx.lineTo(x + Math.cos(a) * r * 0.6, y + r * 0.1 + Math.sin(a) * r * 0.6); cx.stroke(); }
+    if (kind === 'angry') { cx.fillStyle = INK; cx.font = `800 ${Math.round(r * 0.55)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('#%!', x, y + r * 0.12); eyeY = y - r * 0.35; }
+    // eyes and cross brows
+    cx.fillStyle = INK; for (const d of [-1, 1]) { cx.beginPath(); cx.arc(x + d * eyeX, eyeY, Math.max(1, r * 0.09), 0, TAU); cx.fill(); }
+    cx.beginPath(); for (const d of [-1, 1]) { cx.moveTo(x + d * eyeX * 1.6, eyeY - r * 0.26); cx.lineTo(x + d * eyeX * 0.4, eyeY - r * 0.14); } cx.stroke();
+  }
   function drawLoggers() {
-    const lw = Math.max(0.8, 0.75 * S);
+    const look = foes().look || 'memo', small = SMALL[look], lw = Math.max(0.8, 0.75 * S);
     const live = [], dead = [];
     for (const e of G.loggers) (e.dead ? dead : live).push(e);
-    // fallen people, faded
-    cx.globalAlpha = 0.45; cx.strokeStyle = INK; cx.lineWidth = lw; cx.beginPath();
-    for (const e of dead) {
-      if (e.type === 'harvester') continue;
-      const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.d.h * S, f = clamp(e.deadT / 0.25, 0, 1), dir = e.fall || 1;
-      const ang = f * Math.PI / 2 * dir, ca = Math.cos(ang), sa = Math.sin(ang);
-      const P = (a, b) => [x + a * ca - b * sa, y + a * sa + b * ca]; // a across, b up (negative)
-      let q = P(0, -h * 0.35); cx.moveTo(q[0], q[1]); q = P(0, -h * 0.78); cx.lineTo(q[0], q[1]);
-      q = P(0, -h * 0.35); cx.moveTo(q[0], q[1]); q = P(-h * 0.2, 0); cx.lineTo(q[0], q[1]); q = P(0, -h * 0.35); cx.moveTo(q[0], q[1]); q = P(h * 0.2, 0); cx.lineTo(q[0], q[1]);
-      q = P(0, -h * 0.92); cx.moveTo(q[0] + h * 0.14, q[1]); cx.arc(q[0], q[1], h * 0.14, 0, TAU);
-    }
-    cx.stroke(); cx.globalAlpha = 1;
-    // machines
+    const bob = (e) => (e.state === 'walk' ? Math.abs(Math.sin(e.walk)) * 0.18 : 0); // a hop as they go
+    const shake = (e) => (e.state !== 'walk' ? Math.sin(e.walk * 3) * 0.12 : 0); // shaking as they chew on your kit / LT
+    // the fallen: faded, sinking
+    cx.globalAlpha = 0.3; cx.fillStyle = SMALL_FILL[look]; cx.strokeStyle = INK; cx.lineWidth = lw; cx.beginPath();
+    for (const e of dead) { if (e.type === 'harvester') continue; const f = clamp(e.deadT / 0.4, 0, 1); small(sx(e.u, e.v), sy(e.u, e.v), e.d.h * S * (1 - f * 0.35)); }
+    cx.fill(); cx.stroke(); cx.globalAlpha = 1;
+    // the bosses
     for (const e of G.loggers) if (e.type === 'harvester') drawHarvester(e);
-    // vests (interns orange, Doug red check)
-    for (const [type, col] of [['intern', VEST], ['doug', RED]]) {
-      cx.fillStyle = col; cx.beginPath();
-      for (const e of live) if (e.type === type) { const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.d.h * S; cx.rect(x - h * 0.13, y - h * 0.78, h * 0.26, h * 0.4); }
-      cx.fill();
-    }
-    // bodies, legs, arms, heads: one path
-    cx.strokeStyle = INK; cx.lineWidth = lw; cx.lineCap = 'round'; cx.beginPath();
-    for (const e of live) {
-      if (e.type === 'harvester') continue;
-      const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.d.h * S;
-      const sw = e.state === 'walk' ? Math.sin(e.walk) * h * 0.18 : 0;
-      cx.moveTo(x, y - h * 0.38); cx.lineTo(x, y - h * 0.8);
-      cx.moveTo(x, y - h * 0.38); cx.lineTo(x - h * 0.12 + sw, y); cx.moveTo(x, y - h * 0.38); cx.lineTo(x + h * 0.12 - sw, y);
-      if (e.state === 'walk') { cx.moveTo(x, y - h * 0.68); cx.lineTo(x - sw * 0.8, y - h * 0.42); }
-      else { const sv = Math.sin(e.walk * 2) * 0.5 + 0.5; cx.moveTo(x, y - h * 0.68); cx.lineTo(x + e.flip * h * 0.3, y - h * (0.5 + sv * 0.35)); } // the saw / axe arm
-      cx.moveTo(x + h * 0.14, y - h * 0.94); cx.arc(x, y - h * 0.94, h * 0.14, 0, TAU);
-    }
-    cx.stroke();
+    // the swarm, in one go, then their eyes
+    cx.fillStyle = SMALL_FILL[look]; cx.strokeStyle = INK; cx.lineWidth = lw; cx.lineJoin = 'round'; cx.beginPath();
+    for (const e of live) if (e.type === 'intern') { const h = e.d.h * S * 1.3; small(sx(e.u, e.v) + shake(e) * h, sy(e.u, e.v) - bob(e) * h, h); }
+    cx.fill(); cx.stroke();
+    cx.fillStyle = INK; cx.beginPath();
+    for (const e of live) if (e.type === 'intern') { const h = e.d.h * S * 1.3, x = sx(e.u, e.v) + shake(e) * h, y = sy(e.u, e.v) - bob(e) * h - 0.62 * h, r = Math.max(0.7, 0.07 * h); for (const d of [-1, 1]) { cx.moveTo(x + d * 0.14 * h + r, y); cx.arc(x + d * 0.14 * h, y, r, 0, TAU); } }
+    cx.fill();
+    // the sign-carriers
+    for (const e of live) if (e.type === 'doug') { const h = e.d.h * S; e.kind = e.kind || bigKind(look, e.label || ''); drawBig(e.kind, sx(e.u, e.v) + shake(e) * h, sy(e.u, e.v) - bob(e) * h - h * 0.95, h * 0.95, G.t + e.walk); }
     // their signs: a placard held up over the head, naming the obstacle (Dougs and machines)
     cx.font = `700 ${Math.round(Math.max(9, 7 * S))}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     for (const e of G.loggers) {
       if (e.dead || !e.label) continue;
-      const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.type === 'harvester' ? 26 * S : e.d.h * S;
-      const tw = cx.measureText(e.label).width + 8, th = Math.max(12, 9 * S), py = y - h * 1.12 - th;
-      cx.strokeStyle = INK; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y - h * (e.type === 'harvester' ? 0.85 : 1.05)); cx.lineTo(x, py + th); cx.stroke(); // the stick
+      // over the creature's head now (a big one's top is 1.2 h up, the boss's 2 r = 26 px up)
+      const x = sx(e.u, e.v), y = sy(e.u, e.v), top = e.type === 'harvester' ? 35 * S : e.d.h * S * 2;
+      const tw = cx.measureText(e.label).width + 8, th = Math.max(12, 9 * S), py = y - top - 6 * S - th;
+      cx.strokeStyle = INK; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y - top); cx.lineTo(x, py + th); cx.stroke(); // the stick
       cx.fillStyle = '#fff'; cx.strokeStyle = e.type === 'harvester' ? RED : INK; cx.lineWidth = 1.2;
       cx.beginPath(); cx.rect(x - tw / 2, py, tw, th); cx.fill(); cx.stroke();
       cx.fillStyle = INK; cx.fillText(e.label, x, py + th / 2 + 0.5);
@@ -1052,20 +1108,14 @@
     cx.beginPath(); cx.rect(Math.min(x - bw / 2, W - bw - 4), y - bh / 2, bw, bh); cx.fill(); cx.stroke();
     cx.fillStyle = INK; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(label, Math.min(x, W - bw / 2 - 4), y);
   }
-  function drawHarvester(e) {
-    const x = sx(e.u, e.v), y = sy(e.u, e.v), k = S;
-    cx.save(); cx.translate(x, y); if (e.dead) cx.globalAlpha = clamp(1 - e.deadT / 2, 0, 1) * 0.6;
-    cx.strokeStyle = INK; cx.lineWidth = Math.max(1, 1 * k); cx.fillStyle = GOLD;
-    cx.beginPath(); cx.rect(-10 * k, -14 * k, 20 * k, 10 * k); cx.fill(); cx.stroke();
-    cx.fillStyle = '#fff'; cx.beginPath(); cx.rect(-2 * k, -20 * k, 9 * k, 6 * k); cx.fill(); cx.stroke();
-    cx.beginPath(); cx.arc(-6 * k, -3 * k, 3 * k, 0, TAU); cx.moveTo(9 * k, -3 * k); cx.arc(6 * k, -3 * k, 3 * k, 0, TAU); cx.stroke();
-    // the saw at the front, spinning
-    const a = G.t * 12; cx.beginPath();
-    for (let i = 0; i < 8; i++) { const t = a + i * TAU / 8; cx.moveTo(0, 2 * k); cx.lineTo(Math.cos(t) * 5 * k, 2 * k + Math.sin(t) * 2 * k); }
-    cx.stroke();
-    if (!e.dead) { cx.fillStyle = RED; cx.fillRect(-10 * k, -24 * k, 20 * k * (e.hp / e.d.hp), 2 * k); }
+  function drawHarvester(e) { // the lesson's giant one, with its health bar
+    const x = sx(e.u, e.v), y = sy(e.u, e.v), r = 15 * S;
+    cx.save(); if (e.dead) cx.globalAlpha = clamp(1 - e.deadT / 2, 0, 1) * 0.6;
+    drawBig(BOSS[foes().look] || 'copier', x + (e.state !== 'walk' ? Math.sin(G.t * 20) * S : 0), y - r, r, G.t);
+    if (!e.dead) { cx.fillStyle = RED; cx.fillRect(x - 10 * S, y - r * 2 - 5 * S, 20 * S * (e.hp / e.d.hp), 2 * S); }
     cx.restore();
   }
+
   function drawFx() {
     for (const f of G.fx) {
       const x = sx(f.u, f.v), y = sy(f.u, f.v), k = f.t / f.life;
@@ -1088,14 +1138,14 @@
           cx.save(); cx.translate(px, py); cx.rotate(a + k * 7); cx.fillRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.strokeRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.restore();
         }
       }
-      else if (f.kind === 'leaves') { cx.fillStyle = LEAF2; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
+      else if (f.kind === 'leaves') { cx.fillStyle = '#B9A77C'; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
     }
     cx.globalAlpha = 1;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     for (const w of G.words) {
       const k = w.t / 0.7; const x = sx(w.u, w.v), y = sy(w.u, w.v) - 14 - k * 16;
-      const big = w.pop ? (w.s === 'PERFECT' || w.s === 'OAK!' ? 19 : 16) * (1 + 0.45 * Math.max(0, 1 - k * 6)) : 0; // starts big, settles
-      cx.globalAlpha = 1 - k * k; cx.font = `800 ${Math.round(big || (w.s === 'OAK!' ? 17 : 13))}px 'Shantell Sans', sans-serif`;
+      const big = w.pop ? (w.s === 'PERFECT' || w.s === 'HESCO!' ? 19 : 16) * (1 + 0.45 * Math.max(0, 1 - k * 6)) : 0; // starts big, settles
+      cx.globalAlpha = 1 - k * k; cx.font = `800 ${Math.round(big || (w.s === 'HESCO!' ? 17 : 13))}px 'Shantell Sans', sans-serif`;
       cx.lineWidth = 3; cx.strokeStyle = PAPER; cx.strokeText(w.s, x, y); cx.fillStyle = w.col === GOLD ? '#B07A00' : w.col; cx.fillText(w.s, x, y);
     }
     cx.globalAlpha = 1;
