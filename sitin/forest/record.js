@@ -308,10 +308,25 @@
   // opens the singer; no wooden note, no knocks for drummers, throws or empty taps. A song with no vocal stem keeps them.
   const quiet = () => !!(song && song.vocals);
   const soft = () => (song && song.vocals ? 0.35 : 1);
+  // SOFT DRUM TAP (2026-12-09, the user picked it): on lesson songs a hit is a quiet rimshot/woodblock on the beat,
+  // no pitch so it never clashes with the singer. PERFECT is a little louder and crisper. Misses stay silent.
+  function drumTap(t, perfect) {
+    const b = bus(); if (!b) return;
+    const c = b.ctx, out = b.out, v = perfect ? 0.3 : 0.2;
+    const env = (g, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
+    // the stick on the rim: a bright burst of noise
+    const n = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
+    n.buffer = noiseBuf(c); bp.type = 'bandpass'; bp.frequency.value = perfect ? 3400 : 2600; bp.Q.value = 1.1;
+    env(gn, v * 0.9, perfect ? 0.04 : 0.03); n.connect(bp); bp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.05);
+    // the block's hollow body: a quick falling tone, too short to hear as a note
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(perfect ? 1250 : 1000, t); o.frequency.exponentialRampToValueAtTime(perfect ? 800 : 650, t + 0.03);
+    env(g, v * 0.6, 0.045); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.06);
+  }
   function note(s, perfect) {
     const m = melody(s); if (!audible() || !m) return false;
     gate(true, at(s));
-    if (quiet()) return true;
+    if (quiet()) { drumTap(at(s), perfect); return true; }
     knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
     return true;
   }
@@ -319,7 +334,7 @@
   function stab(s, perfect, arp) {
     if (!audible() || !song) return false;
     gate(true, at(s));
-    if (quiet()) return true;
+    if (quiet()) { drumTap(at(s), perfect); return true; }
     knock(at(s), degMidi(chordAt(s) + (arp || 0)), (perfect ? 0.38 : 0.28) * soft(), perfect);
     return true;
   }
