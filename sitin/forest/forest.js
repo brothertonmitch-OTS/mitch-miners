@@ -32,6 +32,11 @@
     const v = Math.max(smo.last, smo.off + p); smo.last = v; return v;
   }
   const RT = () => { try { return songClock() - syncOffset; } catch (e) { return performance.now() / 1000; } };
+  // WHAT YOU SEE (2026-12-09; the user, on iPhone: the hit place "keeps skipping up the screen", still after three
+  // fixes). The learned timing (syncOffset, from your taps every 12 hits) used to move every crate at once by up to
+  // 60 ms, about 18 px, and up when you tap a bit late. Now the crates are drawn on the plain song clock and never
+  // move for it; the learned offset only decides how a tap is judged.
+  const VT = () => { try { return songClock(); } catch (e) { return performance.now() / 1000; } };
   const BL = () => { try { return M.beatLen(); } catch (e) { return 0.5; } };
   const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
@@ -1042,7 +1047,7 @@
   // the row of logs: low notes on the long thick log at the left, high on the thin one at the right, like a
   // xylophone's bars. A log glows while an acorn is about to land on it and dips when you tap it.
   function drawLogs(bp) {
-    const N = G.logs, lw = LANE_W(), rt = RT();
+    const N = G.logs, lw = LANE_W(), rt = VT();
     // each lane's track: a faint dotted line the acorns fall along
     cx.strokeStyle = `rgba(176,122,0,${0.16 + G.night * 0.12})`; cx.lineWidth = 1.5; cx.setLineDash([2, 7]); cx.beginPath();
     for (let k = 0; k < N; k++) { const u = laneU(k); cx.moveTo(sx(u, TOP_V()), sy(u, TOP_V())); cx.lineTo(sx(u, LOG_TOP()), sy(u, LOG_TOP())); }
@@ -1081,7 +1086,7 @@
   // (they used to start faint), bigger, a pale halo so they stand out over the crowd, a soft beam down the lane once
   // one is close, and a bar joining two that land together.
   function drawCrates() {
-    const rt = RT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
+    const rt = VT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
     const posV = (n) => top + (land - top) * clamp(1 - (n.at - rt) / fall, 0, 1);
     const up = G.notes.filter((n) => n.shown && !n.done);
     // beams: the lane lights up under an acorn about to land
@@ -1302,7 +1307,7 @@
     for (const n of G.notes) {
       if (!isLive(n, rt)) continue;
       // FOREST_BOT_FAST: taps each circle a moment after it shows up; otherwise waits for its beat
-      if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
+      if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11) + (window.FOREST_BOT_LATE || 0), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
       if (b.skip || rt < n.at + b.d) continue;
       hitLane(n.lane);
@@ -1310,5 +1315,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT };
 })();
