@@ -81,7 +81,6 @@
       if (label) { p.fillStyle = INK; p.font = `600 ${Math.max(7, 6 * S)}px 'Shantell Sans', sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(label, x, y); }
     };
     box(14, 30, 70, 16, 'SITE OFFICE');
-    box(WU - 92, 32, 52, 13, 'TIMBER CO.');
   }
 
   // ---- state ----
@@ -121,7 +120,7 @@
     M = isRec() ? REC : MUSIC;
     const treeMax = 100 * (1 + 0.15 * PG.up('roots')); // Deep roots
     G = {
-      state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 },
+      state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
       towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [],
@@ -187,7 +186,8 @@
   }
   function nextWave() {
     G.wave++; G.waveT = 0; G.spawns = planWave(G.wave); G.state = 'play';
-    banner(`Night ${G.wave}`, G.spawns.some((s) => s.type === 'harvester') ? 'they brought a machine' : 'here they come');
+    banner(`Night ${G.wave}`, `here come ${foes().crowd}` + (G.spawns.some((s) => s.type === 'harvester') ? ', with a machine' : ''));
+    if (Math.random() < 0.5) setTimeout(() => ltSay(), 2600); // after the banner
     $('hud-wave').textContent = `Night ${G.wave} · ${LV().name}`;
   }
   function planWave(n) {
@@ -210,9 +210,21 @@
     if (n >= 3) for (let i = 0; i < Math.floor((n - 1) / 2); i++) out.push({ t: t * (0.35 + i * 0.25), type: 'harvester', u: rand(60, WU - 60) });
     return out.sort((a, b) => a.t - b.t);
   }
+  // THE OBSTACLES (2026-12-09; the user: the enemies are "things that change" with each lesson). The crowd still
+  // walks and saws the same way, but the bigger ones (Dougs) and the machines hold up a sign naming one of the
+  // lesson's obstacles, the yard's sign says whose HQ they come from, and the night banner names them. Keyed by song;
+  // the tunes you know get everyday red tape.
+  const FOES = {
+    medley: { sign: 'RED TAPE INC.', crowd: 'the red tape', labels: ['Reply-all', 'Expired CAC', 'Bad Wi-Fi', 'Could be an email', 'Lost voucher', 'Mandatory fun'] },
+    teambuilding: { sign: 'STORMING HQ', crowd: 'the storming', labels: ['Resisting collaboration', 'Arguing about team actions', 'Impatience', 'Who goes where?', 'Unclear roles', 'Group chat, 47 unread'] },
+    herrclausewitz: { sign: 'FRICTION CO.', crowd: 'fog, friction and chance', labels: ['Fog', 'Friction', 'Chance', "Murphy's Law", 'Opposing will', 'Dumb luck'] },
+    instruments: { sign: 'ADVERSARY LLC', crowd: 'the threats', labels: ['Disinformation', 'Propaganda', 'Rival coalition', 'Sanctions dodger', 'Trade war', "Uncle's memes"] },
+    knowyourwindow: { sign: 'NOT-READY CO.', crowd: 'the readiness gaps', labels: ['Expired PHA', 'Overdue PT test', 'Ad hoc tasking', 'Leave Tuesday?!', 'Affairs not in order', 'Missed window'] }
+  };
+  const foes = () => FOES[(G && G.pick) || songPick] || FOES.medley;
   function spawn(s) {
-    const d = TYPES[s.type];
-    G.loggers.push({ type: s.type, d, u: s.u, v: rand(-10, 40), hp: d.hp, aim: rand(-60, 60), walk: rand(0, TAU), state: 'walk', dead: false, deadT: 0, kx: 0, kv: 0, flip: Math.random() < 0.5 ? -1 : 1, saw: 0 });
+    const d = TYPES[s.type], L = foes().labels;
+    G.loggers.push({ label: s.type === 'intern' ? '' : L[Math.floor(Math.random() * L.length)], type: s.type, d, u: s.u, v: rand(-10, 40), hp: d.hp, aim: rand(-60, 60), walk: rand(0, TAU), state: 'walk', dead: false, deadT: 0, kx: 0, kv: 0, flip: Math.random() < 0.5 ? -1 : 1, saw: 0 });
   }
 
   // ---- a grid of loggers for "who is near" questions ----
@@ -672,6 +684,7 @@
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
     G.words = G.words.filter((w) => (w.t += dt) < 0.7);
     G.tree.hitT = Math.max(0, G.tree.hitT - dt);
+    ltStep(dt);
     if (G.tree.hp <= 0 && G.state !== 'over') {
       if (PG.up('wind') && !G.windUsed) secondWind(); else gameOver();
     }
@@ -694,13 +707,13 @@
       if (d < 90) { if (e.state === 'saw' || e.state === 'chop') e.state = 'walk'; e.kx += (du / d) * 140; e.kv += (dv / d) * 140; }
     }
     G.fx.push({ kind: 'ring', u: o.u, v: o.v - 20, t: 0, life: 0.7, r: 90, col: GOLD });
-    banner('Second wind!', 'the tree springs back');
+    banner('Second wind!', 'your LT gets back up');
   }
   function gameOver() {
     G.state = 'over'; G.tree.hp = 0; promptUi();
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
     setTimeout(() => {
-      $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : 'The tree is down';
+      $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : 'Your LT is down';
       $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · night ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
         `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
         `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '');
@@ -713,6 +726,7 @@
   function render() {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.drawImage(paper, 0, 0, W, H);
+    drawFoeSign();
     if (!G) { drawTree(); return; }
     if (G.night > 0.01) { cx.fillStyle = `rgba(32,38,84,${0.2 * G.night})`; cx.fillRect(0, 0, W, H); } // nightfall
     const bp = G.beatPulse || 0;
@@ -797,19 +811,112 @@
       cx.fill(); cx.lineWidth = 0.8; cx.stroke();
     }
   }
+  // THE GIANT LT (2026-12-09; the user: "instead of a tree there are giant stick figures that represent an AFSC. The
+  // stick figure would occasionally make a ridiculous comment only an LT would make", "randomly pick one of them").
+  // Takes the tree's place and job: the crowd comes for it, its health is the bar at the top, it throws at whoever is
+  // closest. One is picked at random each game (and one for the title card). Each has a prop and a hat, drawn in its
+  // own little function in the figure's coordinates (units of k, feet at 0, head at -78), and a handful of lines.
+  // Affectionate, deadpan, nothing about real people.
+  const LT_ROSTER = [
+    { id: 'pilot', job: 'Pilot', afsc: '11X', lines: ['Is this in the sim? Asking for a friend.', "I'll be in the jet. Mentally.", 'Callsign pending. Suggestions welcome.', 'Copy all. What did you say?', 'This would be easier from 30,000 feet.'],
+      kit: (k) => { // aviators, and a helmet under the arm
+        cx.fillStyle = INK; for (const ex of [-4, 4]) { cx.beginPath(); cx.ellipse(ex * k, -79 * k, 3.4 * k, 2.4 * k, 0, 0, TAU); cx.fill(); }
+        cx.beginPath(); cx.moveTo(-1 * k, -79.5 * k); cx.lineTo(1 * k, -79.5 * k); cx.stroke();
+        cx.fillStyle = '#B9BDB0'; cx.beginPath(); cx.arc(-20 * k, -46 * k, 7 * k, Math.PI * 0.85, Math.PI * 2.2); cx.closePath(); cx.fill(); cx.stroke();
+        cx.fillStyle = INK; cx.fillRect(-25 * k, -49 * k, 6 * k, 3 * k); } },
+    { id: 'maint', job: 'Maintenance', afsc: '21A', lines: ['Have you tried turning the jet off and on?', 'I signed for that. Which one was it?', 'Torque spec? Feelings-tight.', "It's not broken, it's 'awaiting parts'."],
+      kit: (k) => { // a giant wrench
+        cx.lineWidth = 3.5 * k; cx.beginPath(); cx.moveTo(17 * k, -44 * k); cx.lineTo(27 * k, -66 * k); cx.stroke(); cx.lineWidth = Math.max(1.6, 1.8 * k);
+        cx.fillStyle = '#B9BDB0'; cx.beginPath(); cx.arc(28 * k, -70 * k, 6 * k, Math.PI * 0.3, Math.PI * 1.9); cx.lineTo(28 * k, -70 * k); cx.closePath(); cx.fill(); cx.stroke(); } },
+    { id: 'intel', job: 'Intelligence', afsc: '14N', lines: ["I can neither confirm nor deny that I'm lost.", 'This briefing is classified. Even to me.', "I've been tracking that group chat for weeks.", "The enemy's most likely course of action: snacks."],
+      kit: (k) => { // a folder stamped SECRET
+        cx.fillStyle = '#F2D28B'; cx.fillRect(14 * k, -58 * k, 18 * k, 14 * k); cx.strokeRect(14 * k, -58 * k, 18 * k, 14 * k);
+        cx.fillStyle = RED; cx.font = `800 ${Math.round(4.5 * k)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SECRET', 23 * k, -51 * k); } },
+    { id: 'wx', job: 'Weather', afsc: '15W', lines: ['Forecast: 40% chance of me being right.', "It's not raining. That's tactical moisture.", 'I predicted this. Loosely.', 'Winds are calm. I am not.'],
+      kit: (k) => { // an umbrella
+        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(18 * k, -84 * k); cx.stroke();
+        cx.fillStyle = '#9FC3E6'; cx.beginPath(); cx.moveTo(4 * k, -82 * k); cx.quadraticCurveTo(18 * k, -100 * k, 32 * k, -82 * k); cx.closePath(); cx.fill(); cx.stroke(); } },
+    { id: 'sf', job: 'Security Forces', afsc: '31P', lines: ['Halt! ...Okay, carry on.', 'My beret has seen things.', "Is that a 100% ID check? It's 98%. I'll allow it.", 'Nobody gets past me. Except those guys.'],
+      kit: (k) => { // a beret and a whistle
+        cx.fillStyle = '#2E3A6E'; cx.beginPath(); cx.ellipse(-2 * k, -88 * k, 11 * k, 4 * k, -0.2, 0, TAU); cx.fill(); cx.stroke();
+        cx.fillStyle = '#B9BDB0'; cx.fillRect(16 * k, -48 * k, 7 * k, 4 * k); cx.strokeRect(16 * k, -48 * k, 7 * k, 4 * k); } },
+    { id: 'ce', job: 'Civil Engineer', afsc: '32E', lines: ['I made a PowerPoint about this ditch.', "That's load-bearing. Probably.", 'We can fix it. Fiscal year 2031.', 'Who moved my cones?'],
+      kit: (k) => { // a hard hat and a blueprint roll
+        cx.fillStyle = GOLD; cx.beginPath(); cx.arc(0, -84 * k, 10 * k, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke();
+        cx.fillStyle = '#9FC3E6'; cx.save(); cx.translate(22 * k, -50 * k); cx.rotate(-0.6); cx.fillRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.strokeRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.restore(); } },
+    { id: 'cyber', job: 'Cyber', afsc: '17X', lines: ['Have you tried pulling your CAC out and back in?', 'My password is Password1. Was. Was!', "It's a feature, not a vulnerability.", 'I am in. In what, unclear.'],
+      kit: (k) => { // a laptop
+        cx.fillStyle = '#B9BDB0'; cx.save(); cx.translate(22 * k, -46 * k); cx.fillRect(-9 * k, -1 * k, 18 * k, 3 * k); cx.strokeRect(-9 * k, -1 * k, 18 * k, 3 * k);
+        cx.fillStyle = '#9FC3E6'; cx.fillRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.strokeRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.restore(); } },
+    { id: 'fin', job: 'Finance', afsc: '65F', lines: ['Per diem? I barely know him.', "That's a travel voucher problem.", 'I can approve that. In 6 to 8 weeks.', 'The budget is fine. Do not check.'],
+      kit: (k) => { // a calculator
+        cx.fillStyle = '#fff'; cx.fillRect(16 * k, -60 * k, 12 * k, 17 * k); cx.strokeRect(16 * k, -60 * k, 12 * k, 17 * k);
+        cx.fillStyle = '#9FC3E6'; cx.fillRect(18 * k, -58 * k, 8 * k, 4 * k);
+        cx.fillStyle = INK; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cx.fillRect((18.5 + i * 2.8) * k, (-52 + j * 2.8) * k, 1.6 * k, 1.6 * k); } },
+    { id: 'pa', job: 'Public Affairs', afsc: '35P', lines: ["I've made a slide about this. It's mostly clip art.", 'Can we get that hit again for the socials?', 'Smile! Not you. The other one.', "That's not a crisis, that's content."],
+      kit: (k) => { // a camera
+        cx.fillStyle = INK; cx.fillRect(15 * k, -56 * k, 15 * k, 10 * k);
+        cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(22.5 * k, -51 * k, 3.2 * k, 0, TAU); cx.fill(); cx.stroke(); } },
+    { id: 'space', job: 'Space Operations', afsc: '13S', lines: ['In space, nobody can hear you brief.', 'Technically, I outrank the moon.', 'Orbit is just falling with confidence.', 'Hold on, my satellite is buffering.'],
+      kit: (k) => { // a little satellite on a stick
+        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(22 * k, -72 * k); cx.stroke();
+        cx.fillStyle = '#9FC3E6'; cx.fillRect(12 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(12 * k, -79 * k, 7 * k, 5 * k); cx.fillRect(26 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(26 * k, -79 * k, 7 * k, 5 * k);
+        cx.fillStyle = '#B9BDB0'; cx.fillRect(19 * k, -80 * k, 7 * k, 7 * k); cx.strokeRect(19 * k, -80 * k, 7 * k, 7 * k); } }
+  ];
+  // things any LT says when it gets rough (health under a third), whatever the job
+  const LT_HURT = ['I would like to file a complaint.', 'This was not in the OPORD.', 'Should I call someone? Who do I call?', 'Totally fine. Thriving, actually.', 'Is now a good time to mention I have leave?'];
+  const pickLT = () => LT_ROSTER[Math.floor(Math.random() * LT_ROSTER.length)];
+  let titleLT = pickLT();
+  function ltSay(line) { if (!G || !G.lt) return; G.lt.say = line || G.lt.who.lines[Math.floor(Math.random() * G.lt.who.lines.length)]; G.lt.sayT = 4.2; }
+  function ltStep(dt) { // a line every 18-30 s in play; a hurt line once when it drops under a third
+    const L = G.lt; if (!L) return;
+    L.sayT = Math.max(0, (L.sayT || 0) - dt);
+    if (G.state === 'play') { L.next -= dt; if (L.next <= 0) { ltSay(); L.next = rand(18, 30); } }
+    if (!L.hurtSaid && G.tree.hp < G.tree.max / 3) { L.hurtSaid = true; ltSay(LT_HURT[Math.floor(Math.random() * LT_HURT.length)]); }
+  }
   function drawTree() {
-    const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S;
-    const shake = G && G.tree.hitT > 0 ? rand(-0.8, 0.8) * k : 0;
+    const who = G && G.lt ? G.lt.who : titleLT;
+    const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S * 1.05;
+    const bp = G ? G.beatPulse || 0 : 0, hurt = G && G.tree.hitT > 0;
+    const shake = hurt ? rand(-1, 1) * k : 0, bob = bp * 1.5 * k;
     cx.save(); cx.translate(x + shake, y);
-    cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * k); cx.lineJoin = 'round';
-    cx.fillStyle = '#C9A27A'; cx.beginPath(); cx.moveTo(-5 * k, 6 * k); cx.lineTo(-3 * k, -26 * k); cx.lineTo(3 * k, -26 * k); cx.lineTo(5 * k, 6 * k); cx.closePath(); cx.fill(); cx.stroke();
-    const blobs = [[-11, -30, 11], [10, -31, 11], [0, -40, 13], [-4, -26, 9], [6, -24, 8]];
-    cx.fillStyle = PG.leaf(); cx.beginPath(); blobs.forEach(([a, b, r]) => { cx.moveTo((a + r) * k, b * k); cx.arc(a * k, b * k, r * k, 0, TAU); }); cx.fill(); cx.stroke();
-    // the platform and the protester
-    cx.fillStyle = '#fff'; cx.beginPath(); cx.rect(-9 * k, -22 * k, 18 * k, 3 * k); cx.fill(); cx.stroke();
-    cx.beginPath(); cx.arc(2 * k, -29 * k, 2.4 * k, 0, TAU); cx.fillStyle = '#fff'; cx.fill(); cx.stroke();
-    cx.beginPath(); cx.moveTo(2 * k, -26.6 * k); cx.lineTo(2 * k, -23 * k); cx.moveTo(2 * k, -25.5 * k); cx.lineTo((5 + (G ? G.beatPulse || 0 : 0) * 1.5) * k, (-28 - (G ? G.beatPulse || 0 : 0) * 2) * k); cx.moveTo(2 * k, -25.5 * k); cx.lineTo(-1 * k, -24 * k); cx.stroke();
+    cx.strokeStyle = INK; cx.lineWidth = Math.max(1.6, 1.8 * k); cx.lineJoin = 'round'; cx.lineCap = 'round';
+    cx.fillStyle = 'rgba(35,38,77,0.12)'; cx.beginPath(); cx.ellipse(0, 1 * k, 16 * k, 3 * k, 0, 0, TAU); cx.fill(); // its shadow
+    cx.translate(0, bob * 0.3);
+    cx.beginPath();
+    cx.moveTo(0, -32 * k); cx.lineTo(-10 * k, 0); cx.moveTo(0, -32 * k); cx.lineTo(10 * k, 0); // legs
+    cx.moveTo(0, -32 * k); cx.lineTo(0, -69 * k); // body
+    cx.moveTo(0, -62 * k); cx.lineTo(-17 * k, -45 * k + bob); // left arm, the beat in its elbow
+    cx.moveTo(0, -62 * k); cx.lineTo(17 * k, -45 * k - bob); // right arm, holding the prop
+    cx.stroke();
+    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, -78 * k, 9 * k, 0, TAU); cx.fill(); cx.stroke(); // head
+    cx.beginPath(); if (hurt) { cx.arc(0, -72.5 * k, 3 * k, Math.PI * 1.15, Math.PI * 1.85); } else { cx.arc(0, -76 * k, 3.2 * k, Math.PI * 0.2, Math.PI * 0.8); } cx.stroke(); // mouth
+    if (who.id !== 'pilot') { cx.fillStyle = INK; for (const ex of [-3, 3]) { cx.beginPath(); cx.arc(ex * k, -80 * k, 1.1 * k, 0, TAU); cx.fill(); } }
+    // a gold bar on the chest: a second lieutenant
+    cx.fillStyle = GOLD; cx.fillRect(-6 * k, -63 * k, 5 * k, 2 * k); cx.strokeRect(-6 * k, -63 * k, 5 * k, 2 * k);
+    cx.lineWidth = Math.max(1.2, 1.3 * k); who.kit(k);
     cx.restore();
+    // its job, small, under its feet
+    cx.fillStyle = 'rgba(35,38,77,0.6)'; cx.textAlign = 'center'; cx.textBaseline = 'top';
+    cx.font = `700 ${Math.round(8 * S)}px 'Shantell Sans', sans-serif`; cx.fillText(`Lt · ${who.job} · ${who.afsc}`, x, y + 4 * k);
+    if (G && G.lt && G.lt.sayT > 0) drawBubble(G.lt.say, x, y - 101 * k, G.lt.sayT);
+  }
+  // a speech bubble above the LT's head, kept on screen, wrapped to a few words a line
+  function drawBubble(text, hx, hy, t) {
+    const fs = Math.round(Math.max(12, 10 * S)); cx.font = `600 ${fs}px 'Shantell Sans', sans-serif`;
+    const maxW = Math.min(W * 0.62, 230), words = text.split(' '), lines = []; let cur = '';
+    for (const w of words) { const tryL = cur ? cur + ' ' + w : w; if (cx.measureText(tryL).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tryL; }
+    if (cur) lines.push(cur);
+    const lh = fs * 1.2, pad = 8, bw = Math.max(...lines.map((l) => cx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 2;
+    const bx = clamp(hx - bw * 0.35, 6, W - bw - 6), by = hy - bh;
+    cx.globalAlpha = clamp(t / 0.3, 0, 1);
+    cx.fillStyle = '#fff'; cx.strokeStyle = INK; cx.lineWidth = 2;
+    rrect(bx, by, bw, bh, 10); cx.fill(); cx.stroke();
+    cx.beginPath(); cx.moveTo(clamp(hx - 6, bx + 10, bx + bw - 20), by + bh - 1); cx.lineTo(hx, by + bh + 9); cx.lineTo(clamp(hx + 6, bx + 16, bx + bw - 10), by + bh - 1); cx.fill(); cx.stroke();
+    cx.fillStyle = '#fff'; cx.fillRect(clamp(hx - 5, bx + 11, bx + bw - 19), by + bh - 3, 10, 3); // hide the seam under the tail
+    cx.fillStyle = INK; cx.textAlign = 'left'; cx.textBaseline = 'top';
+    lines.forEach((l, i) => cx.fillText(l, bx + pad, by + pad + i * lh));
+    cx.globalAlpha = 1;
   }
   function drawLoggers() {
     const lw = Math.max(0.8, 0.75 * S);
@@ -848,10 +955,26 @@
       cx.moveTo(x + h * 0.14, y - h * 0.94); cx.arc(x, y - h * 0.94, h * 0.14, 0, TAU);
     }
     cx.stroke();
-    // hard hats
-    cx.fillStyle = GOLD; cx.beginPath();
-    for (const e of live) if (e.type === 'doug') { const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.d.h * S; cx.moveTo(x + h * 0.17, y - h * 1.0); cx.arc(x, y - h * 1.0, h * 0.17, Math.PI, TAU); }
-    cx.fill();
+    // their signs: a placard held up over the head, naming the obstacle (Dougs and machines)
+    cx.font = `700 ${Math.round(Math.max(9, 7 * S))}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    for (const e of G.loggers) {
+      if (e.dead || !e.label) continue;
+      const x = sx(e.u, e.v), y = sy(e.u, e.v), h = e.type === 'harvester' ? 26 * S : e.d.h * S;
+      const tw = cx.measureText(e.label).width + 8, th = Math.max(12, 9 * S), py = y - h * 1.12 - th;
+      cx.strokeStyle = INK; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y - h * (e.type === 'harvester' ? 0.85 : 1.05)); cx.lineTo(x, py + th); cx.stroke(); // the stick
+      cx.fillStyle = '#fff'; cx.strokeStyle = e.type === 'harvester' ? RED : INK; cx.lineWidth = 1.2;
+      cx.beginPath(); cx.rect(x - tw / 2, py, tw, th); cx.fill(); cx.stroke();
+      cx.fillStyle = INK; cx.fillText(e.label, x, py + th / 2 + 0.5);
+    }
+  }
+  // the yard's sign: whose HQ the obstacles come from (it was TIMBER CO., painted on the paper)
+  function drawFoeSign() {
+    const u = WU - 92 + 26, v = 32 + 6.5, x = sx(u, v), y = sy(u, v);
+    cx.font = `600 ${Math.max(7, 6 * S)}px 'Shantell Sans', sans-serif`;
+    const label = foes().sign, bw = Math.max(52 * S, cx.measureText(label).width + 10), bh = 13 * S;
+    cx.fillStyle = '#fff'; cx.strokeStyle = INK; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.rect(Math.min(x - bw / 2, W - bw - 4), y - bh / 2, bw, bh); cx.fill(); cx.stroke();
+    cx.fillStyle = INK; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(label, Math.min(x, W - bw / 2 - 4), y);
   }
   function drawHarvester(e) {
     const x = sx(e.u, e.v), y = sy(e.u, e.v), k = S;
@@ -1163,5 +1286,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; } };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay };
 })();
