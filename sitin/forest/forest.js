@@ -19,7 +19,19 @@
   let M = MUSIC;
   let syncOffset = 0;
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
-  const RT = () => { try { return M.now() - M.latency() - syncOffset; } catch (e) { return performance.now() / 1000; } };
+  // A SMOOTH CLOCK (2026-12-09; the user: What is War "is still jumping" on the iPhone). Safari moves the audio clock
+  // in steps (one audio buffer at a time) and keeps changing its idea of the output latency, so the crates, which are
+  // placed by that clock, stuttered and jumped. Now the game runs on the frame clock (performance.now) tied to the
+  // audio clock by an offset that only eases toward it, never steps back, and snaps only on a real break (start,
+  // pause, a seek: off by more than 0.25 s). Taps are judged on the same clock, so what you see is what counts.
+  let smo = null;
+  function songClock() {
+    const raw = M.now() - M.latency(), p = performance.now() / 1000, want = raw - p;
+    if (!smo || Math.abs(want - smo.off) > 0.25) { smo = { off: want, last: raw }; return raw; }
+    smo.off += (want - smo.off) * 0.04;
+    const v = Math.max(smo.last, smo.off + p); smo.last = v; return v;
+  }
+  const RT = () => { try { return songClock() - syncOffset; } catch (e) { return performance.now() / 1000; } };
   const BL = () => { try { return M.beatLen(); } catch (e) { return 0.5; } };
   const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
@@ -1298,5 +1310,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT };
 })();
