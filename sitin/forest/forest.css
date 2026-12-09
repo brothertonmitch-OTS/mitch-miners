@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #FBFAF4; color: #23264D;
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBFAF4; color: #23264D;
   font-family: 'Shantell Sans', 'Comic Sans MS', sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .hidden { display: none !important; }

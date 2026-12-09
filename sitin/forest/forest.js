@@ -1241,6 +1241,9 @@
     lastTreeHp = -1; newGame();
   }
   cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); tap(ev.clientX, ev.clientY); });
+  // iPhone Safari scrolls the page a hair when a tap drags, which slides the toolbar and the whole view about: nothing
+  // outside the cards' own scrolling may move the page (2026-12-09, "still doing it")
+  document.addEventListener('touchmove', (ev) => { if (!ev.target.closest || !ev.target.closest('.screen')) ev.preventDefault(); }, { passive: false });
   // on a keyboard: A S D F G (or 1 to 5) are the logs from left to right
   // KEYS (the user asked how PC rhythm games do it, then picked this): two hands on the home row, as in osu!mania,
   // with the middle log on Space when there is one; the arrow keys too (StepMania's order: left, down, up, right; with
