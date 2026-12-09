@@ -124,13 +124,13 @@
       state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
-      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: 3, kick: [],
+      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [],
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false
     };
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
-    G.logs = Math.min(LOGS_MAX, 3 + Math.floor((startAt - 1) / 2)); // and a log for every two nights skipped
+    G.logs = Math.min(LOGS_MAX, G.logs + Math.floor((startAt - 1) / 2)); // and a log for every two nights skipped
     G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1 + extra; G.buildT = 0;
     $('hud-wave').textContent = startAt > 1 ? `Night ${startAt}` : 'Day 1';
     if (startAt > 1) banner(`Starting at night ${startAt}`, `place ${G.toPlace} drummer${G.toPlace > 1 ? 's' : ''} to catch up`);
@@ -141,8 +141,11 @@
   const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
-      row.innerHTML = '<span>Start at night</span>' + Array.from({ length: MAX_START }, (_, i) => `<button data-n="${i + 1}" class="${i + 1 === startAt ? 'on' : ''}">${i + 1}</button>`).join('');
+      row.innerHTML = '<span>Level</span>' + LEVEL_PICKS.map((q) => `<button class="lvl${q.id === levelPick ? ' on' : ''}" data-lv="${q.id}">${LEVELS[q.i].name}</button>`).join('') +
+        '<span>Start at night</span>' + Array.from({ length: MAX_START }, (_, i) => `<button data-n="${i + 1}" class="${i + 1 === startAt ? 'on' : ''}">${i + 1}</button>`).join('');
       row.onclick = (ev) => {
+        const lv = ev.target.dataset && ev.target.dataset.lv;
+        if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); return; }
         const n = +(ev.target.dataset && ev.target.dataset.n); if (!n) return;
         startAt = n; try { localStorage.setItem('forest_start', String(n)); } catch (e) { /* fine */ }
         startButtons();
@@ -262,15 +265,24 @@
     { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0 },
     { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0 },
     { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8 },
-    { name: 'Expert', grid: 1, gap: 0.15, power: 0.85, dbl: 32, fill: 2, pick: 4 }
+    { name: 'Expert', grid: 1, gap: 0.15, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5 }
   ];
+  // JUST BEGINNER AND EXPERT (2026-12-09; the user: "just beginner and expert levels. expert should be difficult").
+  // The level no longer climbs with the days: you pick one on the title card and it holds for the whole game.
+  // Expert was made harder: every acorn the gap allows (eighths at the lesson songs' tempos), a two-log chord every
+  // bar (was every two), all 5 logs from the first day, and each hit knocks over less (0.7, was 0.85). Still never two
+  // acorns under 0.15 s apart. Easy, Medium and Hard stay in the table, unused.
+  const LEVEL_PICKS = [{ id: 'beginner', i: 0 }, { id: 'expert', i: 4 }];
+  let levelPick = 'beginner';
+  try { levelPick = localStorage.getItem('forest_level') === 'expert' ? 'expert' : 'beginner'; } catch (e) { /* none */ }
+  const pickedLevel = () => (LEVEL_PICKS.find((q) => q.id === levelPick) || LEVEL_PICKS[0]).i;
   // NO TWO ACORNS UNDER 0.15 s (2026-12-08; the user, on Banana in My Pocket night 9: "The notes right next to each
   // other are not just too hard, they are impossible"). Expert's gap was 0.1 s, so at 141 bpm a gallop put acorns
   // 0.106 s apart, two in a row. Hard 0.16 / Expert 0.15 keep gallops only for songs slow enough to tap them (16ths
   // 0.15 s or more: up to about 100 bpm); at the medley's Hard and Expert tempos and on Banana they drop out, and the
   // eighths (0.21 s and up) stay.
   const LV = () => LEVELS[G.level || 0];
-  const levelFor = (day) => Math.min(LEVELS.length - 1, Math.floor((day - 1) / 2));
+  const levelFor = () => pickedLevel();
   // (less a millisecond: a gallop's 16th could miss it by a rounding hair and drop the tune note after it)
   const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25) - 0.001;
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
