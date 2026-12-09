@@ -125,16 +125,31 @@
   try { songPick = localStorage.getItem('forest_song') || 'medley'; } catch (e) { /* none */ }
   if (songPick === 'banana') songPick = 'teambuilding'; // the lesson song took Banana's place (2026-12-09)
   const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
-  if (songPick !== 'medley' && !ownSongs().some((q) => q.id === songPick)) songPick = 'medley';
+  // SEVERAL SONGS PER LESSON (2026-12-09; the user: "multiple songs for each choice so the user never knows what they
+  // will get"). A song file names its lesson with group (its first song's id; a lesson's first song has none). You
+  // pick the LESSON (songPick is the group); each game plays one of its songs at random, never the one it played
+  // last time. Records, ranks and the lesson's obstacles go by the lesson.
+  const groupOf = (q) => q.group || q.id;
+  const lessons = () => { const out = []; for (const q of ownSongs()) if (!out.some((l) => l.id === groupOf(q))) out.push({ id: groupOf(q), name: q.lesson || q.name }); return out; };
+  if (songPick !== 'medley' && !lessons().some((q) => q.id === songPick)) songPick = 'medley';
   const isRec = () => songPick !== 'medley';
+  const chosen = {}; // lesson -> the song picked for its next game (picked early so it can download while you read)
+  function playId() {
+    const g = songPick; if (chosen[g]) return chosen[g];
+    const all = ownSongs().filter((q) => groupOf(q) === g).map((q) => q.id);
+    let last = ''; try { last = localStorage.getItem('forest_last_' + g) || ''; } catch (e) { /* fine */ }
+    const pool = all.length > 1 ? all.filter((id) => id !== last) : all;
+    return (chosen[g] = pool[Math.floor(Math.random() * pool.length)] || g);
+  }
+  function played(g, id) { delete chosen[g]; try { localStorage.setItem('forest_last_' + g, id); } catch (e) { /* fine */ } }
   function songButtons() {
-    const list = [{ id: 'medley', name: 'Tunes you know' }].concat(ownSongs());
+    const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
     for (const row of document.querySelectorAll('.songs')) {
-      row.innerHTML = '<span>Song</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + PG.recordsHtml(songPick);
+      row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
         const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
-        if (isRec()) REC.preload(id); // start downloading it now, so Start waits less
+        if (isRec()) REC.preload(playId()); // start downloading its song now, so Start waits less
         songButtons();
       };
     }
@@ -150,8 +165,9 @@
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
       towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [],
-      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false
+      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false, playId: isRec() ? playId() : ''
     };
+    if (isRec()) played(songPick, G.playId);
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
@@ -200,7 +216,7 @@
     try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
   }
   function startDay() {
-    if (isRec()) { try { M.start('forest', { id: songPick }); } catch (e) { /* no music */ } } // keeps playing from yesterday
+    if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } } // keeps playing from yesterday
     else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
@@ -454,7 +470,7 @@
     $('res-p').innerHTML = `${LV().name} · ${Math.round(r.acc * 100)}%<br><small>${lv.p} perfect · ${lv.g} good · ${lv.q} quick · ${lv.m} missed · ${lv.best} in a row</small>`;
     const news = [`<b>+${r.seeds} 🌰 seeds</b>`];
     if (r.newRank) news.push(`best rank on ${r.newRank}!`);
-    if (r.newNight) news.push(`furthest night on this song!`);
+    if (r.newNight) news.push(`furthest night on this lesson!`);
     for (const name of r.unlocked) news.push(`new tree look: <b>${name}</b>`);
     if (log) news.push('a new drop zone!');
     news.push(earn ? `${earn} drummer${earn > 1 ? 's' : ''} to place` : `${pct}% hit · 65% earns a drummer`);
@@ -476,7 +492,7 @@
     const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
     G.ranks.push(r.letter); G.seeds += r.seeds;
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
-    let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.pick); if (sg) name = sg.name; } catch (e) { /* fine */ }
+    let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
     $('res-h').textContent = `${name}: done!`;
     $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
     $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
@@ -795,6 +811,7 @@
         `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
         `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '');
       songButtons(); groveButtons();
+      try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
     }
   }
@@ -1403,12 +1420,12 @@
   function start(ev) {
     try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ } // inside the tap, so phones allow sound
     // the user's own song: wait for it to arrive (it is a few MB), saying so on the button
-    if (isRec() && !REC.ready(songPick)) {
+    if (isRec() && !REC.ready(playId())) {
       if (starting) return;
       starting = true;
       const btn = ev && ev.target, label = btn && btn.textContent;
       if (btn) btn.textContent = 'Loading the song…';
-      REC.load(songPick).then((ok) => {
+      REC.load(playId()).then((ok) => {
         starting = false; if (btn) btn.textContent = label;
         if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead, and say why
         start();
@@ -1449,7 +1466,7 @@
   });
   startButtons(); songButtons(); groveButtons();
   $('btn-next').onclick = closeResults;
-  if (isRec()) REC.preload(songPick); // download only: decoding needs the sound, which only a tap may start
+  if (isRec()) REC.preload(playId()); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
   $('btn-pause').onclick = () => pause();
   $('btn-resume').onclick = resume;

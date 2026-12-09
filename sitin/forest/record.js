@@ -355,7 +355,7 @@
     preload,
     queue: () => -1, // no medley: one recording
     songSteps: () => loopK * 4,
-    songs: () => SONGS().map((s) => ({ id: s.id, name: s.name })),
+    songs: () => SONGS().map((s) => ({ id: s.id, name: s.name, lesson: s.lesson, group: s.group })),
     FOLK: [],
     onClockShift: null
   };

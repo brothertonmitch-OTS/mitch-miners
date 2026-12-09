@@ -92,7 +92,7 @@
   // the records line for a song, under the song choice
   function recordsHtml(song) {
     const rec = load().rec[song];
-    if (!rec || (!rec.night && !rec.score)) return '<div class="recs"><small>No records on this song yet</small></div>';
+    if (!rec || (!rec.night && !rec.score)) return '<div class="recs"><small>No records on this lesson yet</small></div>';
     const chips = LEVEL_NAMES.map((name, i) => {
       const r = rec.ranks[i], fc = rec.fc[i];
       return `<i class="${r ? 'r' + r : 'none'}" title="${name}">${name}<b>${r || '–'}</b>${fc ? `<em>${fc}</em>` : ''}</i>`;
