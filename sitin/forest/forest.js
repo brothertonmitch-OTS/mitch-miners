@@ -39,14 +39,23 @@
   const cv = $('c'); const cx = cv.getContext('2d');
   let W = 0, H = 0, dpr = 1, S = 1, land = false, WU = 360, WV = 640, offA = 0, offL = 0;
   let paper = null;
+  // STEADY LAYOUT (2026-12-09; the user: "on mobile the place where the user hits the notes keeps skipping up the
+  // screen"). On iPhone Safari a tap near the bottom brings the toolbar back, the page gets shorter, a resize fires and
+  // the whole map (pads included) used to be laid out again, higher up. Now the map is laid out for the SHORTEST
+  // height seen at this width (toolbar showing), so it never moves when the toolbar comes and goes; when the toolbar
+  // hides there is just a little more paper under the pads. A new width (turning the phone) starts afresh. The
+  // home-indicator strip is kept clear too, so the pads are not under it.
+  let layW = 0, layH = 0;
+  const safeBottom = () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom);width:1px;visibility:hidden'; document.body.appendChild(d); const h = d.offsetHeight || 0; d.remove(); return Math.min(h, 40); };
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+    if (W !== layW || !layH) { layW = W; layH = H - safeBottom(); } else layH = Math.min(layH, H - safeBottom());
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
     // UPRIGHT EVERYWHERE (2026-12-07): on a wide screen the map used to turn sideways (tree on the left), which stacked
     // the logs down the left edge, so the keys ran top to bottom. Now it stands upright in the middle of the screen,
     // logs along the bottom as on a phone, and the keys run left to right like the logs (the user picked this).
     land = false;
-    const across = land ? H : W, along = land ? W : H;
+    const across = land ? layH : W, along = land ? W : layH;
     WU = 360; S = across / WU; WV = clamp(along / S, 560, 820); S = Math.min(across / WU, along / WV);
     offA = (across - WU * S) / 2; offL = (along - WV * S) / 2;
     makePaper();
