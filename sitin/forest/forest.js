@@ -182,7 +182,7 @@
     G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     const song = G.song;
-    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a log as its acorn lands' : ' · tap a log as its acorn lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
+    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a pad as its crate lands' : ' · tap a pad as its crate lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
   function nextWave() {
@@ -412,7 +412,7 @@
     if (r.newRank) news.push(`best rank on ${r.newRank}!`);
     if (r.newNight) news.push(`furthest night on this song!`);
     for (const name of r.unlocked) news.push(`new tree look: <b>${name}</b>`);
-    if (log) news.push('a new log!');
+    if (log) news.push('a new drop zone!');
     news.push(earn ? `${earn} drummer${earn > 1 ? 's' : ''} to place` : `${pct}% hit · 65% earns a drummer`);
     $('res-news').innerHTML = news.join('<br>');
     G.card = true; $('results').classList.remove('hidden');
@@ -721,7 +721,8 @@
     drawTree();
     drawLoggers();
     drawLogs(bp);
-    drawAcorns(); // over the plants and people, so they always show
+    drawPlane(); // under the crates, which matter more
+    drawCrates(); // over the plants and people, so they always show
     // acorns in flight
     cx.fillStyle = '#8B5A2B'; cx.beginPath();
     for (const s of G.shots) {
@@ -910,19 +911,19 @@
       let due = 0; for (const n of G.notes) if (n.lane === k && isLive(n, rt)) due = Math.max(due, clamp(1 - (n.at - rt) / LEAD(), 0, 1));
       const rad = Math.min(w, h) * 0.45;
       if (due > 0) { cx.strokeStyle = `rgba(255,194,74,${0.35 + due * 0.5})`; cx.lineWidth = 3 + due * 5; rrect(x, y, w, h, rad); cx.stroke(); } // the glow
-      cx.fillStyle = kick > 0.05 ? `rgb(${201 + 40 * kick},${162 + 30 * kick},${122 - 40 * kick})` : '#C9A27A';
+      // DROP ZONES (2026-12-09, with the airdrops): each log is now a concrete pad on the flight line with a painted
+      // orange corner mark at each end. Same size and place, so taps don't move.
+      cx.fillStyle = kick > 0.05 ? `rgb(${217 + 30 * kick},${214 + 25 * kick},${204 - 30 * kick})` : '#D9D6CC';
       cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S);
-      rrect(x, y, w, h, rad); cx.fill(); cx.stroke();
-      // the grain, and a knot
-      cx.strokeStyle = 'rgba(35,38,77,0.28)'; cx.lineWidth = 1; cx.beginPath();
-      const ua = k * lw + inset + 12, ub = (k + 1) * lw - inset - 12;
-      for (const t of [0.32, 0.68]) { const v = v0 + (v1 - v0) * t; cx.moveTo(sx(ua + (t > 0.5 ? 10 : 0), v), sy(ua + (t > 0.5 ? 10 : 0), v)); cx.lineTo(sx(ub - (t > 0.5 ? 0 : 14), v), sy(ub - (t > 0.5 ? 0 : 14), v)); }
-      const ku = k * lw + inset + (lw - 2 * inset) * 0.78, kv = (v0 + v1) / 2;
-      cx.moveTo(sx(ku, kv) + 2.5 * S, sy(ku, kv)); cx.arc(sx(ku, kv), sy(ku, kv), 2.5 * S, 0, TAU);
+      rrect(x, y, w, h, Math.min(w, h) * 0.18); cx.fill(); cx.stroke();
+      cx.strokeStyle = VEST; cx.lineWidth = Math.max(2, 2.2 * S); cx.lineCap = 'butt'; cx.beginPath();
+      const m = Math.min(w, h) * 0.16, L = Math.min(w, h) * 0.32;
+      cx.moveTo(x + m, y + m + L); cx.lineTo(x + m, y + m); cx.lineTo(x + m + L, y + m); // top-left corner mark
+      cx.moveTo(x + w - m, y + h - m - L); cx.lineTo(x + w - m, y + h - m); cx.lineTo(x + w - m - L, y + h - m); // bottom-right
       cx.stroke();
       // where the acorn lands
       const lu = laneU(k), mx = sx(lu, LOG_V()), my = sy(lu, LOG_V());
-      cx.strokeStyle = `rgba(35,38,77,${0.35 + due * 0.4})`; cx.lineWidth = 1.5; cx.setLineDash([3, 3]);
+      cx.strokeStyle = `rgba(35,38,77,${0.35 + due * 0.4})`; cx.lineWidth = 1.5; cx.setLineDash([3, 3]); // where the crate lands
       cx.beginPath(); cx.arc(mx, my, NOTE_R * S, 0, TAU); cx.stroke(); cx.setLineDash([]);
       if (keysShown) { // its key, in the landing ring (an acorn landing covers it)
         const key = (KEYMAP[N] || KEYMAP[5])[k], label = key === ' ' ? 'space' : key.toUpperCase();
@@ -935,7 +936,7 @@
   // lands). Easier to see (the user: "it needs to be a little easier to see the incoming notes"): solid from the top
   // (they used to start faint), bigger, a pale halo so they stand out over the crowd, a soft beam down the lane once
   // one is close, and a bar joining two that land together.
-  function drawAcorns() {
+  function drawCrates() {
     const rt = RT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
     const posV = (n) => top + (land - top) * clamp(1 - (n.at - rt) / fall, 0, 1);
     const up = G.notes.filter((n) => n.shown && !n.done);
@@ -962,16 +963,52 @@
       }
       cx.globalAlpha = live ? fade : clamp(0.75 + p * 0.25, 0.75, 1);
       cx.save(); cx.translate(x, y); cx.rotate(ang);
-      cx.fillStyle = 'rgba(251,250,244,0.85)'; cx.beginPath(); cx.arc(0, 0, r * 1.22, 0, TAU); cx.fill(); // the halo
-      cx.fillStyle = live ? GOLD : '#E2BE7E'; cx.strokeStyle = INK; cx.lineWidth = 2;
-      cx.beginPath(); cx.ellipse(0, r * 0.12, r * 0.82, r * 0.92, 0, 0, TAU); cx.fill(); cx.stroke(); // the nut
-      cx.fillStyle = '#8B5A2B'; cx.beginPath(); cx.ellipse(0, -r * 0.42, r * 0.95, r * 0.5, 0, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke(); // the cap
-      cx.beginPath(); cx.moveTo(0, -r * 0.9); cx.lineTo(r * 0.12, -r * 1.25); cx.stroke(); // the stalk
+      // AIRDROPS (2026-12-09; the user picked them over coins, paperwork or falling words for the OTS theme): a supply
+      // crate under a parachute instead of an acorn. Same size, same place, same timing; the crate is where you aim.
+      // The canopy shrinks as it nears the pad (k from 1 to 0), so the crate reads first when it matters.
+      const cw = r * 0.95, chh = r * 0.8, sway = Math.sin((n.at + rt) * 2.3) * r * 0.06 * clamp(k, 0, 1);
+      const cr = r * (1.15 - 0.25 * clamp(1 - k, 0, 1)), cy = -r * 1.55;
+      cx.fillStyle = 'rgba(251,250,244,0.85)'; cx.beginPath(); cx.arc(0, -r * 0.35, r * 1.3, 0, TAU); cx.fill(); // the halo
+      cx.strokeStyle = INK; cx.lineWidth = 1;
+      cx.beginPath(); // the lines from the canopy's rim to the crate's top corners
+      cx.moveTo(-cr + sway, cy); cx.lineTo(-cw * 0.9, -chh * 0.9); cx.moveTo(cr + sway, cy); cx.lineTo(cw * 0.9, -chh * 0.9);
+      cx.moveTo(-cr * 0.35 + sway, cy); cx.lineTo(-cw * 0.3, -chh * 0.9); cx.moveTo(cr * 0.35 + sway, cy); cx.lineTo(cw * 0.3, -chh * 0.9);
+      cx.stroke();
+      cx.lineWidth = 1.8; cx.fillStyle = live ? '#FFFFFF' : '#F1EEE2';
+      cx.beginPath(); cx.moveTo(-cr + sway, cy); // the canopy: a dome with a scalloped hem
+      cx.bezierCurveTo(-cr + sway, cy - cr * 1.05, cr + sway, cy - cr * 1.05, cr + sway, cy);
+      for (let i = 3; i >= 1; i--) { const xa = sway + cr - (2 * cr * (4 - i)) / 3, xb = xa + (2 * cr) / 3; cx.quadraticCurveTo((xa + xb) / 2, cy - cr * 0.18, xa, cy); }
+      cx.closePath(); cx.fill(); cx.stroke();
+      cx.beginPath(); cx.moveTo(-cr * 0.33 + sway, cy); cx.quadraticCurveTo(-cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78);
+      cx.moveTo(cr * 0.33 + sway, cy); cx.quadraticCurveTo(cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78); cx.stroke(); // its panels
+      cx.fillStyle = live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live
+      rrect(-cw, -chh, cw * 2, chh * 2, 2.5 * S); cx.fill(); cx.stroke();
+      cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-cw, -chh); cx.lineTo(cw, chh); cx.moveTo(cw, -chh); cx.lineTo(-cw, chh); cx.stroke(); // its cross-bracing
       cx.restore();
     }
     cx.globalAlpha = 1;
     const bp = G.beatPulse || 0;
     if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, H - 6); }
+  }
+
+  // THE C-130 (with the airdrops): a hand-drawn cargo plane crosses the top of the field every few bars, right to left,
+  // as if it's the one dropping the crates. Scenery only: it doesn't time anything.
+  function drawPlane() {
+    if (!G || G.state === 'over') return;
+    const period = 16, t = ((performance.now() / 1000) % period) / period; // one pass every 16 s, half of it on screen
+    if (t > 0.5) return;
+    const k = t / 0.5, x = W * (1.15 - 1.3 * k), y = sy(WU / 2, TOP_V()) + 34 + Math.sin(k * 6) * 2; // just under the HUD
+    const s = Math.max(1, S * 1.25);
+    cx.save(); cx.translate(x, y); cx.scale(s, s);
+    cx.fillStyle = '#B9BDB0'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
+    cx.beginPath(); // the body, nose left, tail up on the right
+    cx.moveTo(-34, 2); cx.quadraticCurveTo(-36, -6, -26, -7); cx.lineTo(22, -7); cx.lineTo(34, -20); cx.lineTo(40, -20);
+    cx.lineTo(38, -4); cx.quadraticCurveTo(36, 5, 24, 5); cx.lineTo(-28, 6); cx.quadraticCurveTo(-34, 6, -34, 2); cx.closePath();
+    cx.fill(); cx.stroke();
+    cx.beginPath(); cx.moveTo(-8, -3); cx.lineTo(14, -3); cx.lineTo(10, 12); cx.lineTo(-4, 12); cx.closePath(); cx.fill(); cx.stroke(); // the near wing
+    cx.fillStyle = INK; for (const ex of [-6, 8]) { cx.beginPath(); cx.ellipse(ex, -2, 2.6, 2, 0, 0, TAU); cx.fill(); } // engines
+    cx.fillStyle = PAPER; for (let i = 0; i < 4; i++) { cx.beginPath(); cx.arc(-20 + i * 7, -2, 1.3, 0, TAU); cx.fill(); } // windows
+    cx.restore();
   }
 
   // ---- UI ----
@@ -1014,7 +1051,7 @@
     paused = true;
     try { M.hold(true); } catch (e) { /* no music */ }
     try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
-    $('paused-p').textContent = why || 'The acorns, the loggers and the song all wait for you.';
+    $('paused-p').textContent = why || 'The airdrop, the loggers and the song all wait for you.';
     $('paused').classList.remove('hidden');
   }
   function letGo() {
