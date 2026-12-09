@@ -292,10 +292,14 @@
   const at = (s) => Math.max(bus().ctx.currentTime + 0.004, stepTime(s));
   // a tap on a tune acorn: its log's note, on its step (an early tap waits for the beat, a late one sounds at once)
   // (with a vocal stem the hit opens the singer, and the knock is only a soft tick under the voice)
+  // NO DING ON LESSON SONGS (2026-12-09, the user picked "No ding, just the song"): with a vocal stem a hit only
+  // opens the singer; no wooden note, no knocks for drummers, throws or empty taps. A song with no vocal stem keeps them.
+  const quiet = () => !!(song && song.vocals);
   const soft = () => (song && song.vocals ? 0.35 : 1);
   function note(s, perfect) {
     const m = melody(s); if (!audible() || !m) return false;
     gate(true, at(s));
+    if (quiet()) return true;
     knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
     return true;
   }
@@ -303,6 +307,7 @@
   function stab(s, perfect, arp) {
     if (!audible() || !song) return false;
     gate(true, at(s));
+    if (quiet()) return true;
     knock(at(s), degMidi(chordAt(s) + (arp || 0)), (perfect ? 0.38 : 0.28) * soft(), perfect);
     return true;
   }
@@ -310,6 +315,7 @@
   const tickLast = {};
   function tick(kind) {
     if (!audible() || !song) return false;
+    if (quiet()) return true;
     const k = Math.ceil(stepAt(now()) + 0.02);
     if (tickLast[kind] === k) return true;
     tickLast[kind] = k;
