@@ -118,7 +118,7 @@
   // first place one drummer for each night skipped, so you aren't empty-handed against a big wave.
   const MAX_START = 8;
   let startAt = 1;
-  try { startAt = clamp(+localStorage.getItem('forest_start') || 1, 1, MAX_START); } catch (e) { /* none */ }
+  // (the night picker is gone: one long level per song, just Beginner or Expert; the user, 2026-12-09)
   // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
   let songPick = 'medley';
@@ -167,7 +167,7 @@
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
       row.innerHTML = '<span>Level</span>' + LEVEL_PICKS.map((q) => `<button class="lvl${q.id === levelPick ? ' on' : ''}" data-lv="${q.id}">${LEVELS[q.i].name}</button>`).join('') +
-        '<span>Start at night</span>' + Array.from({ length: MAX_START }, (_, i) => `<button data-n="${i + 1}" class="${i + 1 === startAt ? 'on' : ''}">${i + 1}</button>`).join('');
+        '';
       row.onclick = (ev) => {
         const lv = ev.target.dataset && ev.target.dataset.lv;
         if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); return; }
@@ -210,11 +210,14 @@
     banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a pad as its crate lands' : ' · tap a pad as its crate lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
+  const EXPERT = () => levelPick === 'expert';
   function nextWave() {
-    G.wave++; G.waveT = 0; G.spawns = planWave(G.wave); G.state = 'play';
-    banner(`Night ${G.wave}`, `here come ${foes().crowd}` + (G.spawns.some((s) => s.type === 'harvester') ? ', with a machine' : ''));
+    const first = G.state !== 'play';
+    G.wave++; G.waveT = 0; G.spawns = planWave(G.wave + (EXPERT() ? 2 : 0)); G.state = 'play';
+    if (first) banner(`Here come ${foes().crowd}`, G.song ? `♪ ${G.song}` : '');
+    else if (G.spawns.some((s) => s.type === 'harvester')) banner('More coming', 'with a machine');
     if (Math.random() < 0.5) setTimeout(() => ltSay(), 2600); // after the banner
-    $('hud-wave').textContent = `Night ${G.wave} · ${LV().name}`;
+    $('hud-wave').textContent = `Wave ${G.wave} · ${LV().name}`;
   }
   function planWave(n) {
     const out = [];
@@ -456,9 +459,36 @@
     G.card = true; $('results').classList.remove('hidden');
     promptUi();
   }
+  // THE SONG IS OVER: a lesson song ends when it reaches its end (it no longer loops); Tunes you know after 3 minutes
+  const MEDLEY_LEN = 180;
+  function songOver() {
+    if (isRec()) { try { return M.stepAt(RT()) >= M.songSteps() - 1; } catch (e) { return false; } }
+    return G.t >= MEDLEY_LEN + 8;
+  }
+  function finishSong() {
+    G.state = 'over'; G.won = true;
+    try { M.stop('external'); } catch (e) { /* no music */ }
+    for (const e of G.loggers) if (!e.dead) { e.dead = true; e.deadT = 0; e.fall = Math.random() < 0.5 ? -1 : 1; } // they all give up
+    G.notes = []; promptUi(); ltSay('We did it! I mean, I did it. You helped.');
+    const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
+    G.ranks.push(r.letter); G.seeds += r.seeds;
+    const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
+    let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.pick); if (sg) name = sg.name; } catch (e) { /* fine */ }
+    $('res-h').textContent = `${name}: done!`;
+    $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
+    $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
+    const lv = G.lv;
+    $('res-p').innerHTML = `${LV().name} · ${Math.round(r.acc * 100)}%<br><small>${lv.p} perfect · ${lv.g} good · ${lv.q} quick · ${lv.m} missed · ${lv.best} in a row</small>`;
+    const news = [`<b>+${r.seeds} 🌰 seeds</b>`];
+    if (r.newRank) news.push(`best rank on ${r.newRank}!`);
+    for (const nm of r.unlocked) news.push(`new look: <b>${nm}</b>`);
+    $('res-news').innerHTML = news.join('<br>');
+    setTimeout(() => { if (G && G.won) { G.card = true; $('results').classList.remove('hidden'); } }, 1600);
+  }
   function closeResults() {
     if (!G || !G.card) return;
     G.card = false; $('results').classList.add('hidden');
+    if (G.won) { showEnd('Song complete!'); return; }
     try { document.activeElement.blur(); } catch (e) { /* fine */ }
     promptUi();
   }
@@ -662,7 +692,14 @@
     for (const t of G.towers) { t.grow = Math.max(0, t.grow - dt * 3); t.hitT = Math.max(0, (t.hitT || 0) - dt * 4); }
     // waves
     if (G.state === 'play') { G.waveT += dt; while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift()); }
-    if (G.state === 'play' && !G.spawns.length && !G.loggers.some((e) => !e.dead)) endNight();
+    // ONE LONG LEVEL (2026-12-09; the user: "my goal would be one long level for each song"): no break between nights.
+    // When a wave has all walked in and the field is nearly clear, the next, bigger one follows straight on, until
+    // the song ends (finishSong). Expert starts two waves further on and doesn't wait for the field to clear.
+    if (G.state === 'play' && !G.spawns.length) {
+      let alive = 0; for (const e of G.loggers) if (!e.dead) alive++;
+      if (alive <= (EXPERT() ? 25 : 2)) nextWave();
+    }
+    if ((G.state === 'play' || G.state === 'day') && songOver()) finishSong();
     if (G.state === 'day') { G.dayT -= dt; if (G.dayT <= 0) nextWave(); }
     G.night = clamp(G.night + (G.state === 'play' ? dt : -dt) * 0.8, 0, 1);
     buildGrid();
@@ -737,15 +774,20 @@
   }
   function gameOver() {
     G.state = 'over'; G.tree.hp = 0; promptUi();
+    // the song fades out with your LT (the user: "the song keeps playing if i lose and lock my phone")
+    try { M.stop('external'); } catch (e) { /* no music */ }
+    setTimeout(() => showEnd('Your LT is down'), 1400);
+  }
+  function showEnd(head) {
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
-    setTimeout(() => {
-      $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : 'Your LT is down';
-      $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · night ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
+    {
+      $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : head;
+      $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · wave ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
         `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
         `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '');
       songButtons(); groveButtons();
       $('over').classList.remove('hidden');
-    }, 1400);
+    }
   }
 
   // ---- drawing ----
@@ -1234,8 +1276,15 @@
   };
   $('btn-grove-done').onclick = () => { $('grove').classList.add('hidden'); $($('grove').dataset.from || 'title').classList.remove('hidden'); groveButtons(); };
   for (const b of document.querySelectorAll('.btn-grove')) b.onclick = () => openGrove(b.closest('.screen').id);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause('Paused while you were away.'); });
+  // away from the page (phone locked, another app): pause a game in play; on any other screen (game over, results,
+  // the title) still silence everything, and let it back when you return
+  let awayHeld = false;
+  function goneAway() { pause('Paused while you were away.'); if (!paused && !awayHeld) { awayHeld = true; try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ } } }
+  function cameBack() { if (awayHeld && !paused) { awayHeld = false; try { window.MM.Audio.hold(false); } catch (e) { /* no audio */ } } }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) goneAway(); else cameBack(); });
+  addEventListener('pageshow', cameBack); addEventListener('focus', cameBack);
   addEventListener('blur', () => pause('Paused while you were away.'));
+  addEventListener('pagehide', goneAway);
   let starting = false;
   function start(ev) {
     try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ } // inside the tap, so phones allow sound
