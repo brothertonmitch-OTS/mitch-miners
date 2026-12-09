@@ -98,6 +98,7 @@
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
   let songPick = 'medley';
   try { songPick = localStorage.getItem('forest_song') || 'medley'; } catch (e) { /* none */ }
+  if (songPick === 'banana') songPick = 'teambuilding'; // the lesson song took Banana's place (2026-12-09)
   const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
   if (songPick !== 'medley' && !ownSongs().some((q) => q.id === songPick)) songPick = 'medley';
   const isRec = () => songPick !== 'medley';
@@ -598,6 +599,7 @@
       n.done = true;
       if (n.shown) {
         n.missed = true; G.lvMiss++; G.lv.m++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
+        try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); } // Steady hands: halved
       }
     }

@@ -10,6 +10,10 @@
 //    the quiet intro) and goes round again from the start when it ends.
 //  - The tune can't be played note by note (it's already in the recording), so a tap knocks on its log: a short wooden
 //    note in the song's key, the log's pitch from the note sounding in the song there.
+//  - STEMS (2026-12-09): a song with `vocals` comes as two files, the backing and the singing, played together on the
+//    same clock. The singing goes through a gate: it sounds while you hit the acorns, a miss shuts it, and your next
+//    hit opens it on that acorn's beat (the way Guitar Hero mutes your part). The taps' knocks go quiet, since the
+//    voice is the sound of a hit.
 (function () {
   'use strict';
   const SONGS = () => window.FOREST_SONGS || [];
@@ -21,6 +25,11 @@
   let failT = -1e9; // when the recording last failed to start (pump waits a moment before trying again)
   let cdf = []; // per scale degree: the share of the song's notes below it (see pick)
   let started = false, src = null, srcGain = null, t0 = 0; // t0: the clock time of the recording's start
+  let vbuf = null, vsrc = null, vGate = null; // the vocal stem, if the song has one, and its gate
+  let gateOpen = true, shutT = 0;
+  // the singing came out of Flow Music about 4 dB under the backing (measured where someone is singing); brought up to
+  // about level with it, and the backing down a touch, so you clearly hear the voice drop out on a miss
+  const VOX = 1.5, BACK_STEMS = 0.8;
   let useCtx = false, perf0 = 0, timer = null;
 
   const audio = () => window.MM && window.MM.Audio;
@@ -104,9 +113,10 @@
     if (bytes && bytesFor === s) return Promise.resolve(bytes);
     if (fetching && fetching.for === s) return fetching.p;
     diary('downloading');
-    const p = fetch(new URL(s.src, BASE).href)
-      .then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); })
-      .then((ab) => { bytes = ab; bytesFor = s; diary('downloaded ' + Math.round(ab.byteLength / 1024) + ' KB'); return ab; })
+    // the recording, and its vocal stem if it has one: bytes is a list, [backing] or [backing, vocals]
+    const get = (u) => fetch(new URL(u, BASE).href).then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); });
+    const p = Promise.all([s.src].concat(s.vocals ? [s.vocals] : []).map(get))
+      .then((abs) => { bytes = abs; bytesFor = s; diary('downloaded ' + Math.round(abs.reduce((a, x) => a + x.byteLength, 0) / 1024) + ' KB'); return abs; })
       .catch((e) => { fetching = null; throw e; });
     fetching = { for: s, p };
     return p;
@@ -118,16 +128,20 @@
     const c = liveCtx(); if (!c) { why = 'no sound on this device'; return Promise.resolve(false); }
     if (buf && bufFor === s && bufCtx === c) return Promise.resolve(true);
     if (decoding && decoding.for === s && decoding.ctx === c) return decoding.p;
+    const one = (ab) => new Promise((res, rej) => {
+      const pr = c.decodeAudioData(ab.slice(0), res, rej); // a copy: decoding empties it. Older Safari: callbacks only
+      if (pr && pr.then) pr.then(res, rej);
+    });
     const p = download(s)
-      .then((ab) => new Promise((res, rej) => {
+      .then((abs) => {
         diary('decoding (audio ' + c.state + ')');
-        const pr = c.decodeAudioData(ab.slice(0), res, rej); // a copy: decoding empties it. Older Safari: callbacks only
-        if (pr && pr.then) pr.then(res, rej);
-      }))
+        // one after the other, not both at once: easier on a phone's memory
+        return abs.reduce((chain, ab) => chain.then((done) => one(ab).then((d) => done.concat([d]))), Promise.resolve([]));
+      })
       .then((decoded) => {
         decoding = null;
-        if (song === s) { buf = decoded; bufFor = s; bufCtx = c; }
-        diary('ready, ' + Math.round(decoded.duration) + ' s'); why = ''; return true;
+        if (song === s) { buf = decoded[0]; vbuf = decoded[1] || null; bufFor = s; bufCtx = c; }
+        diary('ready, ' + Math.round(decoded[0].duration) + ' s' + (decoded[1] ? ' + vocals' : '')); why = ''; return true;
       })
       .catch((e) => { decoding = null; failT = performance.now(); why = (e && e.message) || 'could not decode'; diary('failed: ' + why); return false; });
     decoding = { for: s, ctx: c, p };
@@ -142,24 +156,47 @@
     silence(0);
     src = c.createBufferSource(); src.buffer = buf;
     src.loop = true; src.loopStart = beats[loopA]; src.loopEnd = beats[loopB];
-    srcGain = c.createGain(); srcGain.gain.value = 0.9;
+    srcGain = c.createGain(); srcGain.gain.value = vbuf && song.vocals ? BACK_STEMS : 0.9;
     src.connect(srcGain); srcGain.connect(b.out);
     const when = Math.max(c.currentTime + 0.03, t0); // the song's top may still be ahead (a fresh start)
     let off = when - t0;
     if (off >= beats[loopB]) off = beats[loopA] + ((off - beats[loopA]) % loopLen);
     try { src.start(when, off); } catch (e) { why = 'could not play: ' + e.message; diary(why); src = null; failT = performance.now(); return false; }
-    diary('playing at ' + Math.round(off) + ' s (audio ' + c.state + ')');
+    if (vbuf && song.vocals) { // the singing, on the same clock and loop, through its gate into the same volume
+      vsrc = c.createBufferSource(); vsrc.buffer = vbuf;
+      vsrc.loop = true; vsrc.loopStart = beats[loopA]; vsrc.loopEnd = beats[loopB];
+      vGate = c.createGain(); vGate.gain.value = gateOpen ? VOX : 0;
+      vsrc.connect(vGate); vGate.connect(srcGain);
+      try { vsrc.start(when, off); } catch (e) { vsrc = null; vGate = null; }
+    }
+    diary('playing at ' + Math.round(off) + ' s (audio ' + c.state + ')' + (vsrc ? ' + vocals' : ''));
     return true;
   }
   function silence(fade) {
     if (!src) return;
-    const s = src, g = srcGain; src = null; srcGain = null;
+    const s = src, v = vsrc, g = srcGain; src = null; vsrc = null; vGate = null; srcGain = null;
     try {
       const c = g.context, t = c.currentTime;
       g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade);
       s.stop(t + fade + 0.02);
+      if (v) v.stop(t + fade + 0.02);
     } catch (e) { /* already stopped */ }
   }
+  // ---- the vocal gate: open from time t (a hit, on its acorn's beat), or shut now (a miss) ----
+  function gate(open, t) {
+    if (!open) shutT = performance.now();
+    gateOpen = open;
+    if (!vGate) return;
+    try {
+      const g = vGate.gain, c = vGate.context, nowT = c.currentTime;
+      if (!open || !(t > nowT + 0.005)) { // now: drop anything waiting, carry on from where the gain is
+        g.cancelScheduledValues(0); g.setValueAtTime(g.value, nowT);
+        g.setTargetAtTime(open ? VOX : 0, nowT, open ? 0.008 : 0.03);
+      } else g.setTargetAtTime(VOX, t, 0.008); // an early tap: the voice comes in on the beat
+    } catch (e) { /* no gate */ }
+  }
+  // a missed acorn: the singer drops out until the next hit
+  function missed() { if (song && song.vocals) gate(false); }
   // move the game's clock between wall time and the audio clock without the song's timeline jumping (forest.js shifts
   // its acorns by the same amount through onClockShift)
   function setClock(ctxOn) {
@@ -183,13 +220,15 @@
     if (ok && !useCtx) setClock(true);
     else if (!ok && useCtx) { silence(0); setClock(false); }
     else if (ok && useCtx && !src && performance.now() - failT > 2000) sound();
+    // nothing to hit for a while (between nights, or a long rest): let the singer back in
+    if (!gateOpen && performance.now() - shutT > 5000) gate(true);
     if (!running()) { try { audio().resume(); } catch (e) { /* needs a tap */ } }
   }
   // a fresh audio context (js/audio.js health check): carry on in wall time from where the old one was, until pump
   // moves the song onto the new one
   try {
     audio().onRebuild(() => {
-      src = null; srcGain = null;
+      src = null; vsrc = null; vGate = null; srcGain = null;
       if (started && useCtx) { useCtx = false; perf0 = performance.now() / 1000 - (seenCt + (performance.now() / 1000 - seenPerf)); }
     });
   } catch (e) { /* no mixer */ }
@@ -199,7 +238,7 @@
     pick(how && how.id);
     if (started) return song;
     try { audio().setMusicMode('external'); } catch (e) { /* fine */ }
-    started = true;
+    started = true; gateOpen = true;
     useCtx = !!(running() && buf && bufFor === song && bufCtx === liveCtx());
     if (!useCtx) perf0 = performance.now() / 1000;
     t0 = now() + 0.1;
@@ -252,15 +291,19 @@
   const degMidi = (d) => { const sc = song.scale, n = sc.length, o = Math.floor(d / n); return song.tonic + sc[((d % n) + n) % n] + 12 * o; };
   const at = (s) => Math.max(bus().ctx.currentTime + 0.004, stepTime(s));
   // a tap on a tune acorn: its log's note, on its step (an early tap waits for the beat, a late one sounds at once)
+  // (with a vocal stem the hit opens the singer, and the knock is only a soft tick under the voice)
+  const soft = () => (song && song.vocals ? 0.35 : 1);
   function note(s, perfect) {
     const m = melody(s); if (!audible() || !m) return false;
-    knock(at(s), degMidi(m.l), perfect ? 0.42 : 0.32, perfect);
+    gate(true, at(s));
+    knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
     return true;
   }
   // a filler acorn: a note of the chord around the song's note there
   function stab(s, perfect, arp) {
     if (!audible() || !song) return false;
-    knock(at(s), degMidi(chordAt(s) + (arp || 0)), perfect ? 0.38 : 0.28, perfect);
+    gate(true, at(s));
+    knock(at(s), degMidi(chordAt(s) + (arp || 0)), (perfect ? 0.38 : 0.28) * soft(), perfect);
     return true;
   }
   // the battle's own sounds, on the next 16th: drummers thud low, throwers knock high, an empty log gives a dull tap
@@ -283,10 +326,11 @@
   }
 
   const api = {
-    load, start, stop, hold, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt,
+    load, start, stop, hold, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt, missed,
+    vocalsOn: () => !!(vsrc && gateOpen),
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,
-    status: () => ({ loaded: !!buf, sounding: !!src, clock: useCtx ? 'audio' : 'wall', why }),
+    status: () => ({ loaded: !!buf, vocals: !!vbuf, sounding: !!src, singing: !!vsrc, gate: gateOpen, clock: useCtx ? 'audio' : 'wall', why }),
     why: () => why,
     track: () => (started && song ? song.name : ''),
     ready: (id) => { const s = SONGS().find((q) => q.id === id); return !!(s && buf && bufFor === s && bufCtx && bufCtx === liveCtx()); },
