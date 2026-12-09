@@ -150,6 +150,15 @@
 
   // ---- playing ----
   // start the recording sounding on the audio clock, at the place the game's timeline (t0) says it should be now
+  // MUFFLE (2026-12-09, the user picked it so they needn't look up to see the LT's health): 0 = clear, 1 = through a
+  // wall. Set every frame by the game; eased so it never clicks.
+  let muf = null, mufAmt = 0;
+  const mufHz = (a) => 20000 * Math.pow(500 / 20000, clamp01(a)); // 20 kHz (open) down to 500 Hz
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  function muffle(a) {
+    a = clamp01(a); if (Math.abs(a - mufAmt) < 0.01 && muf) return; mufAmt = a;
+    try { if (muf) muf.frequency.setTargetAtTime(mufHz(a), muf.context.currentTime, 0.15); } catch (e) { /* fine */ }
+  }
   function sound() {
     const b = bus(); if (!b || !buf || bufFor !== song) return false;
     const c = b.ctx;
@@ -157,7 +166,10 @@
     src = c.createBufferSource(); src.buffer = buf;
     src.loop = true; src.loopStart = beats[loopA]; src.loopEnd = beats[loopB];
     srcGain = c.createGain(); srcGain.gain.value = vbuf && song.vocals ? BACK_STEMS : 0.9;
-    src.connect(srcGain); srcGain.connect(b.out);
+    // through a low-pass filter: wide open normally, closing in when the LT is hurt (muffle), like the song heard
+    // through a wall
+    muf = c.createBiquadFilter(); muf.type = 'lowpass'; muf.Q.value = 0.9; muf.frequency.value = mufHz(mufAmt);
+    src.connect(srcGain); srcGain.connect(muf); muf.connect(b.out);
     const when = Math.max(c.currentTime + 0.03, t0); // the song's top may still be ahead (a fresh start)
     let off = when - t0;
     if (off >= beats[loopB]) off = beats[loopA] + ((off - beats[loopA]) % loopLen);
@@ -332,7 +344,7 @@
   }
 
   const api = {
-    load, start, stop, hold, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt, missed,
+    load, start, stop, hold, muffle, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt, missed,
     vocalsOn: () => !!(vsrc && gateOpen),
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,

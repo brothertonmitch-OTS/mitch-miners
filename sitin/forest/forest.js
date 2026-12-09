@@ -747,7 +747,7 @@
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
     G.words = G.words.filter((w) => (w.t += dt) < 0.7);
     G.tree.hitT = Math.max(0, G.tree.hitT - dt);
-    ltStep(dt);
+    ltStep(dt); muffleStep();
     if (G.tree.hp <= 0 && G.state !== 'over') {
       if (PG.up('wind') && !G.windUsed) secondWind(); else gameOver();
     }
@@ -803,6 +803,7 @@
     drawTree();
     drawLoggers();
     drawLogs(bp);
+    drawHealth(bp);
     drawPlane(); // under the crates, which matter more
     drawCrates(); // over the plants and people, so they always show
     // acorns in flight
@@ -813,6 +814,7 @@
     }
     cx.fill();
     drawFx();
+    drawDanger(bp);
   }
   function drawPlants(bp) {
     // trunks
@@ -1088,6 +1090,34 @@
   function rrect(x, y, w, h, r) { cx.beginPath(); if (cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); }
   // the row of logs: low notes on the long thick log at the left, high on the thin one at the right, like a
   // xylophone's bars. A log glows while an acorn is about to land on it and dips when you tap it.
+  // THE LT'S HEALTH WHERE YOUR EYES ARE (2026-12-09; the user: "i honestly cannot even look to check the health of my
+  // main guy"): a strip right above the pads, so every hit shows it at the edge of sight. Green, then gold under
+  // half, red under a quarter (pulsing on the beat); a hit takes a bite out of it in white first, then it slides down.
+  function drawHealth(bp) {
+    const f = clamp(G.tree.hp / G.tree.max, 0, 1);
+    G.hpShown = G.hpShown == null ? f : Math.max(f, G.hpShown - 0.004);
+    const x0 = sx(6, 0), x1 = sx(WU - 6, 0), y = sy(0, LOG_TOP()) - 13, h = Math.max(5, 4 * S), w = x1 - x0;
+    cx.fillStyle = 'rgba(35,38,77,0.12)'; rrect(x0, y, w, h, h / 2); cx.fill();
+    if (G.hpShown > f) { cx.fillStyle = 'rgba(255,255,255,0.9)'; rrect(x0, y, w * G.hpShown, h, h / 2); cx.fill(); }
+    const low = f < 0.25, mid = f < 0.5;
+    cx.globalAlpha = low ? 0.75 + bp * 0.25 : 1;
+    cx.fillStyle = low ? RED : mid ? GOLD : '#3F7A3A'; if (f > 0) { rrect(x0, y, Math.max(h, w * f), h, h / 2); cx.fill(); }
+    cx.globalAlpha = 1;
+    cx.strokeStyle = INK; cx.lineWidth = 1.2; rrect(x0, y, w, h, h / 2); cx.stroke();
+  }
+  // 2. THE EDGES GLOW RED when the LT is under half, stronger as it drops, and beating with the song under a quarter
+  function drawDanger(bp) {
+    const f = clamp(G.tree.hp / G.tree.max, 0, 1); if (f >= 0.5 || G.state === 'over') return;
+    const k = (0.5 - f) / 0.5, a = 0.18 + k * 0.32 + (f < 0.25 ? bp * 0.2 : 0);
+    const g = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) / 2);
+    g.addColorStop(0, 'rgba(216,64,48,0)'); g.addColorStop(1, `rgba(216,64,48,${a.toFixed(3)})`);
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  }
+  // 3. the song goes muffled as the LT gets hurt (lesson songs: their player has the filter): clear above half
+  function muffleStep() {
+    const f = clamp(G.tree.hp / G.tree.max, 0, 1);
+    try { if (M.muffle) M.muffle(G.state === 'over' ? 0 : clamp((0.5 - f) / 0.4, 0, 1) * 0.85); } catch (e) { /* fine */ }
+  }
   function drawLogs(bp) {
     const N = G.logs, lw = LANE_W(), rt = VT();
     // each lane's track: a faint dotted line the acorns fall along
