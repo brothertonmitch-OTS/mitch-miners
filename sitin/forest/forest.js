@@ -138,6 +138,7 @@
     const g = songPick; if (chosen[g]) return chosen[g];
     const all = ownSongs().filter((q) => groupOf(q) === g).map((q) => q.id);
     let last = ''; try { last = localStorage.getItem('forest_last_' + g) || ''; } catch (e) { /* fine */ }
+    if (window.FOREST_SONG_ID && all.includes(window.FOREST_SONG_ID)) return (chosen[g] = window.FOREST_SONG_ID); // tests: one song
     const pool = all.length > 1 ? all.filter((id) => id !== last) : all;
     return (chosen[g] = pool[Math.floor(Math.random() * pool.length)] || g);
   }
@@ -264,11 +265,14 @@
     teambuilding: { sign: 'STORMING HQ', crowd: 'the storming', labels: ['Resisting collaboration', 'Arguing about team actions', 'Impatience', 'Who goes where?', 'Unclear roles', 'Group chat, 47 unread'] },
     herrclausewitz: { sign: 'FRICTION CO.', crowd: 'fog, friction and chance', labels: ['Fog', 'Friction', 'Chance', "Murphy's Law", 'Opposing will', 'Dumb luck'] },
     instruments: { sign: 'ADVERSARY LLC', crowd: 'the threats', labels: ['Disinformation', 'Propaganda', 'Rival coalition', 'Sanctions dodger', 'Trade war', "Uncle's memes"] },
-    knowyourwindow: { sign: 'NOT-READY CO.', crowd: 'the readiness gaps', labels: ['Expired PHA', 'Overdue PT test', 'Ad hoc tasking', 'Leave Tuesday?!', 'Affairs not in order', 'Missed window'] }
+    knowyourwindow: { sign: 'NOT-READY CO.', crowd: 'the readiness gaps', labels: ['Expired PHA', 'Overdue PT test', 'Ad hoc tasking', 'Leave Tuesday?!', 'Affairs not in order', 'Missed window'] },
+    // the two lessons that got their first song with the rhythm-game songs (2026-12-09)
+    fivecore: { sign: 'CONTESTED AIR LLC', crowd: 'the contested sky', labels: ['Air parity', 'Contested air', 'Operational surprise', 'First-mover advantage', 'Space debris', 'Outpaced'] },
+    sevensteps: { sign: 'NO-PLAN CO.', crowd: 'the planning gaps', labels: ['No problem statement', 'Vague intent', 'Unfeasible COA', 'No PACE plan', 'Skipped wargame', 'Out of time'] }
   };
   // how each lesson's obstacles LOOK (2026-12-09; the user picked "each lesson's ideas as creatures"): the swarm is a
   // small thing, the sign-carriers a bigger thing picked by their sign, the machine a giant one. Drawn in drawLoggers.
-  FOES.medley.look = 'memo'; FOES.teambuilding.look = 'chat'; FOES.herrclausewitz.look = 'fog'; FOES.instruments.look = 'paper'; FOES.knowyourwindow.look = 'forms';
+  FOES.medley.look = 'memo'; FOES.teambuilding.look = 'chat'; FOES.herrclausewitz.look = 'fog'; FOES.instruments.look = 'paper'; FOES.knowyourwindow.look = 'forms'; FOES.fivecore.look = 'fog'; FOES.sevensteps.look = 'forms';
   const foes = () => FOES[(G && G.pick) || songPick] || FOES.medley;
   function spawn(s) {
     const d = TYPES[s.type], L = foes().labels;
@@ -1108,7 +1112,7 @@
   function bigKind(look, label) {
     if (look === 'fog') return /Friction|Murphy/.test(label) ? 'gear' : /Chance|luck/.test(label) ? 'die' : 'cloud';
     if (look === 'paper') return /Propaganda|Disinformation|memes/.test(label) ? 'megaphone' : 'flag';
-    if (look === 'forms') return /PT/.test(label) ? 'stopwatch' : 'calendar';
+    if (look === 'forms') return /PT|Out of time/.test(label) ? 'stopwatch' : 'calendar';
     if (look === 'chat') return 'angry';
     return 'cabinet';
   }
