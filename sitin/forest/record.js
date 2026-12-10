@@ -310,18 +310,25 @@
   const soft = () => (song && song.vocals ? 0.35 : 1);
   // SOFT DRUM TAP (2026-12-09, the user picked it): on lesson songs a hit is a quiet rimshot/woodblock on the beat,
   // no pitch so it never clashes with the singer. PERFECT is a little louder and crisper. Misses stay silent.
+  // DEEPER (v30; the user: "too clickey and not enough bass"): now a low tom/kick thump that drops from 170 to 70 Hz,
+  // with a quieter octave-up partial so a phone speaker (little below ~150 Hz) still carries the punch, and only a
+  // soft, dark tap of the stick. PERFECT hits a little harder.
   function drumTap(t, perfect) {
     const b = bus(); if (!b) return;
-    const c = b.ctx, out = b.out, v = perfect ? 0.3 : 0.2;
-    const env = (g, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
-    // the stick on the rim: a bright burst of noise
-    const n = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
-    n.buffer = noiseBuf(c); bp.type = 'bandpass'; bp.frequency.value = perfect ? 3400 : 2600; bp.Q.value = 1.1;
-    env(gn, v * 0.9, perfect ? 0.04 : 0.03); n.connect(bp); bp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.05);
-    // the block's hollow body: a quick falling tone, too short to hear as a note
+    const c = b.ctx, out = b.out, v = perfect ? 0.55 : 0.42;
+    const env = (g, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
+    // the drum's body: a sine that drops in pitch, like a kick or a floor tom
     const o = c.createOscillator(), g = c.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(perfect ? 1250 : 1000, t); o.frequency.exponentialRampToValueAtTime(perfect ? 800 : 650, t + 0.03);
-    env(g, v * 0.6, 0.045); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.06);
+    o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
+    env(g, v, 0.2); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.22);
+    // the same drop an octave up, quieter: what a phone speaker can play of it
+    const o2 = c.createOscillator(), g2 = c.createGain();
+    o2.type = 'sine'; o2.frequency.setValueAtTime(340, t); o2.frequency.exponentialRampToValueAtTime(140, t + 0.07);
+    env(g2, v * 0.35, 0.1); o2.connect(g2); g2.connect(out); o2.start(t); o2.stop(t + 0.12);
+    // the beater: a short, dark thud of noise (lowpassed, so no click)
+    const n = c.createBufferSource(), lp = c.createBiquadFilter(), gn = c.createGain();
+    n.buffer = noiseBuf(c); lp.type = 'lowpass'; lp.frequency.value = perfect ? 1400 : 900;
+    env(gn, v * 0.25, 0.025); n.connect(lp); lp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.04);
   }
   function note(s, perfect) {
     const m = melody(s); if (!audible() || !m) return false;

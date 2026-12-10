@@ -325,13 +325,16 @@
     { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0 },
     { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0 },
     { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8 },
-    { name: 'Expert', grid: 1, gap: 0.15, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5 }
+    { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5 }
   ];
   // JUST BEGINNER AND EXPERT (2026-12-09; the user: "just beginner and expert levels. expert should be difficult").
   // The level no longer climbs with the days: you pick one on the title card and it holds for the whole game.
   // Expert was made harder: every acorn the gap allows (eighths at the lesson songs' tempos), a two-log chord every
   // bar (was every two), all 5 logs from the first day, and each hit knocks over less (0.7, was 0.85). Still never two
   // acorns under 0.15 s apart. Easy, Medium and Hard stay in the table, unused.
+  // EXPERT GAP 0.2 s (2026-12-09; the user: the new What is War? song "is too fast for tapping"). Three Truths is
+  // 100 bpm, the only lesson song slow enough that 16ths (0.15 s) passed the 0.15 gap, so it alone threw double-taps.
+  // 0.2 keeps every eighth on all the lesson songs (0.236 s and up) and drops the 16ths.
   const LEVEL_PICKS = [{ id: 'beginner', i: 0 }, { id: 'expert', i: 4 }];
   let levelPick = 'beginner';
   try { levelPick = localStorage.getItem('forest_level') === 'expert' ? 'expert' : 'beginner'; } catch (e) { /* none */ }
