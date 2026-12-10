@@ -111,3 +111,26 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 #check .num { margin-top: 10px; min-height: 20px; font-weight: 800; font-size: 14px; opacity: 0.7; }
 #check .num.ok { color: #3F7A3A; opacity: 1; }
 #check .num.no { color: #D9483B; opacity: 1; }
+
+/* POLISH (2026-12-10, for the demo) */
+#score.bump { animation: bump 0.18s ease-out; }
+@keyframes bump { from { transform: scale(1.18); } to { transform: scale(1); } }
+.res-score { font-weight: 800; font-size: 26px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+/* wide screens: the sides of the map carry the lesson, song, score and streak */
+.side { position: fixed; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; gap: 2px; padding: 0 12px; box-sizing: border-box; }
+#side-l { left: 12px; }
+#side-r { right: 12px; }
+.side small { font-weight: 800; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; color: #3F7A3A; margin-top: 14px; }
+.side b { font-weight: 800; font-size: clamp(22px, 2.6vw, 34px); line-height: 1.15; }
+#side-r b { font-size: clamp(48px, 7vw, 96px); line-height: 1; font-variant-numeric: tabular-nums; transition: color 0.3s; }
+#side-r b.mid { font-size: clamp(24px, 2.6vw, 36px); }
+#side-r.hot #sr-streak { color: #C98A00; text-shadow: 0 0 18px rgba(255, 194, 74, 0.6); }
+#side-r span { font-weight: 800; font-size: 18px; opacity: 0.7; }
+#side-l span { font-weight: 600; font-size: clamp(16px, 1.6vw, 22px); margin-top: 10px; }
+#side-l em { font-style: normal; font-weight: 800; font-size: 13px; margin-top: 10px; padding: 2px 12px; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; background: #FFC24A; }
+body.wide #score, body.wide #streak { display: none; }
+/* the streak now shows big in the middle of the field (drawCombo), so the small line under the HUD is gone */
+#streak { display: none; }
+#over p#over-p { text-align: center; }
+.end-score { display: block; font-weight: 800; font-size: 28px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.end-line { display: block; font-size: 15px; }

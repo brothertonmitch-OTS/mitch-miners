@@ -76,6 +76,7 @@
     WU = 360; S = across / WU; WV = clamp(along / S, 560, 820); S = Math.min(across / WU, along / WV);
     offA = (across - WU * S) / 2; offL = (along - WV * S) / 2;
     makePaper();
+    if (typeof sidesLayout === 'function' && G) sidesLayout();
   }
   function sx(u, v) { return land ? offL + (WV - v) * S : offA + u * S; }
   function sy(u, v) { return land ? offA + u * S : offL + v * S; }
@@ -169,6 +170,7 @@
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
+    rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
     G.bl = isRec() ? medianBeat(G.playId) : 0;
     scoreUi();
@@ -526,7 +528,7 @@
     setTimeout(() => lessonCheck(run, (line) => {
       if (G !== run || !G.won) return;
       if (line) $('res-news').innerHTML = line + '<br>' + $('res-news').innerHTML;
-      G.card = true; $('results').classList.remove('hidden');
+      G.card = true; $('results').classList.remove('hidden'); countUp($('res-score'), G.score);
     }), 1600);
   }
   // THE LESSON CHECK (2026-12-10, forest/lessoncheck.js): after a lesson song, won or lost, three random questions on
@@ -540,6 +542,12 @@
       if (r.right) { run.score += r.right * CK.BONUS; run.seeds += r.right; PG.addSeeds(r.right); scoreUi(); }
       done(r.of ? `Lesson check <b>${r.right}/${r.of}</b>${r.right ? ` · +${PG.fmt(r.right * CK.BONUS)} points, +${r.right} 🌰` : ''}` : '');
     });
+  }
+  // a number on a card counting up from zero (the results' score)
+  function countUp(el, to) {
+    const t0 = performance.now(), dur = 900;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = PG.fmt(Math.round(to * e)) + ' points'; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   function closeResults() {
     if (!G || !G.card) return;
@@ -648,6 +656,10 @@
     // flashes and punches down, the crate bursts into flying planks with a shock ring, the word pops in big, and the
     // phone gives a tiny tap where it can (buzz)
     G.fx.push({ kind: 'crack', lane, u: n.u, v: LOG_V(), t: 0, life: perfect ? 0.5 : 0.4, perfect, spin: rand(0, TAU) });
+    // POLISH (2026-12-10, for the demo): a column of light up the lane, gold sparks on a PERFECT, the combo pops
+    G.fx.push({ kind: 'beam', lane, u: n.u, v: LOG_V(), t: 0, life: perfect ? 0.32 : 0.24, perfect });
+    if (perfect) G.fx.push({ kind: 'stars', u: n.u, v: LOG_V() - 6, t: 0, life: 0.55, spin: rand(0, TAU) });
+    G.comboPop = 1;
     G.kick[lane] = perfect ? 1.6 : 1.1;
     buzz();
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
@@ -658,6 +670,12 @@
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
     word(n, oak ? 'HESCO!' : swiped ? 'SWIPE!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak || swiped ? GOLD : GREEN, true);
+  }
+  // a miss or a let-go: the streak ends (Steady hands: halved); a big one drops off the middle of the field
+  function breakStreak() {
+    if (!G.streak) return;
+    if (G.streak >= 10) G.comboBreak = { n: G.streak, t: 0 };
+    G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi();
   }
   // THE STAGE REACTS (2026-12-10; the user picked it): a streak warms the whole stage (a gold glow rising from the
   // pads, sparks, the LT dancing on the beat), each milestone gets a big call-out, and a miss greys it out for a moment
@@ -699,7 +717,7 @@
       G.fx.push({ kind: 'ring', u: h.n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
       word({ u: h.n.u, v: LOG_V() - 30 }, 'LET GO', RED, false);
       try { if (M.missed) M.missed(h.n.s); } catch (e) { /* fine */ }
-      if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); }
+      breakStreak();
     }
     G.holds = G.holds.filter((q) => q !== h);
   }
@@ -796,6 +814,8 @@
     G.heat = (G.heat || 0) + (hot - (G.heat || 0)) * Math.min(1, dt * (hot > (G.heat || 0) ? 1.5 : 6));
     G.chill = Math.max(0, (G.chill || 0) - dt * 2.2);
     if (G.mark && (G.mark.t += dt) > 1.6) G.mark = null;
+    G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 7);
+    if (G.comboBreak && (G.comboBreak.t += dt) > 0.8) G.comboBreak = null;
     sparkStep(dt);
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
@@ -805,7 +825,7 @@
       if (n.shown) {
         n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
-        if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); } // Steady hands: halved
+        breakStreak();
       }
     }
     for (const h of G.holds.slice()) { if (rt >= h.endAt) endHold(h, true); else G.kick[h.lane] = Math.max(G.kick[h.lane] || 0, 0.8); }
@@ -909,10 +929,11 @@
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
     {
       $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : head;
-      $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · wave ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
-        `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
-        `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '') +
-        (run.check && run.check.of ? `<br>Lesson check: <b>${run.check.right}/${run.check.of}</b>` : '');
+      // (2026-12-10, for the demo: just what matters, no leftovers from the forest days: drummers, nights, plants)
+      $('over-p').innerHTML = `<span class="end-score">${PG.fmt(run.score)} points</span>` +
+        `<span class="end-line">Best streak <b>${run.best}</b>${rec.streak && run.best ? ' · a record!' : ''}${run.ranks.length ? ` · rank <b>${run.ranks[run.ranks.length - 1]}</b>` : ''}</span>` +
+        (run.check && run.check.of ? `<span class="end-line">Lesson check <b>${run.check.right}/${run.check.of}</b></span>` : '') +
+        (run.seeds ? `<span class="end-line">+${run.seeds} 🌰 seeds</span>` : '');
       songButtons(); groveButtons();
       try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
@@ -920,12 +941,18 @@
   }
 
   // ---- drawing ----
+  let duskG = null;
   function render() {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.drawImage(paper, 0, 0, W, H);
     drawFoeSign();
     if (!G) { drawTree(); return; }
-    if (G.night > 0.01) { cx.fillStyle = `rgba(32,38,84,${0.2 * G.night})`; cx.fillRect(0, 0, W, H); } // nightfall
+    // nightfall: a dusk that is deepest at the top (where the crowd comes from) and clears toward the pads, so the
+    // play area stays bright (2026-12-10; it was one flat grey-blue wash over everything)
+    if (G.night > 0.01) {
+      if (!duskG || duskG.h !== H) { duskG = cx.createLinearGradient(0, 0, 0, H); duskG.addColorStop(0, 'rgba(32,38,84,0.26)'); duskG.addColorStop(0.65, 'rgba(32,38,84,0.12)'); duskG.addColorStop(1, 'rgba(32,38,84,0.02)'); duskG.h = H; }
+      cx.globalAlpha = G.night; cx.fillStyle = duskG; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1;
+    }
     const bp = G.beatPulse || 0;
     drawHeat(bp);
     drawPlants(bp);
@@ -934,6 +961,7 @@
     drawLoggers();
     drawLogs(bp);
     drawHealth(bp);
+    drawCombo();
     drawLyrics();
     drawPlane(); // under the crates, which matter more
     drawCrates(); // over the plants and people, so they always show
@@ -961,7 +989,8 @@
   function lyricsFor(id) {
     const sg = (window.FOREST_SONGS || []).find((q) => q.id === id);
     if (!sg || !sg.lyrics) return null;
-    return sg.lyrics.map(([t, e, line, ws]) => ({ t, e, words: line.split(' ').map((w, i) => ({ w, at: ws[i] != null ? ws[i] : t })) }));
+    // a line leaves 3 s after its last word at most (some stayed up through long instrumental bits)
+    return sg.lyrics.map(([t, e, line, ws]) => ({ t, e: Math.min(e, (ws[ws.length - 1] || t) + 3), words: line.split(' ').map((w, i) => ({ w, at: ws[i] != null ? ws[i] : t })) }));
   }
   function drawLyrics() {
     const L = G.lyrics; if (!L || G.state === 'over' || G.state === 'build') return;
@@ -1018,6 +1047,31 @@
     cx.fillStyle = GOLD; cx.beginPath();
     for (const p of sparks) { const r = 2.2 * S * (1 - p.t / p.life), x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x + r, y); cx.arc(x, y, r, 0, TAU); }
     cx.fill();
+  }
+  // THE BIG COMBO (2026-12-10, for the demo): the streak, large and faint in the middle of the field, where your eyes
+  // already are; it pops on every hit, warms with the streak, and when it breaks it drops and fades away
+  function drawCombo() {
+    if (G.state === 'over' || G.state === 'build') return;
+    const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36), h = G.heat || 0;
+    cx.save(); cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    if (G.streak >= 5) {
+      const fs = Math.round((46 + 14 * h) * S * (1 + 0.16 * G.comboPop));
+      cx.globalAlpha = 0.2 + 0.22 * h + 0.25 * G.comboPop;
+      cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`; cx.lineJoin = 'round';
+      cx.lineWidth = 5; cx.strokeStyle = PAPER; cx.strokeText(String(G.streak), x, y);
+      cx.fillStyle = h > 0.6 ? '#C98A00' : INK; cx.fillText(String(G.streak), x, y);
+      cx.font = `800 ${Math.round(11 * S)}px 'Shantell Sans', sans-serif`; cx.fillStyle = INK;
+      cx.fillText(`IN A ROW · ×${COMBO().toFixed(1)}`, x, y + fs * 0.55);
+    }
+    const b = G.comboBreak;
+    if (b) {
+      {
+        cx.globalAlpha = 0.5 * (1 - b.t / 0.8); cx.fillStyle = RED;
+        cx.font = `800 ${Math.round(46 * S)}px 'Shantell Sans', sans-serif`;
+        cx.translate(x, y + b.t * b.t * 120 * S); cx.rotate(b.t * 0.5); cx.fillText(String(b.n), 0, 0);
+      }
+    }
+    cx.restore();
   }
   // a streak milestone: "25 IN A ROW!" stamps in over the LT and fades
   function drawMark() {
@@ -1349,6 +1403,22 @@
           cx.save(); cx.translate(px, py); cx.rotate(a + k * 7); cx.fillRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.strokeRect(-5 * S, -1.6 * S, 10 * S, 3.2 * S); cx.restore();
         }
       }
+      else if (f.kind === 'beam') { // the lane lights up from the pad, a short flare that fades upward
+        const lw = LANE_W(), top = LOG_TOP() - (f.perfect ? 230 : 170) * (0.6 + 0.4 * k);
+        const [bx, by, bw, bh] = wrect(f.lane * lw + lw * 0.18, top, (f.lane + 1) * lw - lw * 0.18, LOG_TOP());
+        const g = cx.createLinearGradient(0, by + bh, 0, by);
+        const c = f.perfect ? '255,206,92' : '160,214,130';
+        g.addColorStop(0, `rgba(${c},${0.55 * (1 - k)})`); g.addColorStop(1, `rgba(${c},0)`);
+        cx.globalAlpha = 1; cx.fillStyle = g; cx.fillRect(bx, by, bw, bh);
+      }
+      else if (f.kind === 'stars') { // gold four-point stars bursting up off a PERFECT
+        cx.globalAlpha = 1 - k * k; cx.fillStyle = GOLD; cx.strokeStyle = INK; cx.lineWidth = 1;
+        for (let i = 0; i < 5; i++) {
+          const a = f.spin + i * TAU / 5, d = (10 + k * 34) * S, px = x + Math.cos(a) * d * 0.9, py = y - (12 + k * 46) * S + Math.sin(a) * d * 0.5 + k * k * 18 * S;
+          const r = (4.5 - k * 2.5) * S;
+          cx.beginPath(); for (let j = 0; j < 8; j++) { const q = j * Math.PI / 4 + k * 3, rr = j % 2 ? r * 0.38 : r; cx.lineTo(px + Math.cos(q) * rr, py + Math.sin(q) * rr); } cx.closePath(); cx.fill(); cx.stroke();
+        }
+      }
       else if (f.kind === 'leaves') { cx.fillStyle = '#B9A77C'; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
     }
     cx.globalAlpha = 1;
@@ -1415,7 +1485,7 @@
       // DROP ZONES (2026-12-09, with the airdrops): each log is now a concrete pad on the flight line with a painted
       // orange corner mark at each end. Same size and place, so taps don't move.
       cx.fillStyle = kick > 0.05 ? `rgb(${217 + 30 * kick},${214 + 25 * kick},${204 - 30 * kick})` : '#D9D6CC';
-      cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S);
+      cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S) + bp * 1.2; // the pads breathe on the beat
       rrect(x, y, w, h, Math.min(w, h) * 0.18); cx.fill(); cx.stroke();
       cx.strokeStyle = VEST; cx.lineWidth = Math.max(2, 2.2 * S); cx.lineCap = 'butt'; cx.beginPath();
       const m = Math.min(w, h) * 0.16, L = Math.min(w, h) * 0.32;
@@ -1558,10 +1628,40 @@
     } catch (e) { /* no haptics */ }
   }
   function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); scoreUi(); }
-  let shownScore = -1;
+  // the score rolls up to its new value (frame: rollScore), and bumps when a hit lands
+  let shownScore = -1, rolled = 0;
   function scoreUi() {
-    const s = Math.round(G.score); if (s === shownScore) return; shownScore = s;
+    if (!G) return;
+    if (G.score < rolled) rolled = G.score; // a new game
+    if (G.score <= (G.bumped || 0)) return; G.bumped = G.score;
+    const el = $('score'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+  function rollScore(dt) {
+    if (!G) return;
+    rolled += (G.score - rolled) * Math.min(1, dt * 12); if (G.score - rolled < 1) rolled = G.score;
+    const s = Math.round(rolled); if (s === shownScore) return; shownScore = s;
     $('score').textContent = PG.fmt(s);
+    if (wide) $('sr-score').textContent = PG.fmt(s);
+  }
+  // WIDE SCREENS (2026-12-10, for a demo on a laptop or projector): the map is a strip in the middle, so the sides
+  // carry the lesson and song on the left and the score, streak and accuracy big on the right
+  let wide = false, sideKey = '';
+  function sidesLayout() {
+    wide = offA >= 190 && !!G;
+    for (const id of ['side-l', 'side-r']) { const el = $(id); el.classList.toggle('hidden', !wide); el.style.width = Math.round(offA - 24) + 'px'; }
+    document.body.classList.toggle('wide', wide);
+  }
+  function sidesUi() {
+    if (!G) return;
+    if ((offA >= 190) !== wide || $('side-l').classList.contains('hidden') === wide) sidesLayout();
+    if (!wide) return;
+    const tot = G.lvHit + G.lvMiss, acc = tot ? Math.round((G.lvHit / tot) * 100) : 100;
+    const key = `${G.streak}|${acc}|${G.best}|${G.playId}|${G.pick}|${G.level}`;
+    if (key === sideKey) return; sideKey = key;
+    let song = 'Tunes you know', lesson = ''; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.playId); if (sg) { song = sg.name; lesson = sg.lesson || ''; } } catch (e) { /* fine */ }
+    $('sl-lesson').textContent = lesson || 'Warm-up'; $('sl-song').textContent = '♪ ' + (G.song && !isRec() ? G.song : song); $('sl-level').textContent = LV().name;
+    $('sr-streak').textContent = G.streak; $('sr-mult').textContent = '×' + COMBO().toFixed(1); $('sr-acc').textContent = acc + '%'; $('sr-best').textContent = G.best;
+    $('side-r').classList.toggle('hot', (G.heat || 0) > 0.6);
   }
   let lastTreeHp = -1;
   function treeUi() {
@@ -1574,6 +1674,7 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!paused) { if (window.FOREST_BOT) bot(); update(dt); }
+    rollScore(dt); sidesUi();
     render();
     requestAnimationFrame(frame);
   }
@@ -1604,7 +1705,7 @@
   function quit() {
     if (paused) letGo();
     try { M.stop('external'); } catch (e) { /* fine */ }
-    G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden');
+    G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden'); sidesLayout();
     startButtons(); songButtons(); groveButtons();
   }
   // THE GROVE: spend seeds on upgrades, pick the tree's look (forest/progress.js keeps them)
@@ -1699,6 +1800,7 @@
   $('btn-resume').onclick = resume;
   $('btn-quit').onclick = (ev) => { ev.preventDefault(); quit(); };
   $('btn-again').onclick = start;
+  $('btn-title').onclick = (ev) => { ev.preventDefault(); quit(); };
   addEventListener('resize', resize);
   resize();
   requestAnimationFrame(frame);

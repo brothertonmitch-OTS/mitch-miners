@@ -375,10 +375,12 @@
     return clapNoise;
   }
   const nowT = () => bus().ctx.currentTime + 0.002;
-  function note(s, perfect) {
+  // lead: the note you tapped (false: a quick note riding along with it). ONE CLAP A TAP (2026-12-10): the riders
+  // used to clap too, all at once, so a tap that carried quick notes sounded like a pile of claps
+  function note(s, perfect, lead) {
     const m = melody(s); if (!audible() || !m) return false;
     gate(true, at(s));
-    if (quiet()) { clap(nowT(), perfect); return true; }
+    if (quiet()) { if (lead !== false) clap(nowT(), perfect); return true; }
     knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
     return true;
   }

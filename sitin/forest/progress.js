@@ -93,11 +93,12 @@
   function recordsHtml(song) {
     const rec = load().rec[song];
     if (!rec || (!rec.night && !rec.score)) return '<div class="recs"><small>No records on this lesson yet</small></div>';
-    const chips = LEVEL_NAMES.map((name, i) => {
+    // only the two levels the game offers (Beginner 0, Expert 4; 2026-12-10)
+    const chips = LEVEL_NAMES.map((name, i) => [name, i]).filter(([, i]) => i === 0 || i === 4).map(([name, i]) => {
       const r = rec.ranks[i], fc = rec.fc[i];
       return `<i class="${r ? 'r' + r : 'none'}" title="${name}">${name}<b>${r || '–'}</b>${fc ? `<em>${fc}</em>` : ''}</i>`;
     }).join('');
-    return `<div class="recs"><small>Best: night ${rec.night} · ${fmt(rec.score)} points · ${rec.streak} in a row</small><div class="chips">${chips}</div></div>`;
+    return `<div class="recs"><small>Best: ${fmt(rec.score)} points · ${rec.streak} in a row</small><div class="chips">${chips}</div></div>`;
   }
   // the grove: seeds to spend, upgrades, tree looks
   function groveHtml() {
