@@ -164,7 +164,7 @@
       state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
-      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [],
+      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [], holds: [],
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
@@ -220,7 +220,7 @@
     else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
-    G.notes = []; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
+    G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     const song = G.song;
     banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a pad as its crate lands' : ' · tap a pad as its crate lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
@@ -379,8 +379,9 @@
     if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); }
     while (M.stepTime(G.chartStep) < rt + FALL() + bl * 2) {
       const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
+      if (at < (G.holdEnd || 0) - 0.01) continue; // a hold crate's tail: nothing else lands while it's held
       if (M.melody(s)) {
-        if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0) addDouble(n); }
+        if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0 && !n.hold && !n.swipe) addDouble(n); }
         else if (G.lastNote) G.lastNote.carry.push(s);
       } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) {
         // where the tune rests: the chord, climbing root, third, fifth, third across the logs (it used to sit on the
@@ -398,6 +399,12 @@
     const m = M.melody(s);
     const n = { s, at, kind, l: m ? m.l : null, arp, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
     n.lane = laneOf(n); n.u = laneU(n.lane); n.v = LOG_V();
+    // HOLD CRATES (2026-12-09, the user picked hold and swipe notes): a sung note that lasts 2 beats or more comes with
+    // a tail up its lane; keep your finger down until the tail's end reaches the pad. It ends a 16th before the next
+    // syllable, so there is time to lift.
+    if (m && m.hold && kind === 'tune') { n.hold = true; n.endAt = M.stepTime(s + 2 * (m.hold + 1) - 1); G.holdEnd = n.endAt; }
+    // SWIPE CRATES: 7 a song (record.js picks them), an arrow on the crate pointing toward the middle; swipe that way
+    else if (m && m.swipe && kind === 'tune') { const mid = (G.logs - 1) / 2; n.swipe = n.lane < mid ? 1 : n.lane > mid ? -1 : (G.swipeN = (G.swipeN || 0) + 1) % 2 ? 1 : -1; }
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
     return n;
   }
@@ -425,7 +432,7 @@
     for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
     return best && o.v - best.v > -40 ? best : null;
   }
-  const clockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; }); if (G.lastAt != null) G.lastAt += sh; };
+  const clockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; if (n.endAt) n.endAt += sh; }); G.holds.forEach((h) => { h.endAt += sh; }); if (G.lastAt != null) G.lastAt += sh; if (G.holdEnd) G.holdEnd += sh; };
   for (const p of [MUSIC, REC]) if (p) p.onClockShift = clockShift;
 
   // ---- big trees: a fully grown sapling turns into a pine or a willow by itself (whichever there are fewer of) ----
@@ -553,21 +560,34 @@
     syncOffset = clamp(syncOffset + sh, -0.25, 0.4);
     try { localStorage.setItem('sitin_sync', String(Math.round(syncOffset * 1000))); } catch (e) { /* fine */ }
   }
-  function tap(x, y) {
+  function tap(x, y, pid) {
     if (!G || G.state === 'over' || G.card) return;
     const w = toWorld(x, y);
     if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
-    hitLane(laneAt(w.u));
+    hitLane(laneAt(w.u), pid == null ? 'p' : pid);
   }
-  function hitLane(lane) {
+  // pid: the finger (pointer id, or 'k'+key) that pressed, so a hold crate knows which lift lets it go
+  function hitLane(lane, pid) {
     if (!G || G.state === 'over' || G.state === 'build' || lane < 0 || lane >= G.logs) return;
     const rt = RT();
     G.kick[lane] = 1;
     // the acorn coming down this log's lane (the one due soonest if two are up)
     let n = null;
     for (const q of G.notes) if (q.lane === lane && isLive(q, rt) && (!n || q.at < n.at)) n = q;
-    if (!n) { try { M.tick('tap'); } catch (e) { /* fine */ } return; } // a dull knock on the log: nothing due
+    // a swipe crate waits for the swipe (a keyboard press counts as one). With nothing due on this pad, a press
+    // anywhere can start the swipe for a swipe crate that is live.
+    if (!n || n.swipe) {
+      const w = n || G.notes.find((q) => q.swipe && isLive(q, rt));
+      if (w && pid != null && !String(pid).startsWith('k')) { swipeFrom[pid] = { n: w, t: rt, u: null }; return; }
+      if (w && pid != null) { strike(w, w.lane, rt, true); return; }
+      if (!n) { try { M.tick('tap'); } catch (e) { /* fine */ } return; } // a dull knock on the log: nothing due
+    }
+    strike(n, lane, rt, false, pid);
+  }
+  const swipeFrom = {}; // pointer id -> the swipe crate it pressed for, when, and where (u)
+  function strike(n, lane, rt, swiped, pid) {
     n.done = true; n.hit = true;
+    if (n.hold) G.holds.push({ n, lane, pid, endAt: n.endAt, t0: rt });
     // any time the acorn is lit counts (the user: "click them immediately when they appear to reward speed").
     // Quick taps plant a sapling at once; a tap on the beat (the rings meet) is PERFECT: a bigger sapling and a bigger
     // knock-down. Every 8 in a row (none left to fall) grows an oak.
@@ -577,7 +597,7 @@
     G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
     G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
     // SCORE: 300 on the beat, 200 near it, 100 for a quick tap, times the streak's power (up to 3x)
-    G.score += (perfect ? 300 : onBeat ? 200 : 100) * COMBO();
+    G.score += ((perfect ? 300 : onBeat ? 200 : 100) + (swiped ? 300 : 0)) * COMBO();
     streakUi();
     // its note of the tune (or the band's chord), on its place in the song, and the quick notes that ride along with it
     let sounded = false;
@@ -609,7 +629,39 @@
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
-    word(n, oak ? 'HESCO!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
+    word(n, oak ? 'HESCO!' : swiped ? 'SWIPE!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak || swiped ? GOLD : GREEN, true);
+  }
+  // a finger moved: a swipe far enough the crate's way hits it (judged on when the finger went down)
+  function swipeMove(pid, x, y) {
+    const sw = swipeFrom[pid]; if (!sw) return;
+    const u = toWorld(x, y).u;
+    if (sw.u == null) { sw.u = u; return; }
+    if (sw.n.done) { delete swipeFrom[pid]; return; }
+    if ((u - sw.u) * sw.n.swipe > SWIPE_U) { delete swipeFrom[pid]; strike(sw.n, sw.n.lane, sw.t, true); }
+  }
+  const SWIPE_U = 16; // world units, about a third of a pad
+  // a finger lifted: a hold crate let go before its end loses its tail (the singer drops out, the streak breaks)
+  function release(pid) {
+    delete swipeFrom[pid];
+    if (!G) return;
+    for (const h of G.holds) if (h.pid === pid && !h.over) endHold(h, RT() >= h.endAt - HOLD_SLACK);
+  }
+  const HOLD_SLACK = 0.15; // let go this close to the end and it still counts as held all the way
+  function endHold(h, full) {
+    h.over = true;
+    if (full) {
+      const eighths = Math.max(1, Math.round((h.endAt - h.n.at) / (BL() / 2)));
+      G.score += 100 * eighths * COMBO(); scoreUi();
+      G.fx.push({ kind: 'crack', lane: h.lane, u: h.n.u, v: LOG_V(), t: 0, life: 0.45, perfect: true, spin: rand(0, TAU) });
+      G.kick[h.lane] = 1.6; buzz();
+      word({ u: h.n.u, v: LOG_V() - 30 }, 'HELD!', GOLD, true);
+    } else {
+      G.fx.push({ kind: 'ring', u: h.n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
+      word({ u: h.n.u, v: LOG_V() - 30 }, 'LET GO', RED, false);
+      try { if (M.missed) M.missed(h.n.s); } catch (e) { /* fine */ }
+      if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); }
+    }
+    G.holds = G.holds.filter((q) => q !== h);
   }
   const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind] ? BRANCH[p.kind].hp : SHRUB_HP[p.lvl]);
   function plant(u, v, kind, lvl) {
@@ -711,6 +763,7 @@
         if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); } // Steady hands: halved
       }
     }
+    for (const h of G.holds.slice()) { if (rt >= h.endAt) endHold(h, true); else G.kick[h.lane] = Math.max(G.kick[h.lane] || 0, 0.8); }
     if (G.state === 'build' && !G.card && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
     if (G.state === 'play' || G.state === 'day') { // the medley moved on: name the new song, queue the one after
       let song = ''; try { song = M.track(); } catch (e) { /* none */ }
@@ -1256,6 +1309,23 @@
       const [x, y, w, h] = wrect(n.u - LANE_W() * 0.3, posV(n), n.u + LANE_W() * 0.3, LOG_TOP());
       cx.fillStyle = `rgba(255,194,74,${0.1 + (1 - k) * 0.14})`; cx.fillRect(x, y, w, h);
     }
+    // HOLD TAILS: a thick rope up the lane from the crate to where the note ends; once you're holding it, it runs from
+    // the pad and shrinks into it, glowing
+    const tail = (u, v0, v1, held) => {
+      if (v1 >= v0 - 1) return;
+      const w = NOTE_R * S * 0.9;
+      cx.lineCap = 'round';
+      cx.strokeStyle = INK; cx.lineWidth = w + 3; cx.beginPath(); cx.moveTo(sx(u, v0), sy(u, v0)); cx.lineTo(sx(u, v1), sy(u, v1)); cx.stroke();
+      cx.strokeStyle = held ? '#FFD45A' : '#E8C66A'; cx.lineWidth = w; cx.beginPath(); cx.moveTo(sx(u, v0), sy(u, v0)); cx.lineTo(sx(u, v1), sy(u, v1)); cx.stroke();
+      cx.strokeStyle = 'rgba(255,255,255,0.55)'; cx.lineWidth = w * 0.25; cx.setLineDash([4 * S, 5 * S]); cx.beginPath(); cx.moveTo(sx(u, v0), sy(u, v0)); cx.lineTo(sx(u, v1), sy(u, v1)); cx.stroke(); cx.setLineDash([]);
+    };
+    const atV = (t) => top + (land - top) * clamp(1 - (t - rt) / fall, 0, 1);
+    for (const n of up) if (n.hold) tail(n.u, posV(n), atV(n.endAt), false);
+    for (const h of G.holds) {
+      tail(h.n.u, land, atV(h.endAt), true);
+      const x = sx(h.n.u, land), y = sy(h.n.u, land), p = 0.5 + 0.5 * Math.sin(rt * 18);
+      cx.strokeStyle = `rgba(255,212,90,${0.5 + p * 0.4})`; cx.lineWidth = 3 + p * 3; cx.beginPath(); cx.arc(x, y, NOTE_R * S * (1.1 + p * 0.15), 0, TAU); cx.stroke();
+    }
     // two at once: a bar between them
     cx.strokeStyle = '#B07A00'; cx.lineWidth = 4 * S; cx.lineCap = 'round'; cx.globalAlpha = 0.7; cx.beginPath();
     for (const n of up) if (n.pair && n.pair.lane > n.lane && !n.pair.done) { const v = posV(n); cx.moveTo(sx(n.u, v), sy(n.u, v)); cx.lineTo(sx(n.pair.u, v), sy(n.pair.u, v)); }
@@ -1291,9 +1361,14 @@
       cx.closePath(); cx.fill(); cx.stroke();
       cx.beginPath(); cx.moveTo(-cr * 0.33 + sway, cy); cx.quadraticCurveTo(-cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78);
       cx.moveTo(cr * 0.33 + sway, cy); cx.quadraticCurveTo(cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78); cx.stroke(); // its panels
-      cx.fillStyle = live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live
+      cx.fillStyle = n.swipe ? (live ? VEST : '#D9A07A') : live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live (a swipe crate: orange)
       rrect(-cw, -chh, cw * 2, chh * 2, 2.5 * S); cx.fill(); cx.stroke();
-      cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-cw, -chh); cx.lineTo(cw, chh); cx.moveTo(cw, -chh); cx.lineTo(-cw, chh); cx.stroke(); // its cross-bracing
+      if (n.swipe) { // a swipe crate: a fat white arrow the way to swipe (local x is the lane's +u both ways up)
+        const d = n.swipe, a = cw * 0.8, b = chh * 0.75;
+        cx.fillStyle = '#FFFFFF'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
+        cx.beginPath(); cx.moveTo(d * a, 0); cx.lineTo(d * a * 0.05, -b); cx.lineTo(d * a * 0.05, -b * 0.42); cx.lineTo(-d * a, -b * 0.42);
+        cx.lineTo(-d * a, b * 0.42); cx.lineTo(d * a * 0.05, b * 0.42); cx.lineTo(d * a * 0.05, b); cx.closePath(); cx.fill(); cx.stroke();
+      } else { cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-cw, -chh); cx.lineTo(cw, chh); cx.moveTo(cw, -chh); cx.lineTo(-cw, chh); cx.stroke(); } // its cross-bracing
       cx.restore();
     }
     cx.globalAlpha = 1;
@@ -1374,6 +1449,7 @@
   function pause(why) {
     if (!canPause()) return;
     paused = true;
+    if (G && G.holds) for (const h of G.holds.slice()) endHold(h, true); // a finger lifts to pause: no penalty
     try { M.hold(true); } catch (e) { /* no music */ }
     try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
     $('paused-p').textContent = why || 'The airdrop, the loggers and the song all wait for you.';
@@ -1440,7 +1516,9 @@
     try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
     lastTreeHp = -1; newGame();
   }
-  cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); tap(ev.clientX, ev.clientY); });
+  cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } tap(ev.clientX, ev.clientY, ev.pointerId); swipeMove(ev.pointerId, ev.clientX, ev.clientY); });
+  cv.addEventListener('pointermove', (ev) => swipeMove(ev.pointerId, ev.clientX, ev.clientY));
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (ev) => release(ev.pointerId));
   // iPhone Safari scrolls the page a hair when a tap drags, which slides the toolbar and the whole view about: nothing
   // outside the cards' own scrolling may move the page (2026-12-09, "still doing it")
   document.addEventListener('touchmove', (ev) => { if (!ev.target.closest || !ev.target.closest('.screen')) ev.preventDefault(); }, { passive: false });
@@ -1465,7 +1543,15 @@
     if (k < 0 || k >= G.logs) return;
     ev.preventDefault(); // Space must not scroll or press a button
     keysShown = true;
-    if (!ev.repeat) hitLane(k);
+    if (!ev.repeat) hitLane(k, 'k' + k);
+  });
+  window.addEventListener('keyup', (ev) => {
+    if (!G) return;
+    const map = KEYMAP[G.logs] || KEYMAP[5];
+    let k = map.indexOf(ev.key.toLowerCase());
+    if (k < 0) k = (ARROWS[G.logs] || ARROWS[5])[ev.key] ?? -1;
+    if (k < 0) k = '12345'.indexOf(ev.key);
+    if (k >= 0) release('k' + k);
   });
   startButtons(); songButtons(); groveButtons();
   $('btn-next').onclick = closeResults;
@@ -1493,10 +1579,10 @@
       if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11) + (window.FOREST_BOT_LATE || 0), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
       if (b.skip || rt < n.at + b.d) continue;
-      hitLane(n.lane);
+      hitLane(n.lane, 'kb' + n.lane); // as a key: a swipe crate counts as swiped, a hold crate is held to its end
     }
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT, swipeMove, release };
 })();

@@ -52,6 +52,17 @@
     const cnt = Array(s.scale.length).fill(0); let tot = 0;
     for (let e = 0; e < deg.length; e++) if (hit[e] === '1') { cnt[+deg[e]]++; tot++; }
     let acc = 0; cdf = cnt.map((c) => { const mid = (acc + c / 2) / Math.max(1, tot); acc += c; return mid; });
+    // SWIPE CRATES (2026-12-09; the user: "keep the swipe notes relatively rare (5-9 per song)"): 7 a song, spread
+    // evenly through it, each on a sung syllable that starts a phrase (2 beats of rest before it) on a beat (so
+    // Beginner gets them too) and is not a held note
+    swipes = new Set();
+    const N = loopB * 2, cand = [];
+    for (let e = 4; e < N; e += 2) if (hit[e] === '1' && heldFor(e) < HOLD_MIN && !/1/.test(hit.slice(e - 4, e))) cand.push(e);
+    for (let i = 0; i < SWIPES && cand.length; i++) {
+      const want = ((i + 0.5) / SWIPES) * N;
+      let bi = 0; for (let j = 1; j < cand.length; j++) if (Math.abs(cand[j] - want) < Math.abs(cand[bi] - want)) bi = j;
+      swipes.add(cand.splice(bi, 1)[0]);
+    }
     return s;
   }
 
@@ -82,11 +93,17 @@
     return Math.floor(b * 2);
   }
 
+  // HOLD CRATES (2026-12-09): the song file's hold string (songs/tools/holds.js) says how long each sung syllable lasts
+  const HOLD_MIN = 3, SWIPES = 7;
+  let swipes = new Set();
+  const heldFor = (e) => (song && song.hold ? +song.hold[e] || 0 : 0);
   // ---- what the chart reads: a "tune" acorn on every eighth with a clear hit, its log from the note sounding there ----
   function melody(s) {
     if (s % 2) return null;
     const e = eighth(s); if (e < 0 || hit[e] !== '1') return null;
-    return { l: +deg[e], hold: 0, bar: Math.floor(s / 16) % 4 };
+    // hold: how many eighths the syllable keeps sounding after it starts (3 or more: a hold crate); swipe: a swipe crate
+    const h = heldFor(e);
+    return { l: +deg[e], hold: h >= HOLD_MIN ? h : 0, swipe: swipes.has(e), bar: Math.floor(s / 16) % 4 };
   }
   const tuneRange = () => ({ lo: 0, hi: 6 });
   // which log a note goes on. The song keeps to a few notes (mostly F and C), so splitting the logs by pitch piled
