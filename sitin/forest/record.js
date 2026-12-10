@@ -57,6 +57,10 @@
     // Beginner gets them too) and is not a held note
     swipes = new Set();
     const N = loopB * 2, cand = [];
+    // FEWER HOLDS (2026-12-10; the user: "too many long hold notes"): a hold crate only for a syllable sung 2 beats or
+    // more, and at most one every 4 bars (was any 1.5-beat note: up to 39 a song, now 2-13)
+    holds = new Set(); let lastH = -1e9;
+    for (let e = 0; e < N; e += 2) if (hit[e] === '1' && heldFor(e) >= HOLD_MIN && e - lastH >= HOLD_GAP) { holds.add(e); lastH = e; }
     for (let e = 4; e < N; e += 2) if (hit[e] === '1' && heldFor(e) < HOLD_MIN && !/1/.test(hit.slice(e - 4, e))) cand.push(e);
     for (let i = 0; i < SWIPES && cand.length; i++) {
       const want = ((i + 0.5) / SWIPES) * N;
@@ -94,8 +98,9 @@
   }
 
   // HOLD CRATES (2026-12-09): the song file's hold string (songs/tools/holds.js) says how long each sung syllable lasts
-  const HOLD_MIN = 3, SWIPES = 7;
-  let swipes = new Set();
+  // NO SWIPES (2026-12-10; the user: "i do not like the swipe"): SWIPES 0 (was 7); the swipe code stays in case
+  const HOLD_MIN = 4, HOLD_GAP = 32, SWIPES = 0;
+  let swipes = new Set(), holds = new Set();
   const heldFor = (e) => (song && song.hold ? +song.hold[e] || 0 : 0);
   // ---- what the chart reads: a "tune" acorn on every eighth with a clear hit, its log from the note sounding there ----
   function melody(s) {
@@ -103,7 +108,7 @@
     const e = eighth(s); if (e < 0 || hit[e] !== '1') return null;
     // hold: how many eighths the syllable keeps sounding after it starts (3 or more: a hold crate); swipe: a swipe crate
     const h = heldFor(e);
-    return { l: +deg[e], hold: h >= HOLD_MIN ? h : 0, swipe: swipes.has(e), bar: Math.floor(s / 16) % 4 };
+    return { l: +deg[e], hold: holds.has(e) ? h : 0, swipe: swipes.has(e), bar: Math.floor(s / 16) % 4 };
   }
   const tuneRange = () => ({ lo: 0, hi: 6 });
   // which log a note goes on. The song keeps to a few notes (mostly F and C), so splitting the logs by pitch piled
@@ -347,10 +352,33 @@
     n.buffer = noiseBuf(c); lp.type = 'lowpass'; lp.frequency.value = perfect ? 1400 : 900;
     env(gn, v * 0.25, 0.025); n.connect(lp); lp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.04);
   }
+  // A CLAP, AT THE TAP (2026-12-10; the user: the drum "still sounds off"). Two reasons it did: it waited for the
+  // beat, so a tap up to 0.4 s early heard its sound late, and a low thump on the beat fought each song's own kick.
+  // Now a hit is a hand clap (three tiny flams of filtered noise and a short room tail, mid-range, above the kick and
+  // below the hi-hats) played the moment you tap; the singer still comes in on the beat. drumTap is kept, unused.
+  function clap(t, perfect) {
+    const b = bus(); if (!b) return;
+    const c = b.ctx, out = b.out, v = perfect ? 0.5 : 0.38;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = perfect ? 1500 : 1200; bp.Q.value = 0.9;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+    for (const [dt, pk] of [[0, 1], [0.011, 0.8], [0.022, 0.9]]) { // the flams: hands never meet all at once
+      g.gain.setValueAtTime(0.0001, t + dt); g.gain.linearRampToValueAtTime(v * pk, t + dt + 0.001); g.gain.exponentialRampToValueAtTime(v * 0.08, t + dt + 0.009);
+    }
+    g.gain.setValueAtTime(v * 0.5, t + 0.031); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); // the tail
+    const n = c.createBufferSource(); n.buffer = clapBuf(c); n.connect(bp); bp.connect(g); g.connect(out); n.start(t); n.stop(t + 0.16);
+  }
+  let clapNoise = null;
+  function clapBuf(c) {
+    if (clapNoise && clapNoise.sampleRate === c.sampleRate) return clapNoise;
+    clapNoise = c.createBuffer(1, Math.floor(c.sampleRate * 0.17), c.sampleRate);
+    const d = clapNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return clapNoise;
+  }
+  const nowT = () => bus().ctx.currentTime + 0.002;
   function note(s, perfect) {
     const m = melody(s); if (!audible() || !m) return false;
     gate(true, at(s));
-    if (quiet()) { drumTap(at(s), perfect); return true; }
+    if (quiet()) { clap(nowT(), perfect); return true; }
     knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
     return true;
   }
@@ -358,7 +386,7 @@
   function stab(s, perfect, arp) {
     if (!audible() || !song) return false;
     gate(true, at(s));
-    if (quiet()) { drumTap(at(s), perfect); return true; }
+    if (quiet()) { clap(nowT(), perfect); return true; }
     knock(at(s), degMidi(chordAt(s) + (arp || 0)), (perfect ? 0.38 : 0.28) * soft(), perfect);
     return true;
   }

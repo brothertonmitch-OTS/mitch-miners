@@ -170,6 +170,7 @@
     };
     if (isRec()) played(songPick, G.playId);
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
+    G.bl = isRec() ? medianBeat(G.playId) : 0;
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
@@ -357,7 +358,11 @@
   const PULSE = () => Math.max(LV().grid, LV().fill || 2, BL() * 0.5 >= LV().gap ? 2 : 4);
   // an acorn turns live this long before its note and goes GOOD after it: tapping as soon as it lights up lands about on
   // the beat (the user: "people want to tap as soon as they see a yellow circle"). An early tap still plays its note on time.
-  const LEAD = () => Math.min(0.42, BL() * 0.8);
+  // STEADY FALL (2026-12-10; the user: crates "would fall fast, then slow down, then fall fast again"): how fast a
+  // crate falls used to follow the beat it was on, so any uneven beat in a recording changed its speed mid-fall. Now
+  // it follows the song's usual beat (the median, G.bl), which never changes during a song.
+  const SBL = () => (G && G.bl) || BL();
+  const LEAD = () => Math.min(0.42, SBL() * 0.8);
   const isLive = (n, rt) => n.shown && !n.done && rt >= n.at - LEAD();
   const NOTE_R = 15; // an acorn's size, world units (a little smaller between beats); was 13
   // ---- THE LOG XYLOPHONE (2026-12-05) ----
@@ -378,7 +383,7 @@
   const TOP_V = () => YARD; // where acorns start falling: the canopy line along the company's yard
   // seconds from the top to its log: long enough to read what's coming (was 3 beats, 1.2-1.9 s: the user found the
   // incoming notes hard to see; a longer fall spreads them out, so the gaps between them show the rhythm)
-  const FALL = () => clamp(BL() * 4, 1.6, 2.2);
+  const FALL = () => clamp(SBL() * 4, 1.6, 2.2);
   function fillChart(rt) {
     const bl = BL();
     if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); }
@@ -948,6 +953,11 @@
   // above the pads, karaoke style. Each word lights as it is sung if the singer is with you (you're hitting), or
   // greys out with a line through it if you lost them (a miss). The next line shows faintly just before its turn.
   // song.lyrics: [[start, end, 'the line', [each word's start]]], timed from the vocal stem (songs/tools/lyrics.py).
+  function medianBeat(id) {
+    const sg = (window.FOREST_SONGS || []).find((q) => q.id === id); if (!sg || !sg.beats) return 0;
+    const b = sg.beats.split(',').map(Number), d = b.slice(1).map((x, i) => x - b[i]).sort((x, y) => x - y);
+    return d[d.length >> 1] || 0;
+  }
   function lyricsFor(id) {
     const sg = (window.FOREST_SONGS || []).find((q) => q.id === id);
     if (!sg || !sg.lyrics) return null;
