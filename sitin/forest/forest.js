@@ -140,15 +140,25 @@
     const all = ownSongs().filter((q) => groupOf(q) === g).map((q) => q.id);
     let last = ''; try { last = localStorage.getItem('forest_last_' + g) || ''; } catch (e) { /* fine */ }
     if (window.FOREST_SONG_ID && all.includes(window.FOREST_SONG_ID)) return (chosen[g] = window.FOREST_SONG_ID); // tests: one song
+    const want = songChoice(g); if (want !== 'random' && all.includes(want)) return (chosen[g] = want); // picked from the list
     const pool = all.length > 1 ? all.filter((id) => id !== last) : all;
     return (chosen[g] = pool[Math.floor(Math.random() * pool.length)] || g);
   }
   function played(g, id) { delete chosen[g]; try { localStorage.setItem('forest_last_' + g, id); } catch (e) { /* fine */ } }
+  // PICK A SONG, OR LET IT SURPRISE YOU (2026-12-10; the user: "pick a song from a list OR just click a lesson and it
+  // randomize which song"). Under the lessons, the picked lesson's songs: "🎲 Surprise me" (the default: random, never
+  // the last one twice) or one song by name. Kept per lesson (forest_songpick_<lesson>).
+  function songChoice(g) { try { return localStorage.getItem('forest_songpick_' + g) || 'random'; } catch (e) { return 'random'; } }
   function songButtons() {
     const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
+    const mine = isRec() ? ownSongs().filter((q) => groupOf(q) === songPick) : [], pickNow = songChoice(songPick);
+    const picks = mine.length > 1 ? '<span class="sub2">Song</span><div class="picks">' +
+      [{ id: 'random', name: '🎲 Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}">${q.name}</button>`).join('') + '</div>' : '';
     for (const row of document.querySelectorAll('.songs')) {
-      row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + PG.recordsHtml(songPick);
+      row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + picks + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
+        const sid = ev.target.dataset && ev.target.dataset.song;
+        if (sid) { try { localStorage.setItem('forest_songpick_' + songPick, sid); } catch (e) { /* fine */ } delete chosen[songPick]; REC.preload(playId()); songButtons(); return; }
         const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
         if (isRec()) REC.preload(playId()); // start downloading its song now, so Start waits less
@@ -950,10 +960,11 @@
     // nightfall: a dusk that is deepest at the top (where the crowd comes from) and clears toward the pads, so the
     // play area stays bright (2026-12-10; it was one flat grey-blue wash over everything)
     if (G.night > 0.01) {
-      if (!duskG || duskG.h !== H) { duskG = cx.createLinearGradient(0, 0, 0, H); duskG.addColorStop(0, 'rgba(32,38,84,0.26)'); duskG.addColorStop(0.65, 'rgba(32,38,84,0.12)'); duskG.addColorStop(1, 'rgba(32,38,84,0.02)'); duskG.h = H; }
+      if (!duskG || duskG.h !== H) { duskG = cx.createLinearGradient(0, 0, 0, H); duskG.addColorStop(0, 'rgba(32,38,84,0.16)'); duskG.addColorStop(0.6, 'rgba(32,38,84,0.05)'); duskG.addColorStop(1, 'rgba(32,38,84,0)'); duskG.h = H; }
       cx.globalAlpha = G.night; cx.fillStyle = duskG; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1;
     }
     const bp = G.beatPulse || 0;
+    drawLanes();
     drawHeat(bp);
     drawPlants(bp);
     drawTowers(bp);
@@ -1468,12 +1479,26 @@
     const f = clamp(G.tree.hp / G.tree.max, 0, 1);
     try { if (M.muffle) M.muffle(G.state === 'over' ? 0 : clamp((0.5 - f) / 0.4, 0, 1) * 0.85); } catch (e) { /* fine */ }
   }
+  // BRIGHTER (2026-12-10; the user: "really refine the graphics and make them brighter"): each pad has its own bright
+  // colour, like a rhythm game's lanes, and its lane is a faint stripe of it all the way up the field
+  const LANE_COLS = { 3: ['#5FC8B8', '#FFC24A', '#FF8F7A'], 4: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A'], 5: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A', '#7FCB6E'] };
+  const laneCol = (k) => (LANE_COLS[G.logs] || LANE_COLS[5])[k] || '#D9D6CC';
+  const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  function drawLanes() {
+    const lw = LANE_W();
+    for (let k = 0; k < G.logs; k++) {
+      const [x, y, w, h] = wrect(k * lw + 3, TOP_V(), (k + 1) * lw - 3, LOG_TOP());
+      const g = cx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, rgba(laneCol(k), 0)); g.addColorStop(1, rgba(laneCol(k), 0.16));
+      cx.fillStyle = g; cx.fillRect(x, y, w, h);
+    }
+  }
   function drawLogs(bp) {
     const N = G.logs, lw = LANE_W(), rt = VT();
     // each lane's track: a faint dotted line the acorns fall along
-    cx.strokeStyle = `rgba(176,122,0,${0.16 + G.night * 0.12})`; cx.lineWidth = 1.5; cx.setLineDash([2, 7]); cx.beginPath();
-    for (let k = 0; k < N; k++) { const u = laneU(k); cx.moveTo(sx(u, TOP_V()), sy(u, TOP_V())); cx.lineTo(sx(u, LOG_TOP()), sy(u, LOG_TOP())); }
-    cx.stroke(); cx.setLineDash([]);
+    cx.lineWidth = 2; cx.setLineDash([2, 7]);
+    for (let k = 0; k < N; k++) { const u = laneU(k); cx.strokeStyle = rgba(laneCol(k), 0.55); cx.beginPath(); cx.moveTo(sx(u, TOP_V()), sy(u, TOP_V())); cx.lineTo(sx(u, LOG_TOP()), sy(u, LOG_TOP())); cx.stroke(); }
+    cx.setLineDash([]);
     for (let k = 0; k < N; k++) {
       const f = N > 1 ? k / (N - 1) : 0.5, kick = G.kick[k] || 0;
       const inset = 4 + f * 6; // higher notes, shorter bars
@@ -1484,10 +1509,11 @@
       if (due > 0) { cx.strokeStyle = `rgba(255,194,74,${0.35 + due * 0.5})`; cx.lineWidth = 3 + due * 5; rrect(x, y, w, h, rad); cx.stroke(); } // the glow
       // DROP ZONES (2026-12-09, with the airdrops): each log is now a concrete pad on the flight line with a painted
       // orange corner mark at each end. Same size and place, so taps don't move.
-      cx.fillStyle = kick > 0.05 ? `rgb(${217 + 30 * kick},${214 + 25 * kick},${204 - 30 * kick})` : '#D9D6CC';
+      const pc = laneCol(k); // its colour; a tap flashes it toward white
+      if (kick > 0.05) { const q = clamp(kick * 0.45, 0, 0.7), c = [1, 3, 5].map((i) => parseInt(pc.slice(i, i + 2), 16)); cx.fillStyle = `rgb(${c.map((v) => Math.round(v + (255 - v) * q)).join(',')})`; } else cx.fillStyle = pc;
       cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S) + bp * 1.2; // the pads breathe on the beat
       rrect(x, y, w, h, Math.min(w, h) * 0.18); cx.fill(); cx.stroke();
-      cx.strokeStyle = VEST; cx.lineWidth = Math.max(2, 2.2 * S); cx.lineCap = 'butt'; cx.beginPath();
+      cx.strokeStyle = 'rgba(255,255,255,0.85)'; cx.lineWidth = Math.max(2, 2.2 * S); cx.lineCap = 'butt'; cx.beginPath();
       const m = Math.min(w, h) * 0.16, L = Math.min(w, h) * 0.32;
       cx.moveTo(x + m, y + m + L); cx.lineTo(x + m, y + m); cx.lineTo(x + m + L, y + m); // top-left corner mark
       cx.moveTo(x + w - m, y + h - m - L); cx.lineTo(x + w - m, y + h - m); cx.lineTo(x + w - m - L, y + h - m); // bottom-right

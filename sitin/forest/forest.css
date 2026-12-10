@@ -134,3 +134,7 @@ body.wide #score, body.wide #streak { display: none; }
 #over p#over-p { text-align: center; }
 .end-score { display: block; font-weight: 800; font-size: 28px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .end-line { display: block; font-size: 15px; }
+/* the picked lesson's songs: Surprise me, or one by name */
+.songs .sub2 { width: 100%; margin-top: 6px; }
+.songs .picks { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 6px; border: 1.5px dashed rgba(35, 38, 77, 0.3); border-radius: 12px 5px 12px 5px; background: #FFF8E4; }
+.card .songs .picks button { font-size: 13px; padding: 3px 10px; }
