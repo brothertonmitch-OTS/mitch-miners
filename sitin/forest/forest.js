@@ -169,6 +169,7 @@
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
+    G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
@@ -516,7 +517,24 @@
     if (r.newRank) news.push(`best rank on ${r.newRank}!`);
     for (const nm of r.unlocked) news.push(`new look: <b>${nm}</b>`);
     $('res-news').innerHTML = news.join('<br>');
-    setTimeout(() => { if (G && G.won) { G.card = true; $('results').classList.remove('hidden'); } }, 1600);
+    const run = G;
+    setTimeout(() => lessonCheck(run, (line) => {
+      if (G !== run || !G.won) return;
+      if (line) $('res-news').innerHTML = line + '<br>' + $('res-news').innerHTML;
+      G.card = true; $('results').classList.remove('hidden');
+    }), 1600);
+  }
+  // THE LESSON CHECK (2026-12-10, forest/lessoncheck.js): after a lesson song, won or lost, three random questions on
+  // the lesson; each right answer is +1000 points and a seed. done(line) gets a line for the results card.
+  function lessonCheck(run, done) {
+    const CK = window.ForestCheck;
+    if (!CK || !run.pick || run.pick === 'medley' || !CK.has(run.pick) || run.checked) { done(''); return; }
+    run.checked = true;
+    CK.run(run.pick, (r) => {
+      run.check = r;
+      if (r.right) { run.score += r.right * CK.BONUS; run.seeds += r.right; PG.addSeeds(r.right); scoreUi(); }
+      done(r.of ? `Lesson check <b>${r.right}/${r.of}</b>${r.right ? ` · +${PG.fmt(r.right * CK.BONUS)} points, +${r.right} 🌰` : ''}` : '');
+    });
   }
   function closeResults() {
     if (!G || !G.card) return;
@@ -599,6 +617,7 @@
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
     G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
+    if (STREAK_MARKS.includes(G.streak) || (G.streak > 100 && G.streak % 50 === 0)) streakMark();
     G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
     // SCORE: 300 on the beat, 200 near it, 100 for a quick tap, times the streak's power (up to 3x)
     G.score += ((perfect ? 300 : onBeat ? 200 : 100) + (swiped ? 300 : 0)) * COMBO();
@@ -634,6 +653,18 @@
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
     word(n, oak ? 'HESCO!' : swiped ? 'SWIPE!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak || swiped ? GOLD : GREEN, true);
+  }
+  // THE STAGE REACTS (2026-12-10; the user picked it): a streak warms the whole stage (a gold glow rising from the
+  // pads, sparks, the LT dancing on the beat), each milestone gets a big call-out, and a miss greys it out for a moment
+  // and makes the LT wobble. Looks only: no rule changes.
+  const STREAK_MARKS = [10, 25, 50, 75, 100];
+  const MARK_LINES = ['Is this what teamwork feels like?', 'Write this down for my OPR.', 'I am choosing to believe this was my plan.', 'Somebody tell my flight commander.', 'Okay. Okay okay okay.', 'I have never been this hydrated.'];
+  function streakMark() {
+    const o = ORIGIN(), big = G.streak >= 50;
+    G.mark = { n: G.streak, t: 0 };
+    G.fx.push({ kind: 'ring', u: o.u, v: o.v - 40, t: 0, life: 0.7, r: big ? 90 : 60, col: GOLD });
+    for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(G.kick[k] || 0, 1.2);
+    if (big || Math.random() < 0.4) ltSay(MARK_LINES[Math.floor(Math.random() * MARK_LINES.length)]);
   }
   // a finger moved: a swipe far enough the crate's way hits it (judged on when the finger went down)
   function swipeMove(pid, x, y) {
@@ -756,13 +787,18 @@
     const rt = RT(); let ph; try { ph = M.phaseAt(rt); } catch (e) { ph = 0; }
     if (G.lastPh != null && ph < G.lastPh - 0.5 && G.state !== 'over') { onBeat(); G.beatPulse = 1; }
     G.lastPh = ph; G.beatPulse = Math.max(0, (G.beatPulse || 0) - dt * 5);
+    const hot = G.state === 'over' ? 0 : clamp(G.streak / 40, 0, 1);
+    G.heat = (G.heat || 0) + (hot - (G.heat || 0)) * Math.min(1, dt * (hot > (G.heat || 0) ? 1.5 : 6));
+    G.chill = Math.max(0, (G.chill || 0) - dt * 2.2);
+    if (G.mark && (G.mark.t += dt) > 1.6) G.mark = null;
+    sparkStep(dt);
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
     if (G.state !== 'build') fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
       if (n.shown) {
-        n.missed = true; G.lvMiss++; G.lv.m++; G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
+        n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         if (G.streak) { G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi(); } // Steady hands: halved
       }
@@ -861,7 +897,8 @@
     G.state = 'over'; G.tree.hp = 0; promptUi();
     // the song fades out with your LT (the user: "the song keeps playing if i lose and lock my phone")
     try { M.stop('external'); } catch (e) { /* no music */ }
-    setTimeout(() => showEnd('Your LT is down'), 1400);
+    const run = G;
+    setTimeout(() => lessonCheck(run, () => { if (G === run) showEnd('Your LT is down'); }), 1400);
   }
   function showEnd(head) {
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
@@ -869,7 +906,8 @@
       $('over-h').textContent = rec.score && run.score > 0 ? 'New best score!' : head;
       $('over-p').innerHTML = `<b>${PG.fmt(run.score)} points</b> · wave ${run.wave}${run.ranks.length ? ` · ranks ${run.ranks.join(' ')}` : ''}<br>` +
         `${run.kos} people knocked over, ${run.planted} things planted, ${run.towers.length} drummer${run.towers.length === 1 ? '' : 's'}, ` +
-        `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '');
+        `best streak ${run.best}${rec.streak && run.best ? ' (a record!)' : ''}.` + (run.seeds ? ` You earned <b>${run.seeds} 🌰 seeds</b>.` : '') +
+        (run.check && run.check.of ? `<br>Lesson check: <b>${run.check.right}/${run.check.of}</b>` : '');
       songButtons(); groveButtons();
       try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
@@ -884,12 +922,14 @@
     if (!G) { drawTree(); return; }
     if (G.night > 0.01) { cx.fillStyle = `rgba(32,38,84,${0.2 * G.night})`; cx.fillRect(0, 0, W, H); } // nightfall
     const bp = G.beatPulse || 0;
+    drawHeat(bp);
     drawPlants(bp);
     drawTowers(bp);
     drawTree();
     drawLoggers();
     drawLogs(bp);
     drawHealth(bp);
+    drawLyrics();
     drawPlane(); // under the crates, which matter more
     drawCrates(); // over the plants and people, so they always show
     // acorns in flight
@@ -901,6 +941,85 @@
     cx.fill();
     drawFx();
     drawDanger(bp);
+    if (G.chill > 0.01) { cx.fillStyle = `rgba(150,150,158,${0.13 * G.chill})`; cx.fillRect(0, 0, W, H); }
+    drawMark();
+  }
+  // THE LYRICS (2026-12-10; the user picked "lyrics on screen, tied to your taps"): the line being sung sits just
+  // above the pads, karaoke style. Each word lights as it is sung if the singer is with you (you're hitting), or
+  // greys out with a line through it if you lost them (a miss). The next line shows faintly just before its turn.
+  // song.lyrics: [[start, end, 'the line', [each word's start]]], timed from the vocal stem (songs/tools/lyrics.py).
+  function lyricsFor(id) {
+    const sg = (window.FOREST_SONGS || []).find((q) => q.id === id);
+    if (!sg || !sg.lyrics) return null;
+    return sg.lyrics.map(([t, e, line, ws]) => ({ t, e, words: line.split(' ').map((w, i) => ({ w, at: ws[i] != null ? ws[i] : t })) }));
+  }
+  function drawLyrics() {
+    const L = G.lyrics; if (!L || G.state === 'over' || G.state === 'build') return;
+    const rt = VT();
+    let i = -1; for (let k = 0; k < L.length; k++) { if (L[k].t <= rt + 0.12) i = k; else break; }
+    let line = i >= 0 && rt < L[i].e + 0.5 ? L[i] : null, ahead = false;
+    if (!line && i + 1 < L.length && L[i + 1].t - rt < 1.4) { line = L[i + 1]; ahead = true; } // coming up
+    if (!line) return;
+    const li = L.indexOf(line), lit = G.lyrLit[li] || (G.lyrLit[li] = []);
+    let on = true; try { on = M.vocalsOn ? M.vocalsOn() : true; } catch (e) { /* fine */ }
+    const maxW = WU * S - 20;
+    let fs = Math.round(Math.max(14, 13 * S));
+    cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`;
+    const space = () => cx.measureText(' ').width;
+    let total = line.words.reduce((a, x) => a + cx.measureText(x.w).width, 0) + space() * (line.words.length - 1);
+    if (total > maxW) { fs = Math.max(10, Math.floor(fs * maxW / total)); cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`; total = line.words.reduce((a, x) => a + cx.measureText(x.w).width, 0) + space() * (line.words.length - 1); }
+    const fade = ahead ? clamp(1 - (line.t - rt) / 1.4, 0, 1) * 0.5 : rt > line.e ? clamp(1 - (rt - line.e) / 0.5, 0, 1) : 1;
+    const y = sy(0, LOG_TOP()) - 26 - 2 * S;
+    let x = sx(WU / 2, 0) - total / 2;
+    cx.save(); cx.globalAlpha = fade; cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.lineJoin = 'round';
+    line.words.forEach((wd, k) => {
+      const w = cx.measureText(wd.w).width;
+      if (!ahead && wd.at <= rt && lit[k] == null) lit[k] = on; // decided once, as it is sung
+      const st = lit[k];
+      if (st === true) { // sung with you: a gold marker behind it, a little hop as it lights
+        const age = rt - wd.at, hop = age < 0.15 ? Math.sin((age / 0.15) * Math.PI) * 3 : 0;
+        cx.fillStyle = 'rgba(255,194,74,0.75)'; rrect(x - 2, y - fs * 0.42 - hop, w + 4, fs * 0.84, 5); cx.fill();
+        cx.lineWidth = 4; cx.strokeStyle = PAPER; cx.strokeText(wd.w, x, y - hop); cx.fillStyle = INK; cx.fillText(wd.w, x, y - hop);
+      } else if (st === false) { // lost: grey, struck through
+        cx.fillStyle = 'rgba(35,38,77,0.3)'; cx.fillText(wd.w, x, y);
+        cx.strokeStyle = 'rgba(217,72,59,0.55)'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + w, y); cx.stroke();
+      } else { // still to come
+        cx.lineWidth = 4; cx.strokeStyle = PAPER; cx.strokeText(wd.w, x, y); cx.fillStyle = 'rgba(35,38,77,0.55)'; cx.fillText(wd.w, x, y);
+      }
+      x += w + space();
+    });
+    cx.restore();
+  }
+  // the streak's warmth: a gold glow up from the pads (stronger on the beat) and sparks drifting up once it's hot
+  const sparks = [];
+  function sparkStep(dt) {
+    const h = G.heat || 0;
+    if (h > 0.45 && sparks.length < 40 && Math.random() < dt * 30 * (h - 0.4)) sparks.push({ u: rand(4, WU - 4), v: LOG_TOP() - rand(0, 10), vv: rand(30, 70), du: rand(-6, 6), t: 0, life: rand(1, 1.8) });
+    for (const p of sparks) { p.t += dt; p.v -= p.vv * dt; p.u += p.du * dt; }
+    for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].t >= sparks[i].life) sparks.splice(i, 1);
+  }
+  function drawHeat(bp) {
+    const h = G.heat || 0; if (h < 0.02) return;
+    const y1 = sy(0, LOG_BOT()), y0 = sy(0, LOG_TOP() - 260 * (0.4 + 0.6 * h)), x0 = sx(0, 0), x1 = sx(WU, 0);
+    const g = cx.createLinearGradient(0, y1, 0, y0);
+    g.addColorStop(0, `rgba(255,194,74,${(0.38 + 0.14 * bp) * h})`); g.addColorStop(1, 'rgba(255,194,74,0)');
+    cx.fillStyle = g; cx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    if (!sparks.length) return;
+    cx.fillStyle = GOLD; cx.beginPath();
+    for (const p of sparks) { const r = 2.2 * S * (1 - p.t / p.life), x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x + r, y); cx.arc(x, y, r, 0, TAU); }
+    cx.fill();
+  }
+  // a streak milestone: "25 IN A ROW!" stamps in over the LT and fades
+  function drawMark() {
+    const m = G.mark; if (!m) return;
+    const o = ORIGIN(), x = sx(o.u, o.v), y = sy(o.u, o.v - 150);
+    const pop = m.t < 0.18 ? 1.6 - (m.t / 0.18) * 0.6 : 1, a = m.t > 1.2 ? 1 - (m.t - 1.2) / 0.4 : 1;
+    const fs = Math.round(Math.max(22, 20 * S) * pop);
+    cx.save(); cx.globalAlpha = clamp(a, 0, 1); cx.translate(x, y); cx.rotate(-0.06);
+    cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = INK; cx.strokeText(`${m.n} IN A ROW!`, 0, 0);
+    cx.fillStyle = m.n >= 50 ? GOLD : '#fff'; cx.fillText(`${m.n} IN A ROW!`, 0, 0);
+    cx.restore();
   }
   // THE DEFENCES (2026-12-09; the user picked "barriers from the crates"): what the hits build is drawn as kit off
   // the crates, not trees. Same pieces and rules underneath: a sapling (sap) is sandbags at level 1, a jersey
@@ -1058,15 +1177,20 @@
     const who = G && G.lt ? G.lt.who : titleLT;
     const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S * 1.05;
     const bp = G ? G.beatPulse || 0 : 0, hurt = G && G.tree.hitT > 0;
-    const shake = hurt ? rand(-1, 1) * k : 0, bob = bp * 1.5 * k;
+    const heat = G ? G.heat || 0 : 0, chill = G ? G.chill || 0 : 0, side = G && G.beatN % 2 ? 1 : -1;
+    const shake = hurt ? rand(-1, 1) * k : 0, bob = bp * (1.5 + 3 * heat) * k;
     cx.save(); cx.translate(x + shake, y);
+    // dancing: a sway to the beat's side, arms up; a miss: a wobble
+    const lean = heat * 0.09 * side * (0.4 + 0.6 * bp) + Math.sin((G ? G.t : 0) * 22) * 0.07 * chill;
     cx.strokeStyle = INK; cx.lineWidth = Math.max(1.6, 1.8 * k); cx.lineJoin = 'round'; cx.lineCap = 'round';
     cx.fillStyle = 'rgba(35,38,77,0.12)'; cx.beginPath(); cx.ellipse(0, 1 * k, 16 * k, 3 * k, 0, 0, TAU); cx.fill(); // its shadow
     cx.translate(0, bob * 0.3);
     cx.beginPath();
     cx.moveTo(0, -32 * k); cx.lineTo(-10 * k, 0); cx.moveTo(0, -32 * k); cx.lineTo(10 * k, 0); // legs
+    cx.stroke(); cx.translate(0, -32 * k); cx.rotate(lean); cx.translate(0, 32 * k); cx.beginPath(); // the rest leans
     cx.moveTo(0, -32 * k); cx.lineTo(0, -69 * k); // body
-    cx.moveTo(0, -62 * k); cx.lineTo(-17 * k, -45 * k + bob); // left arm, the beat in its elbow
+    const up = heat > 0.5 ? (heat - 0.5) * 2 * (0.5 + 0.5 * bp) : 0; // hot: the free arm punches the air on the beat
+    cx.moveTo(0, -62 * k); cx.lineTo(-17 * k, (-45 + bob / k - 40 * up) * k); // left arm, the beat in its elbow
     cx.moveTo(0, -62 * k); cx.lineTo(17 * k, -45 * k - bob); // right arm, holding the prop
     cx.stroke();
     cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, -78 * k, 9 * k, 0, TAU); cx.fill(); cx.stroke(); // head

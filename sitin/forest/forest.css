@@ -90,3 +90,24 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .card ul.how li { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin: 7px 0; }
 .card ul.how li span { font-size: 22px; width: 28px; text-align: center; flex: none; }
 .card .keys { margin-top: 10px; font-size: 12px; color: rgba(35, 38, 77, 0.55); }
+
+/* THE LESSON CHECK (2026-12-10): three quick questions after a lesson song */
+#check { background: rgba(251, 250, 244, 0.9); }
+#check .card { width: min(340px, 100%); box-sizing: border-box; }
+#check .card.pop { animation: pop 0.3s ease-out; }
+#check .kicker { font-weight: 800; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: #3F7A3A; }
+#check .dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+#check .dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #23264D; background: #fff; }
+#check .dots i.now { background: #FFC24A; }
+#check .dots i.ok { background: #3F7A3A; }
+#check .dots i.no { background: #D9483B; }
+#check .q { font-weight: 800; font-size: 19px; line-height: 1.3; margin: 0 0 12px; }
+#check .opts { display: flex; flex-direction: column; gap: 8px; }
+#check .opts button { margin: 0; width: 100%; padding: 10px 12px; font-size: 16px; font-weight: 600; line-height: 1.25; background: #fff; transition: background 0.15s, opacity 0.15s; }
+#check .opts button.right { background: #CFE6B8; font-weight: 800; }
+#check .opts button.wrong { background: #F3C2BC; text-decoration: line-through; }
+#check .opts button.dim { opacity: 0.4; }
+#check .opts button:disabled { cursor: default; color: #23264D; }
+#check .num { margin-top: 10px; min-height: 20px; font-weight: 800; font-size: 14px; opacity: 0.7; }
+#check .num.ok { color: #3F7A3A; opacity: 1; }
+#check .num.no { color: #D9483B; opacity: 1; }

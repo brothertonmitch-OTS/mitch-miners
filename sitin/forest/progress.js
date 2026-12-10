@@ -114,5 +114,6 @@
     return `<p class="seeds">${fmt(st.seeds)} 🌰 seeds</p><div class="ups">${ups}</div><h2>Tree looks</h2><div class="looks">${looks}</div>`;
   }
 
-  window.ForestProgress = { load, rank, finishNight, finishRun, up, buy, leaf, pickLook, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
+  function addSeeds(n) { load(); st.seeds += n; save(); }
+  window.ForestProgress = { addSeeds, load, rank, finishNight, finishRun, up, buy, leaf, pickLook, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
 })();
