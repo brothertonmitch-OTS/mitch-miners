@@ -191,6 +191,7 @@
     { const sr = isRec() ? PG.songRec(G.playId) : null; G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
     G.bl = isRec() ? medianBeat(G.playId) : 0;
     G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
+    G.gold = goldPlan(); G.shout = null;
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
@@ -423,7 +424,10 @@
         addNote(s, at, 'chord', gap, [0, 2, 4, 2][Math.floor((s + 1) / PULSE()) % 4] + 1);
       }
     }
-    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - FALL()) n.shown = true;
+    for (const n of G.notes) if (!n.shown && !n.done && rt >= n.at - FALL()) {
+      n.shown = true;
+      if (n.gold && !G.gold.said) { G.gold.said = true; if (!banner('STAR DROP!', 'hit all four PERFECT')) ltSay('Star crates! Hit them PERFECT. Please.'); }
+    }
     G.notes = G.notes.filter((n) => n.at > rt - 1.5);
   }
   function addNote(s, at, kind, gap, arp) {
@@ -436,6 +440,7 @@
     if (m && m.hold && kind === 'tune') { n.hold = true; n.endAt = M.stepTime(s + 2 * (m.hold + 1) - 1); G.holdEnd = n.endAt; }
     // SWIPE CRATES: 7 a song (record.js picks them), an arrow on the crate pointing toward the middle; swipe that way
     else if (m && m.swipe && kind === 'tune') { const mid = (G.logs - 1) / 2; n.swipe = n.lane < mid ? 1 : n.lane > mid ? -1 : (G.swipeN = (G.swipeN || 0) + 1) % 2 ? 1 : -1; }
+    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && !n.swipe && at >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
     return n;
   }
@@ -655,6 +660,7 @@
     const off = rt - n.at;
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
+    if (n.gold) { if (perfect) goldHit(n); else goldFail(n); }
     G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
     if (STREAK_MARKS.includes(G.streak) || (G.streak > 100 && G.streak % 50 === 0)) streakMark();
     G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
@@ -696,6 +702,46 @@
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
     word(n, oak ? 'HESCO!' : swiped ? 'SWIPE!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak || swiped ? GOLD : GREEN, true);
+  }
+  // ---- STAR DROPS (2026-12-10, v40; the user: "hitting special notes makes the character say something silly and
+  // flashes a neat animation ... just once a song the notes come and the user has to hit them perfectly"): once a song,
+  // four star crates (red canopy, a star on the crate) in a row. All four PERFECT and the LT bellows their catchphrase
+  // while their job's own show fills the field (Finance: it rains money), the crowd is blown over and the LT patched
+  // up. One that's late or missed, and it's gone for this song: no decisions, just play them clean.
+  const LT_SHOUT = {
+    fin: 'DOLLA DOLLA DOLLA BILLS BABY!!', pilot: 'I EARNED THESE AVIATORS NONNERS!!', maint: 'CODE ONE! SHE FLIES, BABY!!',
+    intel: 'CALLED IT!! ...THAT PART IS CLASSIFIED!!', wx: '100% CHANCE OF AWESOME!!', sf: 'NOBODY GETS PAST THE BERET!!',
+    ce: 'LOAD-BEARING LEGEND, BABY!!', cyber: "I'M IN!! IN WHAT?? WHO CARES!!", pa: 'SOMEBODY GET THAT FOR THE SOCIALS!!',
+    space: 'I OUTRANK THE MOON NOW!!',
+  };
+  function goldPlan() {
+    let at = 26, len = 0;
+    const sg = isRec() && (window.FOREST_SONGS || []).find((q) => q.id === G.playId);
+    if (sg) { const b = sg.beats.split(','); len = +b[b.length - 1]; at = len * 0.42; }
+    for (const [a, b] of G.soloParts || []) if (at > a - 4 && at < b + 2) at = b + 3; // never in a solo
+    if (len && at > len - 15) at = len * 0.28;
+    return { at, left: 4, got: 0, failed: false, fired: false, said: false };
+  }
+  function goldHit(n) {
+    const gd = G.gold; if (!gd || gd.failed || gd.fired) return;
+    gd.got++; word({ u: n.u, v: LOG_V() - 52 }, `${gd.got} / 4`, RED, true);
+    if (gd.got >= 4) goldFire();
+  }
+  function goldFail(n) {
+    const gd = G.gold; if (!gd || gd.failed || gd.fired) return;
+    gd.failed = true; for (const q of G.notes) q.gold = false;
+    word({ u: n.u, v: LOG_V() - 52 }, 'SO CLOSE', RED, true);
+    ltSay(['Next time. I believe in us. Mostly.', "That's fine. I didn't want to shout anyway.", 'We do not talk about that.'][Math.floor(Math.random() * 3)]);
+  }
+  function goldFire() {
+    const gd = G.gold; gd.fired = true;
+    const who = G.lt ? G.lt.who : titleLT;
+    G.shout = { t0: performance.now(), id: who.id, txt: LT_SHOUT[who.id] || 'HOOAH, BABY!!' };
+    if (G.lt) G.lt.sayT = 0;
+    G.score += 3000 * COMBO(); scoreUi();
+    G.tree.hp = Math.min(G.tree.max, G.tree.hp + G.tree.max * 0.25); // the LT is patched up
+    for (const e of G.loggers) if (!e.dead) { const du = e.u - WU / 2, dv = e.v - ORIGIN().v, d = Math.hypot(du, dv) || 1; hurt(e, 99, du / d, dv / d); }
+    G.kick = G.kick.map(() => 1.6); buzz();
   }
   // a miss or a let-go: the streak ends (Steady hands: halved); a big one drops off the middle of the field
   function breakStreak() {
@@ -852,6 +898,7 @@
         n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         breakStreak();
+        if (n.gold) goldFail(n);
       }
     }
     for (const h of G.holds.slice()) { if (rt >= h.endAt) endHold(h, true); else G.kick[h.lane] = Math.max(G.kick[h.lane] || 0, 0.8); }
@@ -1006,7 +1053,94 @@
     if (G.chill > 0.01) { cx.fillStyle = `rgba(150,150,158,${0.13 * G.chill})`; cx.fillRect(0, 0, W, H); }
     drawMark();
     drawIntro();
+    drawShout();
     drawStamp();
+  }
+  function starPath(x, y, ro, ri, pts = 5) {
+    cx.beginPath(); for (let i = 0; i < pts * 2; i++) { const a = -Math.PI / 2 + (i * Math.PI) / pts, r = i % 2 ? ri : ro; cx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } cx.closePath();
+  }
+  // THE SHOW (star drops): each job's own 3.2 s of chaos over the field, then the catchphrase in a jagged shout bubble
+  function drawShout() {
+    const sh = G.shout; if (!sh) return; const t = (performance.now() - sh.t0) / 1000; if (t > 3.4) { G.shout = null; return; }
+    const fade = t > 2.9 ? 1 - (t - 2.9) / 0.5 : 1;
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const o = ORIGIN(), lx = sx(o.u, o.v), ly = sy(o.u, o.v) - 50 * S;
+    cx.save(); cx.globalAlpha = fade; cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.strokeStyle = INK;
+    const fall = (n, speed, fn) => { for (let i = 0; i < n; i++) { const x0 = rnd() * W, d = rnd() * 1.2, sp = speed * (0.7 + rnd() * 0.6), ph = rnd() * TAU; const y = -40 + (t - d) * sp; if (t > d && y < H + 40) fn(x0, y, ph, i); } };
+    const burstOut = (n, fn) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, sp = 160 + rnd() * 260, d = rnd() * 0.3, k = Math.max(0, t - d); fn(lx + Math.cos(a) * sp * k, ly + Math.sin(a) * sp * k + 140 * k * k, a + k * 9, i); } };
+    const id = sh.id;
+    if (id === 'fin') fall(34, 260, (x, y, ph) => { // money: green bills fluttering down
+      cx.save(); cx.translate(x + Math.sin(t * 4 + ph) * 18, y); cx.rotate(Math.sin(t * 5 + ph) * 0.8); cx.scale(Math.cos(t * 6 + ph), 1);
+      cx.fillStyle = '#9BCB7A'; cx.lineWidth = 1.5; cx.fillRect(-15, -8, 30, 16); cx.strokeRect(-15, -8, 30, 16);
+      cx.fillStyle = '#3F7A3A'; cx.font = `900 12px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('$', 0, 1); cx.restore(); });
+    else if (id === 'pilot') { // a fighter screams across with a contrail, boom rings behind it, aviators raining
+      const k = clamp(t / 1.1, 0, 1), jx = -80 + (W + 160) * k, jy = H * 0.3 - Math.sin(k * Math.PI) * 30;
+      cx.strokeStyle = 'rgba(255,255,255,0.9)'; cx.lineWidth = 10; cx.beginPath(); cx.moveTo(-80, H * 0.3); cx.quadraticCurveTo(jx / 2, H * 0.3 - 40 * k, jx - 20, jy); cx.stroke();
+      cx.strokeStyle = INK; cx.lineWidth = 1.5; for (let i = 1; i <= 3; i++) { const rr = (t - i * 0.25) * 220; if (rr > 0) { cx.globalAlpha = fade * clamp(1 - rr / 400, 0, 1); cx.beginPath(); cx.arc(W / 2, H * 0.3, rr, 0, TAU); cx.stroke(); } }
+      cx.globalAlpha = fade; cx.save(); cx.translate(jx, jy); cx.fillStyle = '#B9BDB0'; cx.lineWidth = 1.8; cx.beginPath();
+      cx.moveTo(34, 0); cx.lineTo(6, -5); cx.lineTo(-10, -22); cx.lineTo(-16, -22); cx.lineTo(-8, -5); cx.lineTo(-26, -4); cx.lineTo(-32, -13); cx.lineTo(-36, -13); cx.lineTo(-33, 0);
+      cx.lineTo(-36, 8); cx.lineTo(-30, 8); cx.lineTo(-24, 4); cx.lineTo(-8, 5); cx.lineTo(-14, 20); cx.lineTo(-8, 20); cx.lineTo(8, 5); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
+      fall(14, 240, (x, y, ph) => { cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t * 3 + ph) * 0.5); cx.fillStyle = INK; cx.lineWidth = 2;
+        cx.beginPath(); cx.ellipse(-9, 0, 8, 6, 0, 0, TAU); cx.ellipse(9, 0, 8, 6, 0, 0, TAU); cx.fill(); cx.beginPath(); cx.moveTo(-2, -2); cx.lineTo(2, -2); cx.moveTo(-17, -2); cx.lineTo(-22, -4); cx.moveTo(17, -2); cx.lineTo(22, -4); cx.stroke(); cx.restore(); });
+    } else if (id === 'maint') burstOut(26, (x, y, a, i) => { // wrenches and bolts flung out
+      cx.save(); cx.translate(x, y); cx.rotate(a); cx.fillStyle = '#B9BDB0'; cx.lineWidth = 1.5;
+      if (i % 2) { cx.fillRect(-2.5, -12, 5, 18); cx.strokeRect(-2.5, -12, 5, 18); cx.beginPath(); cx.arc(0, -14, 6, Math.PI * 0.3, Math.PI * 1.9); cx.lineTo(0, -14); cx.closePath(); cx.fill(); cx.stroke(); }
+      else { starPath(0, 0, 7, 6, 6); cx.fill(); cx.stroke(); cx.fillStyle = PAPER; cx.beginPath(); cx.arc(0, 0, 2.5, 0, TAU); cx.fill(); cx.stroke(); }
+      cx.restore(); });
+    else if (id === 'intel') { // redaction bars slam across the field, SECRET stamps land
+      for (let i = 0; i < 7; i++) { const d = i * 0.14, k = clamp((t - d) / 0.18, 0, 1); if (!k) continue; const y = H * (0.12 + i * 0.11), w = W * (0.5 + rnd() * 0.4) * k, x = rnd() * (W - w);
+        cx.fillStyle = INK; cx.fillRect(x, y, w, 14); }
+      for (let i = 0; i < 4; i++) { const d = 0.3 + i * 0.35; if (t < d) continue; const x = W * (0.2 + rnd() * 0.6), y = H * (0.15 + rnd() * 0.55), sc = 1 + Math.max(0, 0.12 - (t - d)) * 8;
+        cx.save(); cx.translate(x, y); cx.rotate(-0.2 + rnd() * 0.4); cx.scale(sc, sc); cx.strokeStyle = RED; cx.lineWidth = 3; cx.strokeRect(-48, -14, 96, 28); cx.fillStyle = RED;
+        cx.font = `900 18px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SECRET', 0, 1); cx.restore(); }
+    } else if (id === 'wx') { // a downpour, two lightning strikes, then the sun breaks through
+      cx.strokeStyle = 'rgba(70,110,170,0.6)'; cx.lineWidth = 2; cx.beginPath(); fall(60, 900, (x, y) => { cx.moveTo(x, y); cx.lineTo(x - 4, y + 16); }); cx.stroke();
+      for (const [d, bx] of [[0.25, 0.3], [0.7, 0.72]]) { const k = t - d; if (k < 0 || k > 0.25) continue; cx.fillStyle = `rgba(255,255,255,${0.5 * (1 - k / 0.25)})`; cx.fillRect(0, 0, W, H);
+        cx.fillStyle = GOLD; cx.lineWidth = 2; cx.beginPath(); const X = W * bx; cx.moveTo(X, 0); cx.lineTo(X - 18, H * 0.25); cx.lineTo(X + 4, H * 0.25); cx.lineTo(X - 14, H * 0.5); cx.lineTo(X + 26, H * 0.2); cx.lineTo(X + 4, H * 0.2); cx.lineTo(X + 18, 0); cx.closePath(); cx.fill(); cx.stroke(); }
+      if (t > 1.2) { const k = easeOut((t - 1.2) / 0.6), X = W * 0.8, Y = H * 0.14; cx.save(); cx.translate(X, Y); cx.rotate(t); cx.fillStyle = GOLD; cx.lineWidth = 2;
+        starPath(0, 0, 46 * k, 30 * k, 12); cx.fill(); cx.stroke(); cx.restore(); cx.fillStyle = '#FFE08A'; cx.beginPath(); cx.arc(X, Y, 24 * k, 0, TAU); cx.fill(); cx.stroke(); }
+    } else if (id === 'sf') { // the blues and twos: red and blue washing in from the edges, in turn
+      const on = Math.floor(t * 6) % 2, g = cx.createLinearGradient(on ? 0 : W, 0, on ? W * 0.45 : W * 0.55, 0);
+      g.addColorStop(0, on ? 'rgba(217,72,59,0.45)' : 'rgba(60,90,200,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+      fall(10, 200, (x, y, ph) => { cx.save(); cx.translate(x, y); cx.rotate(ph); cx.fillStyle = '#2E3A6E'; cx.lineWidth = 1.5; cx.beginPath(); cx.ellipse(0, 0, 16, 6, 0, 0, TAU); cx.fill(); cx.stroke(); cx.restore(); });
+    } else if (id === 'ce') fall(22, 520, (x, y, ph, i) => { // traffic cones drop in and bounce on the pads
+      const floor = sy(0, LOG_TOP()) - 14, yy = Math.min(y, floor - Math.abs(Math.sin((y - floor) / 60)) * 26 * (y > floor ? 1 : 0)); cx.save(); cx.translate(x, Math.min(yy, floor)); cx.rotate(Math.sin(ph + t * 2) * 0.2);
+      cx.fillStyle = VEST; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(-10, 12); cx.lineTo(-3, -14); cx.lineTo(3, -14); cx.lineTo(10, 12); cx.closePath(); cx.fill(); cx.stroke();
+      cx.fillStyle = '#fff'; cx.fillRect(-6, -2, 12, 4); cx.fillStyle = VEST; cx.fillRect(-14, 12, 28, 4); cx.strokeRect(-14, 12, 28, 4); cx.restore(); });
+    else if (id === 'cyber') { // code rain
+      cx.font = `800 14px 'Shantell Sans', sans-serif`; cx.textAlign = 'center';
+      for (let c = 0; c < W / 18; c++) { const sp = 300 + rnd() * 300, d = rnd() * 0.6, head = (t - d) * sp; for (let j = 0; j < 9; j++) { const y = head - j * 16; if (y < 0 || y > H) continue;
+        cx.fillStyle = j ? `rgba(63,122,58,${0.7 - j * 0.07})` : '#2E7D5B'; cx.fillText((c * 7 + j + Math.floor(t * 12)) % 3 ? '1' : '0', c * 18 + 9, y); } }
+    } else if (id === 'pa') { // camera flashes popping all over, hearts floating up
+      for (let i = 0; i < 9; i++) { const d = i * 0.28, k = t - d; if (k < 0 || k > 0.3) continue; const x = W * (0.1 + rnd() * 0.8), y = H * (0.1 + rnd() * 0.6), r = 30 + k * 160;
+        cx.fillStyle = `rgba(255,255,255,${0.9 * (1 - k / 0.3)})`; starPath(x, y, r, r * 0.25, 8); cx.fill(); }
+      for (let i = 0; i < 16; i++) { const x = W * rnd(), d = rnd(), k = t - d; if (k < 0) continue; const y = H * 0.85 - k * 220, s2 = 9;
+        cx.save(); cx.translate(x + Math.sin(k * 5 + i) * 10, y); cx.fillStyle = '#F2675A'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(0, s2);
+        cx.bezierCurveTo(-s2 * 1.6, -s2 * 0.2, -s2 * 0.6, -s2 * 1.4, 0, -s2 * 0.4); cx.bezierCurveTo(s2 * 0.6, -s2 * 1.4, s2 * 1.6, -s2 * 0.2, 0, s2); cx.fill(); cx.stroke(); cx.restore(); }
+    } else if (id === 'space') { // a rocket lifts off past the LT through twinkling stars
+      cx.fillStyle = 'rgba(35,38,77,0.18)'; cx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * H * 0.8, tw = 0.5 + 0.5 * Math.sin(t * 8 + i); cx.fillStyle = `rgba(255,236,170,${tw})`; starPath(x, y, 5, 1.6, 4); cx.fill(); }
+      const k = clamp((t - 0.2) / 2.2, 0, 1), rx = W * 0.5 + 40, ry = H + 60 - (H + 200) * k * k;
+      cx.save(); cx.translate(rx, ry); cx.fillStyle = VEST; cx.beginPath(); cx.moveTo(-9, 26); cx.quadraticCurveTo(0, 60 + Math.random() * 20, 9, 26); cx.fill();
+      cx.fillStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, -36); cx.quadraticCurveTo(14, -16, 12, 26); cx.lineTo(-12, 26); cx.quadraticCurveTo(-14, -16, 0, -36); cx.fill(); cx.stroke();
+      cx.fillStyle = RED; cx.beginPath(); cx.moveTo(-12, 12); cx.lineTo(-22, 30); cx.lineTo(-12, 26); cx.moveTo(12, 12); cx.lineTo(22, 30); cx.lineTo(12, 26); cx.fill(); cx.stroke();
+      cx.fillStyle = '#9FC3E6'; cx.beginPath(); cx.arc(0, -8, 5, 0, TAU); cx.fill(); cx.stroke(); cx.restore();
+    }
+    cx.restore();
+    // the shout: a jagged white burst over the LT, wobbling, the words in red ink
+    const pk = easeOut(t / 0.22), sc = (0.4 + 0.6 * pk) * (1 + 0.04 * Math.sin(t * 20)) * (t < 0.22 ? 1 + 0.25 * (1 - pk) : 1);
+    const fw = sx(WU, 0) - sx(0, 0), fs = Math.round(clamp(fw * 0.075, 18, 30));
+    cx.save(); cx.font = `900 ${fs}px 'Shantell Sans', sans-serif`; const lines = wrapText(cx, sh.txt, Math.min(fw * 0.66, W * 0.66, 320));
+    const tw = Math.max(...lines.map((l) => cx.measureText(l).width)), bw = Math.min(tw / 2 + fs * 1.3, W * 0.44), bh = (lines.length * fs * 1.1) / 2 + fs * 1.0;
+    const bx = sx(WU / 2, 0), by = clamp(ly - 70 * S - bh, bh + 50, H - bh - 40);
+    cx.translate(bx, by); cx.rotate(-0.05 + 0.03 * Math.sin(t * 7)); cx.scale(sc, sc); cx.globalAlpha = fade;
+    const spikes = 18; cx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) { const a = (i * Math.PI) / spikes, j = i % 2 ? 0.86 : 1.06 + ((i * 37) % 7) * 0.02; cx.lineTo(Math.cos(a) * bw * j, Math.sin(a) * bh * j); }
+    cx.closePath(); cx.fillStyle = 'rgba(35,38,77,0.25)'; cx.save(); cx.translate(5, 6); cx.fill(); cx.restore();
+    cx.fillStyle = '#FFFDF2'; cx.strokeStyle = INK; cx.lineWidth = 2.5; cx.fill(); cx.stroke();
+    cx.fillStyle = RED; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    lines.forEach((l, i) => cx.fillText(l, 0, (i - (lines.length - 1) / 2) * fs * 1.1));
+    cx.restore();
   }
   // THE LYRICS (2026-12-10; the user picked "lyrics on screen, tied to your taps"): the line being sung sits just
   // above the pads, karaoke style. Each word lights as it is sung if the singer is with you (you're hitting), or
@@ -1752,7 +1886,7 @@
       cx.moveTo(-cr + sway, cy); cx.lineTo(-cw * 0.9, -chh * 0.9); cx.moveTo(cr + sway, cy); cx.lineTo(cw * 0.9, -chh * 0.9);
       cx.moveTo(-cr * 0.35 + sway, cy); cx.lineTo(-cw * 0.3, -chh * 0.9); cx.moveTo(cr * 0.35 + sway, cy); cx.lineTo(cw * 0.3, -chh * 0.9);
       cx.stroke();
-      cx.lineWidth = 1.8; cx.fillStyle = live ? '#FFFFFF' : '#F1EEE2';
+      cx.lineWidth = 1.8; cx.fillStyle = n.gold ? (live ? '#F2675A' : '#E08C80') : live ? '#FFFFFF' : '#F1EEE2';
       cx.beginPath(); cx.moveTo(-cr + sway, cy); // the canopy: a dome with a scalloped hem
       cx.bezierCurveTo(-cr + sway, cy - cr * 1.05, cr + sway, cy - cr * 1.05, cr + sway, cy);
       for (let i = 3; i >= 1; i--) { const xa = sway + cr - (2 * cr * (4 - i)) / 3, xb = xa + (2 * cr) / 3; cx.quadraticCurveTo((xa + xb) / 2, cy - cr * 0.18, xa, cy); }
@@ -1766,6 +1900,9 @@
         cx.fillStyle = '#FFFFFF'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
         cx.beginPath(); cx.moveTo(d * a, 0); cx.lineTo(d * a * 0.05, -b); cx.lineTo(d * a * 0.05, -b * 0.42); cx.lineTo(-d * a, -b * 0.42);
         cx.lineTo(-d * a, b * 0.42); cx.lineTo(d * a * 0.05, b * 0.42); cx.lineTo(d * a * 0.05, b); cx.closePath(); cx.fill(); cx.stroke();
+      } else if (n.gold) { // a star crate: a white five-point star on it, and a glint turning round it
+        cx.fillStyle = '#FFFFFF'; cx.lineWidth = 1.4; starPath(0, 0, chh * 0.92, chh * 0.4); cx.fill(); cx.stroke();
+        const a = rt * 4 + n.s; cx.fillStyle = '#FFFFFF'; starPath(Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.9 - r * 0.3, r * 0.28, r * 0.07, 4); cx.fill();
       } else { cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-cw, -chh); cx.lineTo(cw, chh); cx.moveTo(cw, -chh); cx.lineTo(-cw, chh); cx.stroke(); } // its cross-bracing
       cx.restore();
     }
@@ -1800,7 +1937,8 @@
   function banner(h, sub, solo) {
     // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
     if (!solo && performance.now() < soloBannerUntil) return false;
-    if (!solo && G && G.intro && RT() < G.intro.first + 0.8) return false; // the song's intro and count-in own the stage
+    if (!solo && G && G.intro && RT() < G.intro.first + 0.8) return false;
+    if (!solo && G && G.shout) return false; // a star-drop show owns the stage // the song's intro and count-in own the stage
     if (solo) soloBannerUntil = performance.now() + 2500;
     const el = $('banner'); el.innerHTML = `${h}${sub ? `<small>${sub}</small>` : ''}`;
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
