@@ -124,7 +124,7 @@
   // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
   let songPick = 'medley';
-  try { songPick = localStorage.getItem('forest_song') || 'medley'; } catch (e) { /* none */ }
+  try { songPick = localStorage.getItem('forest_song') || 'teambuilding'; } catch (e) { songPick = 'teambuilding'; }
   if (songPick === 'banana') songPick = 'teambuilding'; // the lesson song took Banana's place (2026-12-09)
   const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
   // SEVERAL SONGS PER LESSON (2026-12-09; the user: "multiple songs for each choice so the user never knows what they
@@ -155,20 +155,34 @@
     const fc = r.fc[pickedLevel()]; return `<b class="grade r${L}" title="best rank">${L}</b>${fc ? `<em class="fcb">${fc}</em>` : ''}`;
   }
   function songChoice(g) { try { return localStorage.getItem('forest_songpick_' + g) || 'random'; } catch (e) { return 'random'; } }
+  // THE PICKER (v41, 2026-12-11; the user: "nothing is in line, it looks cluttered and silly, you can only pick a few
+  // songs"): one tidy list of lessons, each with how many songs it has; the picked one opens to list all its songs
+  // (Surprise me first), each with its solo tag and best rank. The warm-up medley sits last. The game-over card uses it too.
+  const SOLO_TAG = { guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' };
   function songButtons() {
-    const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
-    const mine = isRec() ? ownSongs().filter((q) => groupOf(q) === songPick) : [], pickNow = songChoice(songPick);
-    const picks = mine.length > 1 ? '<span class="sub2">Song</span><div class="picks">' +
-      [{ id: 'random', name: 'Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name, solo: q.solo && ({ guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' }[q.solo.parts[0][2]] || 'solo') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}${q.id === 'random' ? ' dice' : ''}">${q.name}${q.solo ? `<i class="stamp">${q.solo}</i>` : ''}${songBadge(q.id)}</button>`).join('') + '</div>' : '';
+    const all = ownSongs(), pickNow = songChoice(songPick);
+    const list = lessons().map((l) => ({ ...l, songs: all.filter((q) => groupOf(q) === l.id) })).concat([{ id: 'medley', name: 'Warm-up: tunes you know', songs: [], warm: true }]);
+    const songRow = (q) => `<button data-song="${q.id}" class="srow${q.id === pickNow ? ' on' : ''}"><span class="nm">${q.name}</span>` +
+      `<span class="tags">${q.solo ? `<i class="stamp">${SOLO_TAG[q.solo.parts[0][2]] || 'solo'}</i>` : ''}${songBadge(q.id)}</span></button>`;
+    const html = '<span class="lbl">Pick a lesson</span><div class="lessons">' + list.map((l) => {
+      const on = l.id === songPick, n = l.songs.length;
+      let body = '';
+      if (on && n > 1) body = `<div class="picks"><button data-song="random" class="srow dice${pickNow === 'random' ? ' on' : ''}"><span class="nm">Surprise me</span><span class="tags"><small>any of the ${n}</small></span></button>` + l.songs.map(songRow).join('') + '</div>';
+      if (on && l.id !== 'medley') body += PG.recordsHtml(songPick);
+      return `<div class="lesson${on ? ' on' : ''}${l.warm ? ' warm' : ''}"><button data-id="${l.id}" class="lrow${on ? ' on' : ''}"><span class="nm">${l.name}</span>` +
+        `<small>${l.warm ? 'no lesson' : n === 1 ? '1 song' : n + ' songs'}</small></button>${body}</div>`;
+    }).join('') + '</div>';
     for (const row of document.querySelectorAll('.songs')) {
-      row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + picks + PG.recordsHtml(songPick);
+      row.innerHTML = html;
       row.onclick = (ev) => {
-        const sid = ev.target.dataset && ev.target.dataset.song;
+        const b = ev.target.closest('button'); if (!b) return;
+        const sid = b.dataset.song;
         if (sid) { try { localStorage.setItem('forest_songpick_' + songPick, sid); } catch (e) { /* fine */ } delete chosen[songPick]; REC.preload(playId()); songButtons(); return; }
-        const id = ev.target.dataset && ev.target.dataset.id; if (!id) return;
+        const id = b.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
         if (isRec()) REC.preload(playId()); // start downloading its song now, so Start waits less
         songButtons();
+        const open = row.querySelector('.lesson.on'); if (open && open.scrollIntoView) open.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
     }
   }
@@ -206,8 +220,8 @@
   const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
-      row.innerHTML = '<span>Level</span>' + LEVEL_PICKS.map((q) => `<button class="lvl${q.id === levelPick ? ' on' : ''}" data-lv="${q.id}">${LEVELS[q.i].name}</button>`).join('') +
-        '';
+      row.innerHTML = '<span>Level</span><div class="seg">' + LEVEL_PICKS.map((q) => `<button class="lvl${q.id === levelPick ? ' on' : ''}" data-lv="${q.id}">${LEVELS[q.i].name}</button>`).join('') +
+        '</div>';
       row.onclick = (ev) => {
         const lv = ev.target.dataset && ev.target.dataset.lv;
         if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); return; }
@@ -712,7 +726,7 @@
     fin: 'DOLLA DOLLA DOLLA BILLS BABY!!', pilot: 'I EARNED THESE AVIATORS NONNERS!!', maint: 'CODE ONE! SHE FLIES, BABY!!',
     intel: 'CALLED IT!! ...THAT PART IS CLASSIFIED!!', wx: '100% CHANCE OF AWESOME!!', sf: 'NOBODY GETS PAST THE BERET!!',
     ce: 'LOAD-BEARING LEGEND, BABY!!', cyber: "I'M IN!! IN WHAT?? WHO CARES!!", pa: 'SOMEBODY GET THAT FOR THE SOCIALS!!',
-    space: 'I OUTRANK THE MOON NOW!!',
+    space: 'I OUTRANK THE MOON NOW!!', fss: 'CLOSED MONDAY THRU FRIDAY, 0800-1500 FOR LUNCH!!',
   };
   function goldPlan() {
     let at = 26, len = 0;
@@ -1117,6 +1131,17 @@
       for (let i = 0; i < 16; i++) { const x = W * rnd(), d = rnd(), k = t - d; if (k < 0) continue; const y = H * 0.85 - k * 220, s2 = 9;
         cx.save(); cx.translate(x + Math.sin(k * 5 + i) * 10, y); cx.fillStyle = '#F2675A'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(0, s2);
         cx.bezierCurveTo(-s2 * 1.6, -s2 * 0.2, -s2 * 0.6, -s2 * 1.4, 0, -s2 * 0.4); cx.bezierCurveTo(s2 * 0.6, -s2 * 1.4, s2 * 1.6, -s2 * 0.2, 0, s2); cx.fill(); cx.stroke(); cx.restore(); }
+    } else if (id === 'fss') { // a big CLOSED sign swings down on its chains, lunch rains around it
+      fall(22, 300, (x, y, ph, i) => { cx.save(); cx.translate(x, y); cx.rotate(Math.sin(t * 3 + ph) * 0.6); cx.lineWidth = 1.5;
+        if (i % 2) { cx.fillStyle = '#E9C27A'; cx.beginPath(); cx.moveTo(-14, 6); cx.lineTo(14, 6); cx.lineTo(0, -12); cx.closePath(); cx.fill(); cx.stroke(); cx.strokeStyle = LEAF2; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(-10, 3); cx.lineTo(10, 3); cx.stroke(); }
+        else { cx.fillStyle = '#fff'; cx.beginPath(); cx.moveTo(-7, -10); cx.lineTo(7, -10); cx.lineTo(5, 10); cx.lineTo(-5, 10); cx.closePath(); cx.fill(); cx.stroke(); cx.fillStyle = '#8B5A2B'; cx.fillRect(-6, -10, 12, 4); }
+        cx.restore(); });
+      const k = clamp(t / 0.5, 0, 1), sw = Math.sin(t * 5) * 0.12 * Math.exp(-t), y0 = -120 + (H * 0.2 + 120) * (1 - Math.pow(1 - k, 2) * Math.cos(k * 6));
+      cx.save(); cx.translate(W / 2, y0); cx.rotate(sw); cx.strokeStyle = INK; cx.lineWidth = 2; cx.setLineDash([4, 3]);
+      cx.beginPath(); cx.moveTo(-70, -30); cx.lineTo(-90, -400); cx.moveTo(70, -30); cx.lineTo(90, -400); cx.stroke(); cx.setLineDash([]);
+      cx.fillStyle = '#FFFDF2'; cx.lineWidth = 3; rrect(-110, -32, 220, 64, 8); cx.fill(); cx.stroke();
+      cx.strokeStyle = RED; cx.lineWidth = 2; rrect(-102, -24, 204, 48, 5); cx.stroke();
+      cx.fillStyle = RED; cx.font = `900 34px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('CLOSED', 0, 2); cx.restore();
     } else if (id === 'space') { // a rocket lifts off past the LT through twinkling stars
       cx.fillStyle = 'rgba(35,38,77,0.18)'; cx.fillRect(0, 0, W, H);
       for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * H * 0.8, tw = 0.5 + 0.5 * Math.sin(t * 8 + i); cx.fillStyle = `rgba(255,236,170,${tw})`; starPath(x, y, 5, 1.6, 4); cx.fill(); }
@@ -1507,7 +1532,13 @@
       kit: (k) => { // a little satellite on a stick
         cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(22 * k, -72 * k); cx.stroke();
         cx.fillStyle = '#9FC3E6'; cx.fillRect(12 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(12 * k, -79 * k, 7 * k, 5 * k); cx.fillRect(26 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(26 * k, -79 * k, 7 * k, 5 * k);
-        cx.fillStyle = '#B9BDB0'; cx.fillRect(19 * k, -80 * k, 7 * k, 7 * k); cx.strokeRect(19 * k, -80 * k, 7 * k, 7 * k); } }
+        cx.fillStyle = '#B9BDB0'; cx.fillRect(19 * k, -80 * k, 7 * k, 7 * k); cx.strokeRect(19 * k, -80 * k, 7 * k, 7 * k); } },
+    // FSS (2026-12-10, the user asked for it, with its shout)
+    { id: 'fss', job: 'Force Support', afsc: '38F', lines: ['Take a number. We are now serving number 4.', 'Have you checked the website? It is also closed.', 'That is the wrong form. Here is the right form. Also wrong.', 'The gym is open 24/7. Except right now.'],
+      kit: (k) => { // a CLOSED sign on a stick
+        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(22 * k, -70 * k); cx.stroke();
+        cx.save(); cx.translate(22 * k, -76 * k); cx.rotate(0.08); cx.fillStyle = '#fff'; cx.fillRect(-11 * k, -6 * k, 22 * k, 11 * k); cx.strokeRect(-11 * k, -6 * k, 22 * k, 11 * k);
+        cx.fillStyle = RED; cx.font = `800 ${Math.round(5 * k)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('CLOSED', 0, 0); cx.restore(); } }
   ];
   // things any LT says when it gets rough (health under a third), whatever the job
   const LT_HURT = ['I would like to file a complaint.', 'This was not in the OPORD.', 'Should I call someone? Who do I call?', 'Totally fine. Thriving, actually.', 'Is now a good time to mention I have leave?'];
