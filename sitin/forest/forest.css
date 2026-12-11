@@ -168,3 +168,10 @@ svg.acorn { width: 0.95em; height: 1.05em; vertical-align: -0.16em; display: inl
 #res-p .st.p { background: #FFF1CC; }
 #res-p .st.m b { color: #C0392B; }
 #res-p .st.r { background: #E9E7FB; }
+/* v39: a song's best rank on its picker button, and the best-score chase under the score */
+.card .songs button .grade { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 6px; border: 1.5px solid #23264D; border-radius: 50%; font-size: 10px; font-weight: 800; background: #fff; vertical-align: 1px; }
+.card .songs button .grade.rS { background: #FFC24A; }
+.card .songs button .grade.rA { background: #CDEBD0; }
+.card .songs button .fcb { font-style: normal; font-size: 9px; font-weight: 800; color: #3F7A3A; margin-left: 3px; }
+#score small { display: block; font-size: 9.5px; font-weight: 700; line-height: 11px; padding-bottom: 2px; color: #5A5D86; text-align: right; }
+#score small.beat { color: #3F7A3A; }

@@ -38,7 +38,7 @@
     if (st) return st;
     try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; }
     if (!st || typeof st !== 'object') st = {};
-    st.seeds = +st.seeds || 0; st.up = st.up || {}; st.rec = st.rec || {}; st.looks = st.looks || ['summer']; st.look = st.look || 'summer';
+    st.seeds = +st.seeds || 0; st.up = st.up || {}; st.rec = st.rec || {}; st.songs = st.songs || {}; st.looks = st.looks || ['summer']; st.look = st.look || 'summer';
     return st;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode: this run only */ } }
@@ -80,6 +80,16 @@
     return out;
   }
 
+  // PER SONG (2026-12-10): the best rank (per level) and best score on each song, so a lesson's songs can be
+  // collected one by one. songDone returns whether this play set a new best.
+  const songRec = (id) => load().songs[id] || null;
+  function songDone(id, level, letter, score, fc, ap) {
+    load(); const r = (st.songs[id] = st.songs[id] || { ranks: {}, fc: {}, score: 0 });
+    const out = { newBest: score > r.score, newRank: better(letter, r.ranks[level]) };
+    if (out.newBest) r.score = score; if (out.newRank) r.ranks[level] = letter;
+    if (ap) r.fc[level] = 'AP'; else if (fc && !r.fc[level]) r.fc[level] = 'FC';
+    save(); return out;
+  }
   const up = (id) => load().up[id] || 0;
   function buy(id) {
     const u = UPGRADES.find((q) => q.id === id), n = up(id), cost = u && u.costs[n];
@@ -117,5 +127,5 @@
   }
 
   function addSeeds(n) { load(); st.seeds += n; save(); }
-  window.ForestProgress = { addSeeds, load, rank, finishNight, finishRun, up, buy, leaf, pickLook, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
+  window.ForestProgress = { songRec, songDone, addSeeds, load, rank, finishNight, finishRun, up, buy, leaf, pickLook, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
 })();

@@ -149,12 +149,17 @@
   // PICK A SONG, OR LET IT SURPRISE YOU (2026-12-10; the user: "pick a song from a list OR just click a lesson and it
   // randomize which song"). Under the lessons, the picked lesson's songs: "🎲 Surprise me" (the default: random, never
   // the last one twice) or one song by name. Kept per lesson (forest_songpick_<lesson>).
+  // a song's best rank on the picked level, as a small graded circle on its button (nothing until it's been played)
+  function songBadge(id) {
+    if (id === 'random') return ''; const r = PG.songRec(id); const L = r && r.ranks[pickedLevel()]; if (!L) return '';
+    const fc = r.fc[pickedLevel()]; return `<b class="grade r${L}" title="best rank">${L}</b>${fc ? `<em class="fcb">${fc}</em>` : ''}`;
+  }
   function songChoice(g) { try { return localStorage.getItem('forest_songpick_' + g) || 'random'; } catch (e) { return 'random'; } }
   function songButtons() {
     const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
     const mine = isRec() ? ownSongs().filter((q) => groupOf(q) === songPick) : [], pickNow = songChoice(songPick);
     const picks = mine.length > 1 ? '<span class="sub2">Song</span><div class="picks">' +
-      [{ id: 'random', name: 'Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name, solo: q.solo && ({ guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' }[q.solo.parts[0][2]] || 'solo') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}${q.id === 'random' ? ' dice' : ''}">${q.name}${q.solo ? `<i class="stamp">${q.solo}</i>` : ''}</button>`).join('') + '</div>' : '';
+      [{ id: 'random', name: 'Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name, solo: q.solo && ({ guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' }[q.solo.parts[0][2]] || 'solo') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}${q.id === 'random' ? ' dice' : ''}">${q.name}${q.solo ? `<i class="stamp">${q.solo}</i>` : ''}${songBadge(q.id)}</button>`).join('') + '</div>' : '';
     for (const row of document.querySelectorAll('.songs')) {
       row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + picks + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
@@ -183,6 +188,7 @@
     if (isRec()) played(songPick, G.playId);
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
+    { const sr = isRec() ? PG.songRec(G.playId) : null; G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
     G.bl = isRec() ? medianBeat(G.playId) : 0;
     G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
     scoreUi();
@@ -240,6 +246,7 @@
     G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
     G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
     const song = G.song;
+    if (isRec() && G.wave === 0) { startIntro(); return; }
     banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a pad as its crate lands' : ' · tap a pad as its crate lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
     $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
   }
@@ -533,6 +540,9 @@
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
     let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
     $('res-h').innerHTML = `Song done!<small>${name}</small>`;
+    const sr = PG.songDone(G.playId || G.pick, pickedLevel(), r.letter, Math.round(G.score), r.fc, r.ap);
+    G.stamp = { t0: performance.now(), txt: r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : 'SONG CLEAR', gold: r.fc, sub: sr.newBest && G.best0 ? 'new best score' : '' };
+    try { M.tick('tap'); } catch (e) { /* fine */ }
     $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
     $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
     const lv = G.lv;
@@ -939,6 +949,7 @@
     // the song fades out with your LT (the user: "the song keeps playing if i lose and lock my phone")
     try { M.stop('external'); } catch (e) { /* no music */ }
     const run = G;
+    G.stamp = { t0: performance.now(), txt: 'LT DOWN', gold: false, sub: G.best0 && G.score > G.best0 ? 'new best score' : '' };
     setTimeout(() => lessonCheck(run, () => { if (G === run) showEnd('Your LT is down'); }), 1400);
   }
   function showEnd(head) {
@@ -994,6 +1005,8 @@
     drawDanger(bp);
     if (G.chill > 0.01) { cx.fillStyle = `rgba(150,150,158,${0.13 * G.chill})`; cx.fillRect(0, 0, W, H); }
     drawMark();
+    drawIntro();
+    drawStamp();
   }
   // THE LYRICS (2026-12-10; the user picked "lyrics on screen, tied to your taps"): the line being sung sits just
   // above the pads, karaoke style. Each word lights as it is sung if the singer is with you (you're hitting), or
@@ -1093,6 +1106,85 @@
   }
   // THE BIG COMBO (2026-12-10, for the demo): the streak, large and faint in the middle of the field, where your eyes
   // already are; it pops on every hit, warms with the streak, and when it breaks it drops and fades away
+  // ---- THE SONG'S INTRO (2026-12-10, v39): instead of a "Day 1" strip, a paper card names the song, its lesson and
+  // level (and its solo, if it has one), then a 3 · 2 · 1 · GO! count stamps in on the song's own beats, landing GO
+  // on its first sung note. Times come from the song file (its first sung eighth), so it never drifts off the music.
+  function startIntro() {
+    const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.playId); if (!sg) return;
+    const beats = sg.beats.split(',').map(Number), e = sg.hit.indexOf('1'); if (e < 0) return;
+    const first = e % 2 ? (beats[e >> 1] + beats[(e >> 1) + 1]) / 2 : beats[e >> 1];
+    const kinds = { guitar: 'a guitar solo', bass: 'a bass solo', sax: 'a sax solo', banjo: 'a banjo vs fiddle duel', rap: 'a rap solo' };
+    G.intro = { name: sg.name, lesson: sg.lesson || '', lv: LV().name, first, beat: G.bl || (beats[1] - beats[0]) || 0.5, t0: RT(), solo: sg.solo ? kinds[sg.solo.parts[0][2]] || 'a solo' : '' };
+    $('hud-wave').textContent = LV().name;
+  }
+  const easeOut = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+  function wrapText(g, txt, maxW) {
+    const out = []; let line = '';
+    for (const w of txt.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+    if (line) out.push(line); return out;
+  }
+  function drawIntro() {
+    const I = G.intro; if (!I) return;
+    // the count lands GO on the first crate the game really drops (the band's notes can come before the first sung
+    // word): taken from the first note as soon as it spawns, which is well over three beats before it lands
+    if (!I.fixed) { let m = Infinity; for (const q of G.notes) if (q.at < m) m = q.at; if (m < Infinity) { I.first = Math.min(I.first, m); I.fixed = true; } }
+    const rt = RT(), cStart = I.fixed ? I.first - 3 * I.beat : Infinity;
+    if (rt > I.first + I.beat) { G.intro = null; return; }
+    const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.32);
+    const inK = easeOut((rt - I.t0) / 0.4), outK = clamp((cStart - rt) / 0.3, 0, 1), a = Math.min(inK, outK);
+    if (a > 0.01) {
+      const w = Math.min(fw - 36, 320), pad = 16;
+      cx.save(); cx.translate(x, y); cx.rotate(-0.03); const sc = 1 + 0.2 * (1 - inK); cx.scale(sc, sc); cx.globalAlpha = a;
+      cx.font = `800 24px 'Shantell Sans', sans-serif`; const lines = wrapText(cx, I.name, w - pad * 2);
+      const h = 30 + lines.length * 28 + 26 + (I.solo ? 22 : 0) + 8;
+      cx.fillStyle = 'rgba(35,38,77,0.22)'; rrect(-w / 2 + 4, -h / 2 + 5, w, h, 12); cx.fill();
+      cx.fillStyle = '#FFF8E4'; cx.strokeStyle = INK; cx.lineWidth = 2; rrect(-w / 2, -h / 2, w, h, 12); cx.fill(); cx.stroke();
+      cx.textAlign = 'center'; cx.textBaseline = 'top'; let ty = -h / 2 + 12;
+      cx.fillStyle = '#3F7A3A'; cx.font = `800 11px 'Shantell Sans', sans-serif`; cx.fillText('N O W   P L A Y I N G', 0, ty); ty += 20;
+      cx.fillStyle = INK; cx.font = `800 24px 'Shantell Sans', sans-serif`; for (const l of lines) { cx.fillText(l, 0, ty); ty += 28; }
+      cx.fillStyle = '#5A5D86'; cx.font = `600 13px 'Shantell Sans', sans-serif`; cx.fillText(`${I.lesson} · ${I.lv}`, 0, ty + 2); ty += 22;
+      if (I.solo) { cx.fillStyle = '#C0392B'; cx.font = `800 12px 'Shantell Sans', sans-serif`; cx.fillText(`with ${I.solo}`.toUpperCase(), 0, ty + 2); }
+      cx.restore();
+    }
+    // the count: 3, 2, 1 on the three beats before the first sung note, then GO!
+    const fs = Math.round(Math.min(fw * 0.26, 110));
+    for (let k = 3; k >= 0; k--) {
+      const tk = I.first - k * I.beat; if (rt < tk || rt >= tk + I.beat || tk < I.t0 + 0.5) continue;
+      const p = (rt - tk) / I.beat, img = stickerImg(k ? String(k) : 'GO!', k ? fs : Math.round(fs * 0.8), k ? '#FFC24A' : '#7FCB6E');
+      const sc = 1.45 - 0.45 * easeOut(p * 3.5);
+      cx.save(); cx.translate(x, y); cx.rotate(k % 2 ? -0.06 : 0.05); cx.scale(sc, sc); cx.globalAlpha = 1 - clamp((p - 0.55) / 0.45, 0, 1);
+      cx.drawImage(img, -img.width / 2, -img.height / 2); cx.restore();
+    }
+  }
+  // ---- THE CLEAR STAMP (v39): the song's last note is in, a rubber stamp slams onto the field: SONG CLEAR, FULL COMBO or
+  // ALL PERFECT, before the lesson check comes up
+  function drawStamp() {
+    const st = G.stamp; if (!st) return; const t = (performance.now() - st.t0) / 1000; if (t > 2.4) return;
+    const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.5);
+    const sc = t < 0.13 ? 2.4 - 1.4 * (t / 0.13) : 1 + 0.03 * Math.max(0, 1 - (t - 0.13) * 6), a = t > 2 ? 1 - (t - 2) / 0.4 : clamp(t / 0.06, 0, 1);
+    const col = st.gold ? '#2E7D5B' : '#C0392B', fs = Math.round(Math.min(fw * 0.12, 44));
+    cx.save(); cx.translate(x, y); cx.rotate(-0.13); cx.scale(sc, sc); cx.globalAlpha = a;
+    cx.font = `900 ${fs}px 'Shantell Sans', sans-serif`; const tw = cx.measureText(st.txt).width, w = tw + fs * 0.9, h = fs * (st.sub ? 2.05 : 1.6);
+    cx.strokeStyle = col; cx.lineWidth = Math.max(3, fs * 0.09); rrect(-w / 2, -h / 2, w, h, fs * 0.18); cx.stroke();
+    cx.lineWidth = Math.max(1.2, fs * 0.035); rrect(-w / 2 + fs * 0.16, -h / 2 + fs * 0.16, w - fs * 0.32, h - fs * 0.32, fs * 0.1); cx.stroke();
+    cx.fillStyle = col; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(st.txt, 0, st.sub ? -fs * 0.22 : 0);
+    if (st.sub) { cx.font = `800 ${Math.round(fs * 0.36)}px 'Shantell Sans', sans-serif`; cx.fillText(st.sub.toUpperCase(), 0, fs * 0.5); }
+    // worn rubber: specks of paper where the ink didn't take (the same specks every time)
+    let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    cx.fillStyle = PAPER; for (let i = 0; i < 26; i++) { cx.beginPath(); cx.arc((rnd() - 0.5) * w, (rnd() - 0.5) * h, rnd() * fs * 0.05 + 0.6, 0, TAU); cx.fill(); }
+    cx.restore();
+  }
+  // stickers (count-in digits): like the combo number, ink stroke under a fill, drawn once each
+  const stickers = new Map();
+  function stickerImg(txt, fs, fill) {
+    const key = txt + '|' + fs + '|' + fill; if (stickers.has(key)) return stickers.get(key);
+    const c = document.createElement('canvas'), g = c.getContext('2d'), lw = Math.max(3, fs * 0.075);
+    g.font = `800 ${fs}px 'Shantell Sans', sans-serif`; const w = Math.ceil(g.measureText(txt).width + lw * 2 + 8);
+    c.width = w; c.height = Math.ceil(fs * 1.3 + lw * 2);
+    g.font = `800 ${fs}px 'Shantell Sans', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = lw * 2; g.strokeStyle = INK; g.strokeText(txt, w / 2, c.height / 2); g.fillStyle = fill; g.fillText(txt, w / 2, c.height / 2);
+    if (stickers.size > 24) stickers.clear(); stickers.set(key, c); return c;
+  }
   // the combo number, drawn once per value on its own canvas: a thick ink stroke, then the fill on top (so the font's
   // overlapping strokes inside a glyph never show), then the whole thing laid on the field at partial opacity
   const comboCache = { key: '', c: null };
@@ -1570,13 +1662,18 @@
       const f = N > 1 ? k / (N - 1) : 0.5, kick = G.kick[k] || 0;
       const inset = 4 + f * 6; // higher notes, shorter bars
       const v0 = LOG_TOP() + f * 12 + kick * 3, v1 = LOG_BOT() - f * 4 + kick * 3;
-      const [x, y, w, h] = wrect(k * lw + inset, v0, (k + 1) * lw - inset, v1);
+      let [x, y, w, h] = wrect(k * lw + inset, v0, (k + 1) * lw - inset, v1);
       let due = 0; for (const n of G.notes) if (n.lane === k && isLive(n, rt)) due = Math.max(due, clamp(1 - (n.at - rt) / LEAD(), 0, 1));
       const rad = Math.min(w, h) * 0.45;
       if (due > 0) { cx.strokeStyle = `rgba(255,194,74,${0.35 + due * 0.5})`; cx.lineWidth = 3 + due * 5; rrect(x, y, w, h, rad); cx.stroke(); } // the glow
       // DROP ZONES (2026-12-09, with the airdrops): each log is now a concrete pad on the flight line with a painted
       // orange corner mark at each end. Same size and place, so taps don't move.
       const pc = laneCol(k); // its colour; a tap flashes it toward white
+      // v39: a pad is a chunky button standing 3 px proud of an inked base; a tap pushes it down onto the base and it
+      // springs back as the flash fades, so every hit has a physical click to it
+      const depth = Math.max(2, 3 * S), press = clamp(kick, 0, 1) * depth;
+      cx.fillStyle = INK; rrect(x, y + depth, w, h, Math.min(w, h) * 0.18); cx.fill();
+      y += press - depth * 0.15;
       if (kick > 0.05) { const q = clamp(kick * 0.45, 0, 0.7), c = [1, 3, 5].map((i) => parseInt(pc.slice(i, i + 2), 16)); cx.fillStyle = `rgb(${c.map((v) => Math.round(v + (255 - v) * q)).join(',')})`; } else cx.fillStyle = pc;
       cx.strokeStyle = INK; cx.lineWidth = Math.max(1.2, 1.3 * S) + bp * 1.2; // the pads breathe on the beat
       rrect(x, y, w, h, Math.min(w, h) * 0.18); cx.fill(); cx.stroke();
@@ -1702,11 +1799,13 @@
   let soloBannerUntil = 0;
   function banner(h, sub, solo) {
     // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
-    if (!solo && performance.now() < soloBannerUntil) return;
+    if (!solo && performance.now() < soloBannerUntil) return false;
+    if (!solo && G && G.intro && RT() < G.intro.first + 0.8) return false; // the song's intro and count-in own the stage
     if (solo) soloBannerUntil = performance.now() + 2500;
     const el = $('banner'); el.innerHTML = `${h}${sub ? `<small>${sub}</small>` : ''}`;
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    return true;
   }
   function word(p, s, col, pop) { G.words.push({ u: p.u, v: p.v, s, col, t: 0, pop: !!pop }); }
   // THE HAPTIC TAP. Android: navigator.vibrate. iPhone Safari (iOS 18+) has no vibrate, but ticking its built-in
@@ -1737,7 +1836,8 @@
     if (!G) return;
     rolled += (G.score - rolled) * Math.min(1, dt * 12); if (G.score - rolled < 1) rolled = G.score;
     const s = Math.round(rolled); if (s === shownScore) return; shownScore = s;
-    $('score').textContent = PG.fmt(s);
+    $('score').innerHTML = PG.fmt(s) + (G.best0 ? `<small class="${s > G.best0 ? 'beat' : ''}">${s > G.best0 ? 'new best!' : 'best ' + PG.fmt(G.best0)}</small>` : '');
+    if (G.best0 && s > G.best0 && !G.bestSaid && banner('NEW BEST!', 'past your best on this song')) G.bestSaid = true;
     if (wide) $('sr-score').textContent = PG.fmt(s);
   }
   // WIDE SCREENS (2026-12-10, for a demo on a laptop or projector): the map is a strip in the middle, so the sides
