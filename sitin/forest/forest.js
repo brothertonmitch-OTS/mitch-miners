@@ -153,7 +153,7 @@
     const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
     const mine = isRec() ? ownSongs().filter((q) => groupOf(q) === songPick) : [], pickNow = songChoice(songPick);
     const picks = mine.length > 1 ? '<span class="sub2">Song</span><div class="picks">' +
-      [{ id: 'random', name: '🎲 Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}">${q.name}</button>`).join('') + '</div>' : '';
+      [{ id: 'random', name: '🎲 Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name + (q.solo ? ' ' + ({ guitar: '🎸', bass: '🎸', sax: '🎷', banjo: '🪕', rap: '🎤' }[q.solo.parts[0][2]] || '★') : '') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}">${q.name}</button>`).join('') + '</div>' : '';
     for (const row of document.querySelectorAll('.songs')) {
       row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + picks + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
@@ -183,6 +183,7 @@
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
     G.bl = isRec() ? medianBeat(G.playId) : 0;
+    G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
     scoreUi();
     const extra = PG.up('band'); // Head start: drummers to place before the first day
     if (startAt <= 1 && !extra) { startDay(); return; }
@@ -826,7 +827,7 @@
     if (G.mark && (G.mark.t += dt) > 1.6) G.mark = null;
     G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 7);
     if (G.comboBreak && (G.comboBreak.t += dt) > 0.8) G.comboBreak = null;
-    sparkStep(dt);
+    sparkStep(dt); soloStep(dt);
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
     if (G.state !== 'build') fillChart(rt);
@@ -972,8 +973,9 @@
     drawLoggers();
     drawLogs(bp);
     drawHealth(bp);
+    drawSpot();
     drawCombo();
-    drawLyrics();
+    if (!G.soloOn || G.soloOn[2] === 'rap') drawLyrics();
     drawPlane(); // under the crates, which matter more
     drawCrates(); // over the plants and people, so they always show
     // acorns in flight
@@ -992,6 +994,28 @@
   // above the pads, karaoke style. Each word lights as it is sung if the singer is with you (you're hitting), or
   // greys out with a line through it if you lost them (a miss). The next line shows faintly just before its turn.
   // song.lyrics: [[start, end, 'the line', [each word's start]]], timed from the vocal stem (songs/tools/lyrics.py).
+  // SOLO PARTS (2026-12-10): a song's solo windows [[start, end, kind]] (kind: guitar, bass, sax, banjo, rap...).
+  // In one, a banner calls it, the lyrics step aside and a spotlight falls on the pads: your taps play the solo.
+  const SOLO_NAME = { guitar: '🎸 GUITAR SOLO!', bass: '🎸 BASS SOLO!', sax: '🎷 SAX SOLO!', banjo: '🪕 BANJO vs FIDDLE!', fiddle: '🎻 FIDDLE SOLO!', rap: '🎤 RAP SOLO!', drums: '🥁 DRUM BREAK!' };
+  function soloFor(id) { const sg = (window.FOREST_SONGS || []).find((q) => q.id === id); return (sg && sg.solo && sg.solo.parts) || null; }
+  function soloStep(dt) {
+    G.soloT = Math.max(0, (G.soloT || 0) + (G.soloOn ? dt : -dt) * 2.5); if (G.soloT > 1) G.soloT = 1;
+    if (!G.soloParts || (G.state !== 'play' && G.state !== 'day')) { G.soloOn = null; return; }
+    const rt = RT(), on = G.soloParts.find(([a, b]) => rt >= a - 0.05 && rt < b) || null;
+    if (on && on !== G.soloOn) banner(SOLO_NAME[on[2]] || '★ SOLO!', on[2] === 'rap' ? 'keep the bars coming' : on[2] === 'drums' ? 'hit every drum' : 'every hit plays the solo', true);
+    if (!on && G.soloOn && G.state !== 'over') banner('Solo over!', 'back to the band', true);
+    G.soloOn = on;
+  }
+  // the spotlight: two soft beams from the top onto the pads, and the rest of the field dimmed a little
+  function drawSpot() {
+    const k = G.soloT || 0; if (k < 0.01) return;
+    cx.save(); cx.globalAlpha = k;
+    cx.fillStyle = 'rgba(35,38,77,0.16)'; cx.fillRect(0, 0, W, H);
+    const yT = sy(0, TOP_V()), yB = sy(0, LOG_BOT()), xm = sx(WU / 2, 0), half = (WU / 2) * S;
+    const g = cx.createLinearGradient(0, yT, 0, yB); g.addColorStop(0, 'rgba(255,240,190,0)'); g.addColorStop(1, 'rgba(255,240,190,0.55)');
+    cx.fillStyle = g; cx.beginPath(); cx.moveTo(xm - half * 0.2, yT); cx.lineTo(xm + half * 0.2, yT); cx.lineTo(xm + half, yB); cx.lineTo(xm - half, yB); cx.closePath(); cx.fill();
+    cx.restore();
+  }
   function medianBeat(id) {
     const sg = (window.FOREST_SONGS || []).find((q) => q.id === id); if (!sg || !sg.beats) return 0;
     const b = sg.beats.split(',').map(Number), d = b.slice(1).map((x, i) => x - b[i]).sort((x, y) => x - y);
@@ -1632,7 +1656,11 @@
 
   // ---- UI ----
   let bannerTimer = 0;
-  function banner(h, sub) {
+  let soloBannerUntil = 0;
+  function banner(h, sub, solo) {
+    // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
+    if (!solo && performance.now() < soloBannerUntil) return;
+    if (solo) soloBannerUntil = performance.now() + 2500;
     const el = $('banner'); el.innerHTML = `${h}${sub ? `<small>${sub}</small>` : ''}`;
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);

@@ -26,6 +26,11 @@
   let cdf = []; // per scale degree: the share of the song's notes below it (see pick)
   let started = false, src = null, srcGain = null, t0 = 0; // t0: the clock time of the recording's start
   let vbuf = null, vsrc = null, vGate = null; // the vocal stem, if the song has one, and its gate
+  // SOLOS (2026-12-10): a song may have song.solo = { src: its solo instrument's stem (the whole song), parts:
+  // [[start, end, 'guitar']] }. That stem plays always, except inside a part, where it goes through the vocal gate:
+  // your hits play the solo, a miss silences it. (A rap solo needs no stem: its part names 'rap' and the voice is
+  // already gated.) The backing must then leave that instrument out.
+  let sbuf = null, ssrc = null;
   let gateOpen = true, shutT = 0;
   // the singing came out of Flow Music about 4 dB under the backing (measured where someone is singing); brought up to
   // about level with it, and the backing down a touch, so you clearly hear the voice drop out on a miss
@@ -137,7 +142,7 @@
     diary('downloading');
     // the recording, and its vocal stem if it has one: bytes is a list, [backing] or [backing, vocals]
     const get = (u) => fetch(new URL(u, BASE).href).then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); });
-    const p = Promise.all([s.src].concat(s.vocals ? [s.vocals] : []).map(get))
+    const p = Promise.all([s.src].concat(s.vocals ? [s.vocals] : [], s.solo && s.solo.src ? [s.solo.src] : []).map(get))
       .then((abs) => { bytes = abs; bytesFor = s; diary('downloaded ' + Math.round(abs.reduce((a, x) => a + x.byteLength, 0) / 1024) + ' KB'); return abs; })
       .catch((e) => { fetching = null; throw e; });
     fetching = { for: s, p };
@@ -162,7 +167,7 @@
       })
       .then((decoded) => {
         decoding = null;
-        if (song === s) { buf = decoded[0]; vbuf = decoded[1] || null; bufFor = s; bufCtx = c; }
+        if (song === s) { buf = decoded[0]; vbuf = s.vocals ? decoded[1] || null : null; sbuf = s.solo && s.solo.src ? decoded[decoded.length - 1] : null; bufFor = s; bufCtx = c; }
         diary('ready, ' + Math.round(decoded[0].duration) + ' s' + (decoded[1] ? ' + vocals' : '')); why = ''; return true;
       })
       .catch((e) => { decoding = null; failT = performance.now(); why = (e && e.message) || 'could not decode'; diary('failed: ' + why); return false; });
@@ -203,17 +208,32 @@
       vsrc.connect(vGate); vGate.connect(srcGain);
       try { vsrc.start(when, off); } catch (e) { vsrc = null; vGate = null; }
     }
+    if (sbuf && vGate && song.solo) { // the solo instrument: open, or through the vocal gate inside its parts
+      ssrc = c.createBufferSource(); ssrc.buffer = sbuf;
+      const open = c.createGain(), gated = c.createGain();
+      ssrc.connect(open); open.connect(srcGain); ssrc.connect(gated); gated.connect(vGate);
+      const at = (x) => when + (x - off); // song time -> audio time, for this pass through the song
+      open.gain.setValueAtTime(1, c.currentTime); gated.gain.setValueAtTime(0, c.currentTime);
+      for (const [a, b2] of song.solo.parts || []) {
+        if (b2 <= off) continue;
+        const ta = Math.max(c.currentTime, at(a)), tb = at(b2);
+        open.gain.setValueAtTime(0, ta); gated.gain.setValueAtTime(1 / VOX, ta); // through the gate (which adds VOX)
+        open.gain.setValueAtTime(1, tb); gated.gain.setValueAtTime(0, tb);
+      }
+      try { ssrc.start(when, off); } catch (e) { ssrc = null; }
+    }
     diary('playing at ' + Math.round(off) + ' s (audio ' + c.state + ')' + (vsrc ? ' + vocals' : ''));
     return true;
   }
   function silence(fade) {
     if (!src) return;
-    const s = src, v = vsrc, g = srcGain; src = null; vsrc = null; vGate = null; srcGain = null;
+    const s = src, v = vsrc, g = srcGain, so = ssrc; src = null; vsrc = null; vGate = null; srcGain = null; ssrc = null;
     try {
       const c = g.context, t = c.currentTime;
       g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade);
       s.stop(t + fade + 0.02);
       if (v) v.stop(t + fade + 0.02);
+      if (so) so.stop(t + fade + 0.02);
     } catch (e) { /* already stopped */ }
   }
   // ---- the vocal gate: open from time t (a hit, on its acorn's beat), or shut now (a miss) ----
@@ -262,7 +282,7 @@
   // moves the song onto the new one
   try {
     audio().onRebuild(() => {
-      src = null; vsrc = null; vGate = null; srcGain = null;
+      src = null; vsrc = null; vGate = null; srcGain = null; ssrc = null;
       if (started && useCtx) { useCtx = false; perf0 = performance.now() / 1000 - (seenCt + (performance.now() / 1000 - seenPerf)); }
     });
   } catch (e) { /* no mixer */ }
@@ -424,7 +444,7 @@
     preload,
     queue: () => -1, // no medley: one recording
     songSteps: () => loopK * 4,
-    songs: () => SONGS().map((s) => ({ id: s.id, name: s.name, lesson: s.lesson, group: s.group })),
+    songs: () => SONGS().map((s) => ({ id: s.id, name: s.name, lesson: s.lesson, group: s.group, solo: s.solo })),
     FOLK: [],
     onClockShift: null
   };
