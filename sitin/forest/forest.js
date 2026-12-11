@@ -64,10 +64,16 @@
   // hides there is just a little more paper under the pads. A new width (turning the phone) starts afresh. The
   // home-indicator strip is kept clear too, so the pads are not under it.
   let layW = 0, layH = 0;
+  const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const STANDALONE = navigator.standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
   const safeBottom = () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom);width:1px;visibility:hidden'; document.body.appendChild(d); const h = d.offsetHeight || 0; d.remove(); return Math.min(h, 40); };
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
-    if (W !== layW || !layH) { layW = W; layH = H - safeBottom(); } else layH = Math.min(layH, H - safeBottom());
+    // v42 (2026-12-11; the user: "the glitch where the screen goes up and down"): on a phone the pads sat on the very
+    // bottom edge, and a tap there makes iPhone Safari pop its toolbar out and back, shoving the whole page. Touch
+    // screens keep a strip clear under the pads (bigger in Safari than full screen from the Home Screen).
+    const gap = TOUCH ? (STANDALONE ? 10 : 30) : 0;
+    if (W !== layW || !layH) { layW = W; layH = H - safeBottom() - gap; } else layH = Math.min(layH, H - safeBottom() - gap);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
     // UPRIGHT EVERYWHERE (2026-12-07): on a wide screen the map used to turn sideways (tree on the left), which stacked
     // the logs down the left edge, so the keys ran top to bottom. Now it stands upright in the middle of the screen,
