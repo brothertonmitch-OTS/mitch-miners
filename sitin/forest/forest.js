@@ -5,6 +5,7 @@
 // World coordinates: u runs across the map (0..WU), v runs from the logging company (0) to the tree (WV).
 (function () {
   'use strict';
+  const ACORN = '<svg class="acorn" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 8 C3 14 6 17 8 17 C10 17 13 14 13 8 Z" fill="#C98A4B" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 8.2 C2 4.5 5 3.2 8 3.2 C11 3.2 14 4.5 14.2 8.2 Z" fill="#7A5230" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.2 C8 2 8.6 1.2 9.6 0.9" fill="none" stroke="#23264D" stroke-width="1.4" stroke-linecap="round"/></svg>'; // the seed, inked (2026-12-10; was the chestnut emoji)
   const INK = '#23264D', PAPER = '#FBFAF4', GREEN = '#3F7A3A', LEAF = '#7DAE5A', LEAF2 = '#5E9246', GOLD = '#FFC24A', RED = '#D9483B', VEST = '#F08A24';
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -153,7 +154,7 @@
     const list = [{ id: 'medley', name: 'Tunes you know' }].concat(lessons());
     const mine = isRec() ? ownSongs().filter((q) => groupOf(q) === songPick) : [], pickNow = songChoice(songPick);
     const picks = mine.length > 1 ? '<span class="sub2">Song</span><div class="picks">' +
-      [{ id: 'random', name: '🎲 Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name + (q.solo ? ' ' + ({ guitar: '🎸', bass: '🎸', sax: '🎷', banjo: '🪕', rap: '🎤' }[q.solo.parts[0][2]] || '★') : '') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}">${q.name}</button>`).join('') + '</div>' : '';
+      [{ id: 'random', name: 'Surprise me' }].concat(mine.map((q) => ({ id: q.id, name: q.name, solo: q.solo && ({ guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' }[q.solo.parts[0][2]] || 'solo') }))).map((q) => `<button data-song="${q.id}" class="${q.id === pickNow ? 'on' : ''}${q.id === 'random' ? ' dice' : ''}">${q.name}${q.solo ? `<i class="stamp">${q.solo}</i>` : ''}</button>`).join('') + '</div>' : '';
     for (const row of document.querySelectorAll('.songs')) {
       row.innerHTML = '<span>Lesson</span>' + list.map((q) => `<button data-id="${q.id}" class="${q.id === songPick ? 'on' : ''}">${q.name}</button>`).join('') + picks + PG.recordsHtml(songPick);
       row.onclick = (ev) => {
@@ -500,16 +501,21 @@
     $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
     $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
     const lv = G.lv;
-    $('res-p').innerHTML = `${LV().name} · ${Math.round(r.acc * 100)}%<br><small>${lv.p} perfect · ${lv.g} good · ${lv.q} quick · ${lv.m} missed · ${lv.best} in a row</small>`;
-    const news = [`<b>+${r.seeds} 🌰 seeds</b>`];
+    $('res-p').innerHTML = statsHtml(lv, r.acc);
+    const news = [`<b>+${r.seeds} ${ACORN} seeds</b>`];
     if (r.newRank) news.push(`best rank on ${r.newRank}!`);
     if (r.newNight) news.push(`furthest night on this lesson!`);
-    for (const name of r.unlocked) news.push(`new tree look: <b>${name}</b>`);
     if (log) news.push('a new drop zone!');
     news.push(earn ? `${earn} drummer${earn > 1 ? 's' : ''} to place` : `${pct}% hit · 65% earns a drummer`);
     $('res-news').innerHTML = news.join('<br>');
     G.card = true; $('results').classList.remove('hidden');
     promptUi();
+  }
+  // the results' numbers as a row of four little boxes (2026-12-10; one long wrapped line before)
+  function statsHtml(lv, acc) {
+    const cell = (n, l, c) => `<span class="st${c ? ' ' + c : ''}"><b>${n}</b>${l}</span>`;
+    return `<span class="res-lv">${LV().name} · ${Math.round(acc * 100)}% accuracy</span><span class="stats">` +
+      cell(lv.p, 'perfect', 'p') + cell(lv.g + lv.q, 'good') + cell(lv.m, 'missed', lv.m ? 'm' : '') + cell(lv.best, 'in a row', 'r') + '</span>';
   }
   // THE SONG IS OVER: a lesson song ends when it reaches its end (it no longer loops); Tunes you know after 3 minutes
   const MEDLEY_LEN = 180;
@@ -526,14 +532,13 @@
     G.ranks.push(r.letter); G.seeds += r.seeds;
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
     let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
-    $('res-h').textContent = `${name}: done!`;
+    $('res-h').innerHTML = `Song done!<small>${name}</small>`;
     $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
     $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
     const lv = G.lv;
-    $('res-p').innerHTML = `${LV().name} · ${Math.round(r.acc * 100)}%<br><small>${lv.p} perfect · ${lv.g} good · ${lv.q} quick · ${lv.m} missed · ${lv.best} in a row</small>`;
-    const news = [`<b>+${r.seeds} 🌰 seeds</b>`];
+    $('res-p').innerHTML = statsHtml(lv, r.acc);
+    const news = [`<b>+${r.seeds} ${ACORN} seeds</b>`];
     if (r.newRank) news.push(`best rank on ${r.newRank}!`);
-    for (const nm of r.unlocked) news.push(`new look: <b>${nm}</b>`);
     $('res-news').innerHTML = news.join('<br>');
     const run = G;
     setTimeout(() => lessonCheck(run, (line) => {
@@ -551,7 +556,7 @@
     CK.run(run.pick, (r) => {
       run.check = r;
       if (r.right) { run.score += r.right * CK.BONUS; run.seeds += r.right; PG.addSeeds(r.right); scoreUi(); }
-      done(r.of ? `Lesson check <b>${r.right}/${r.of}</b>${r.right ? ` · +${PG.fmt(r.right * CK.BONUS)} points, +${r.right} 🌰` : ''}` : '');
+      done(r.of ? `Lesson check <b>${r.right}/${r.of}</b>${r.right ? ` · +${PG.fmt(r.right * CK.BONUS)} points, +${r.right} ${ACORN}` : ''}` : '');
     });
   }
   // a number on a card counting up from zero (the results' score)
@@ -944,7 +949,7 @@
       $('over-p').innerHTML = `<span class="end-score">${PG.fmt(run.score)} points</span>` +
         `<span class="end-line">Best streak <b>${run.best}</b>${rec.streak && run.best ? ' · a record!' : ''}${run.ranks.length ? ` · rank <b>${run.ranks[run.ranks.length - 1]}</b>` : ''}</span>` +
         (run.check && run.check.of ? `<span class="end-line">Lesson check <b>${run.check.right}/${run.check.of}</b></span>` : '') +
-        (run.seeds ? `<span class="end-line">+${run.seeds} 🌰 seeds</span>` : '');
+        (run.seeds ? `<span class="end-line">+${run.seeds} ${ACORN} seeds</span>` : '');
       songButtons(); groveButtons();
       try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
@@ -996,13 +1001,13 @@
   // song.lyrics: [[start, end, 'the line', [each word's start]]], timed from the vocal stem (songs/tools/lyrics.py).
   // SOLO PARTS (2026-12-10): a song's solo windows [[start, end, kind]] (kind: guitar, bass, sax, banjo, rap...).
   // In one, a banner calls it, the lyrics step aside and a spotlight falls on the pads: your taps play the solo.
-  const SOLO_NAME = { guitar: '🎸 GUITAR SOLO!', bass: '🎸 BASS SOLO!', sax: '🎷 SAX SOLO!', banjo: '🪕 BANJO vs FIDDLE!', fiddle: '🎻 FIDDLE SOLO!', rap: '🎤 RAP SOLO!', drums: '🥁 DRUM BREAK!' };
+  const SOLO_NAME = { guitar: 'GUITAR SOLO!', bass: 'BASS SOLO!', sax: 'SAX SOLO!', banjo: 'BANJO vs FIDDLE!', fiddle: 'FIDDLE SOLO!', rap: 'RAP SOLO!', drums: 'DRUM BREAK!' };
   function soloFor(id) { const sg = (window.FOREST_SONGS || []).find((q) => q.id === id); return (sg && sg.solo && sg.solo.parts) || null; }
   function soloStep(dt) {
     G.soloT = Math.max(0, (G.soloT || 0) + (G.soloOn ? dt : -dt) * 2.5); if (G.soloT > 1) G.soloT = 1;
     if (!G.soloParts || (G.state !== 'play' && G.state !== 'day')) { G.soloOn = null; return; }
     const rt = RT(), on = G.soloParts.find(([a, b]) => rt >= a - 0.05 && rt < b) || null;
-    if (on && on !== G.soloOn) banner(SOLO_NAME[on[2]] || '★ SOLO!', on[2] === 'rap' ? 'keep the bars coming' : on[2] === 'drums' ? 'hit every drum' : 'every hit plays the solo', true);
+    if (on && on !== G.soloOn) banner(SOLO_NAME[on[2]] || 'SOLO!', on[2] === 'rap' ? 'keep the bars coming' : on[2] === 'drums' ? 'hit every drum' : 'every hit plays the solo', true);
     if (!on && G.soloOn && G.state !== 'over') banner('Solo over!', 'back to the band', true);
     G.soloOn = on;
   }
@@ -1010,10 +1015,13 @@
   function drawSpot() {
     const k = G.soloT || 0; if (k < 0.01) return;
     cx.save(); cx.globalAlpha = k;
-    cx.fillStyle = 'rgba(35,38,77,0.16)'; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = 'rgba(35,38,77,0.07)'; cx.fillRect(0, 0, W, H);
     const yT = sy(0, TOP_V()), yB = sy(0, LOG_BOT()), xm = sx(WU / 2, 0), half = (WU / 2) * S;
     const g = cx.createLinearGradient(0, yT, 0, yB); g.addColorStop(0, 'rgba(255,240,190,0)'); g.addColorStop(1, 'rgba(255,240,190,0.55)');
     cx.fillStyle = g; cx.beginPath(); cx.moveTo(xm - half * 0.2, yT); cx.lineTo(xm + half * 0.2, yT); cx.lineTo(xm + half, yB); cx.lineTo(xm - half, yB); cx.closePath(); cx.fill();
+    // the beam's edges, inked in short dashes like the rest of the drawing
+    cx.strokeStyle = 'rgba(35,38,77,0.28)'; cx.lineWidth = 1.4; cx.setLineDash([6, 9]); cx.beginPath();
+    cx.moveTo(xm - half * 0.2, yT); cx.lineTo(xm - half, yB); cx.moveTo(xm + half * 0.2, yT); cx.lineTo(xm + half, yB); cx.stroke(); cx.setLineDash([]);
     cx.restore();
   }
   function medianBeat(id) {
@@ -1085,16 +1093,30 @@
   }
   // THE BIG COMBO (2026-12-10, for the demo): the streak, large and faint in the middle of the field, where your eyes
   // already are; it pops on every hit, warms with the streak, and when it breaks it drops and fades away
+  // the combo number, drawn once per value on its own canvas: a thick ink stroke, then the fill on top (so the font's
+  // overlapping strokes inside a glyph never show), then the whole thing laid on the field at partial opacity
+  const comboCache = { key: '', c: null };
+  function comboImg(txt, fs, fill) {
+    const key = txt + '|' + fs + '|' + fill; if (comboCache.key === key) return comboCache.c;
+    const c = comboCache.c || document.createElement('canvas'), g = c.getContext('2d'), lw = Math.max(3, fs * 0.075);
+    g.font = `800 ${fs}px 'Shantell Sans', sans-serif`; const w = Math.ceil(g.measureText(txt).width + lw * 2 + 6);
+    c.width = w; c.height = Math.ceil(fs * 1.3 + lw * 2);
+    g.font = `800 ${fs}px 'Shantell Sans', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = lw * 2; g.strokeStyle = INK; g.strokeText(txt, w / 2, c.height / 2);
+    g.fillStyle = fill; g.fillText(txt, w / 2, c.height / 2);
+    comboCache.key = key; comboCache.c = c; return c;
+  }
   function drawCombo() {
     if (G.state === 'over' || G.state === 'build') return;
     const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36), h = G.heat || 0;
     cx.save(); cx.textAlign = 'center'; cx.textBaseline = 'middle';
     if (G.streak >= 5) {
       const fs = Math.round((46 + 14 * h) * S * (1 + 0.16 * G.comboPop));
-      cx.globalAlpha = 0.2 + 0.22 * h + 0.25 * G.comboPop;
+      // hand-lettered: a light fill with a crisp ink outline, tilted a touch, so it reads sharp but stays behind the play
       cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`; cx.lineJoin = 'round';
-      cx.lineWidth = 5; cx.strokeStyle = PAPER; cx.strokeText(String(G.streak), x, y);
-      cx.fillStyle = h > 0.6 ? '#C98A00' : INK; cx.fillText(String(G.streak), x, y);
+      const img = comboImg(String(G.streak), fs, h > 0.6 ? '#FFD675' : '#C9C4F5');
+      cx.save(); cx.translate(x, y); cx.rotate(-0.04); cx.globalAlpha = 0.42 + 0.25 * h + 0.3 * G.comboPop;
+      cx.drawImage(img, -img.width / 2, -img.height / 2); cx.restore(); cx.globalAlpha = 0.3 + 0.2 * h;
       cx.font = `800 ${Math.round(11 * S)}px 'Shantell Sans', sans-serif`; cx.fillStyle = INK;
       cx.fillText(`IN A ROW · ×${COMBO().toFixed(1)}`, x, y + fs * 0.55);
     }
@@ -1508,14 +1530,35 @@
   const LANE_COLS = { 3: ['#5FC8B8', '#FFC24A', '#FF8F7A'], 4: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A'], 5: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A', '#7FCB6E'] };
   const laneCol = (k) => (LANE_COLS[G.logs] || LANE_COLS[5])[k] || '#D9D6CC';
   const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  // v38 (2026-12-10, the user: nothing that could look like "AI slop"): the lanes are pencil-hatched in their colour
+  // instead of smooth digital gradients: diagonal strokes, a little uneven, thickest near the pads and thinning out up
+  // the field. Drawn once per screen size onto its own canvas.
+  const laneLayer = { key: '', c: null };
   function drawLanes() {
-    const lw = LANE_W();
-    for (let k = 0; k < G.logs; k++) {
-      const [x, y, w, h] = wrect(k * lw + 3, TOP_V(), (k + 1) * lw - 3, LOG_TOP());
-      const g = cx.createLinearGradient(0, y, 0, y + h);
-      g.addColorStop(0, rgba(laneCol(k), 0)); g.addColorStop(1, rgba(laneCol(k), 0.16));
-      cx.fillStyle = g; cx.fillRect(x, y, w, h);
+    const lw = LANE_W(), key = [W, H, G.logs, S.toFixed(3)].join('|');
+    if (laneLayer.key !== key) {
+      const c = laneLayer.c || document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; g.clearRect(0, 0, W, H);
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < G.logs; k++) {
+        const [x, y, w, h] = wrect(k * lw + 3, TOP_V(), (k + 1) * lw - 3, LOG_TOP());
+        g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+        const step = Math.max(5, 7 * S); g.lineCap = 'round';
+        for (let d = -h; d < w + h; d += step) {
+          // each stroke runs from the pads up; its opacity fades with height, broken into short dabs like a pencil
+          for (let t = 0; t < 1; t += 0.08) {
+            const y0 = y + h - t * h, a = 0.34 * Math.pow(1 - t, 1.6) * (0.75 + 0.5 * rnd()); if (a < 0.02) break;
+            g.strokeStyle = rgba(laneCol(k), a); g.lineWidth = 1 + 0.5 * rnd();
+            const x0 = x + d + t * h * 0.55, len = h * 0.08;
+            g.beginPath(); g.moveTo(x0 + rnd() * 1.5, y0); g.lineTo(x0 + len * 0.55, y0 - len); g.stroke();
+          }
+        }
+        // a soft wash under the hatching, so the colour still reads at a glance
+        const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, rgba(laneCol(k), 0)); gr.addColorStop(1, rgba(laneCol(k), 0.08));
+        g.fillStyle = gr; g.fillRect(x, y, w, h); g.restore();
+      }
+      laneLayer.c = c; laneLayer.key = key;
     }
+    cx.drawImage(laneLayer.c, 0, 0);
   }
   function drawLogs(bp) {
     const N = G.logs, lw = LANE_W(), rt = VT();
@@ -1745,7 +1788,7 @@
     if (G && G.holds) for (const h of G.holds.slice()) endHold(h, true); // a finger lifts to pause: no penalty
     try { M.hold(true); } catch (e) { /* no music */ }
     try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
-    $('paused-p').textContent = why || 'The airdrop, the loggers and the song all wait for you.';
+    $('paused-p').textContent = why || 'The airdrop, the crowd and the song all wait for you.';
     $('paused').classList.remove('hidden');
   }
   function letGo() {
@@ -1764,7 +1807,7 @@
   }
   // THE GROVE: spend seeds on upgrades, pick the tree's look (forest/progress.js keeps them)
   function groveButtons() {
-    for (const b of document.querySelectorAll('.btn-grove')) b.innerHTML = `The grove · ${PG.fmt(PG.seeds())} 🌰`;
+    for (const b of document.querySelectorAll('.btn-grove')) b.innerHTML = `The grove · ${PG.fmt(PG.seeds())} ${ACORN}`;
   }
   function openGrove(from) {
     $('grove').dataset.from = from;

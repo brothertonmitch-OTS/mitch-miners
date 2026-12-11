@@ -10,6 +10,7 @@
 //  - TREE LOOKS, unlocked by milestones (clear night 5, an S rank...), picked in the grove.
 (function () {
   'use strict';
+  const ACORN = '<svg class="acorn" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 8 C3 14 6 17 8 17 C10 17 13 14 13 8 Z" fill="#C98A4B" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 8.2 C2 4.5 5 3.2 8 3.2 C11 3.2 14 4.5 14.2 8.2 Z" fill="#7A5230" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.2 C8 2 8.6 1.2 9.6 0.9" fill="none" stroke="#23264D" stroke-width="1.4" stroke-linecap="round"/></svg>'; // the seed, inked (2026-12-10; was the chestnut emoji)
   const KEY = 'forest_progress';
   const LEVEL_NAMES = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'];
   const RANKS = 'SABCD';
@@ -18,11 +19,11 @@
   const CUT = [[0.95, 'S'], [0.88, 'A'], [0.78, 'B'], [0.65, 'C']]; // else D
   const SEEDS = { S: 6, A: 4, B: 3, C: 2, D: 1 };
   const UPGRADES = [
-    { id: 'roots', name: 'Deep roots', costs: [8, 20, 40], say: (n) => `The tree is ${15 * n}% tougher`, next: (n) => `+15% tree health` },
+    { id: 'roots', name: 'Thick skin', costs: [8, 20, 40], say: (n) => `The LT is ${15 * n}% tougher`, next: (n) => `+15% LT health` },
     { id: 'band', name: 'Head start', costs: [12, 35], say: (n) => `Start with ${n} drummer${n > 1 ? 's' : ''} to place`, next: () => 'one more drummer to place at the start' },
-    { id: 'lucky', name: 'Lucky acorns', costs: [25], say: () => 'An oak every 6 in a row', next: () => 'an oak every 6 in a row instead of 8' },
+    { id: 'lucky', name: 'Extra HESCO', costs: [25], say: () => 'A HESCO every 6 in a row', next: () => 'a HESCO barrier every 6 in a row instead of 8' },
     { id: 'steady', name: 'Steady hands', costs: [30], say: () => 'A miss halves your streak', next: () => 'a miss halves your streak instead of ending it' },
-    { id: 'wind', name: 'Second wind', costs: [45], say: () => 'Once a game, the tree springs back', next: () => 'once a game, the tree springs back to 40% instead of falling' }
+    { id: 'wind', name: 'Second wind', costs: [45], say: () => 'Once a game, the LT gets back up', next: () => 'once a game, the LT gets back up at 40% instead of going down' }
   ];
   const LOOKS = [
     { id: 'summer', name: 'Summer', leaf: '#7DAE5A', how: 'always' },
@@ -106,13 +107,13 @@
     const ups = UPGRADES.map((u) => {
       const n = up(u.id), cost = u.costs[n], max = cost == null;
       return `<div class="up"><div><b>${u.name}</b>${n ? `<small>${u.say(n)}</small>` : ''}${max ? '' : `<small class="next">Next: ${u.next(n)}</small>`}</div>` +
-        (max ? '<span class="done">Done</span>' : `<button data-buy="${u.id}" ${st.seeds < cost ? 'disabled' : ''}>${cost} 🌰</button>`) + '</div>';
+        (max ? '<span class="done">Done</span>' : `<button data-buy="${u.id}" ${st.seeds < cost ? 'disabled' : ''}>${cost} ${ACORN}</button>`) + '</div>';
     }).join('');
     const looks = LOOKS.map((l) => {
       const have = st.looks.includes(l.id);
       return `<button data-look="${l.id}" class="${st.look === l.id ? 'on' : ''}" ${have ? '' : 'disabled'} title="${have ? l.name : 'To unlock: ' + l.how}"><i style="background:${l.leaf}"></i>${l.name}${have ? '' : `<small>${l.how}</small>`}</button>`;
     }).join('');
-    return `<p class="seeds">${fmt(st.seeds)} 🌰 seeds</p><div class="ups">${ups}</div><h2>Tree looks</h2><div class="looks">${looks}</div>`;
+    return `<p class="seeds">${fmt(st.seeds)} ${ACORN} seeds</p><div class="ups">${ups}</div>`; // (tree looks: hidden 2026-12-10, there is no tree to dress any more)
   }
 
   function addSeeds(n) { load(); st.seeds += n; save(); }
