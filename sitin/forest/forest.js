@@ -1,9 +1,11 @@
 // Tree's Company (2026-12-04, an OTS teaching game since 2026-12-09). Crates drop down the lanes in time with a lesson's
-// song; tap a pad as its crate lands. Every hit builds defences and knocks back the lesson's obstacles, who come for
-// the giant LT. The lesson songs play through forest/record.js, the warm-up tunes through rig/music.js (the main
-// game's player). Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
+// song; tap a pad as its crate lands. Every hit is the next step of the LT's dance (forest/lt.js), and misses wear down
+// the LT's composure until they walk off. The lesson songs play through forest/record.js, the warm-up tunes through
+// rig/music.js (the main game's player). Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
+// (Until v46 lesson obstacles came at the LT and the crates built defences. The user, 2026-12-13: scrap that, the LT is
+// the show. It's in git at 5039dd8.)
 //
-// World coordinates: u runs across the map (0..WU), v runs down it, from the obstacles' side (0) to the pads (WV).
+// World coordinates: u runs across the map (0..WU), v runs down it, from where the crates start (0) to the pads (WV).
 (function () {
   'use strict';
   const ACORN = '<svg class="acorn" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 8 C3 14 6 17 8 17 C10 17 13 14 13 8 Z" fill="#C98A4B" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 8.2 C2 4.5 5 3.2 8 3.2 C11 3.2 14 4.5 14.2 8.2 Z" fill="#7A5230" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.2 C8 2 8.6 1.2 9.6 0.9" fill="none" stroke="#23264D" stroke-width="1.4" stroke-linecap="round"/></svg>'; // the seed, inked (2026-12-10; was the chestnut emoji)
@@ -17,6 +19,7 @@
   // M is whichever player the song choice uses: the main game's (the medley of tunes) or the recording player
   // (forest/record.js: the user's own songs). Both answer the same questions, so the rest of the game doesn't care.
   const MUSIC = window.RigMusic, REC = window.ForestRec;
+  const LT = window.ForestLT; // the LT: who they are, how they dance (forest/lt.js)
   const PG = window.ForestProgress; // ranks, records, seeds and the looks they buy (forest/progress.js)
   let M = MUSIC;
   let syncOffset = 0;
@@ -56,16 +59,7 @@
   const BL = () => { try { return M.beatLen(); } catch (e) { return 0.5; } };
   const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
-  // ---- tuning ----
-  const MAX_PLANTS = 18; // the oldest plant gives way past this (was 30: a full forest of throwers made it easy)
-  const SAW_SLOTS = 8; // people sawing the tree at once
-  const YARD = 52; // the logging company's yard (above the dashed line): nothing grows there
-  const TYPES = {
-    intern: { hp: 1, speed: 32, chop: 1, saw: 0.22, h: 7 },
-    doug: { hp: 8, speed: 15, chop: 3, saw: 1, h: 9.5 },
-    harvester: { hp: 60, speed: 8, chop: 99, saw: 2.5, h: 14 }
-  };
-  const SAP = { range: [0, 34, 42, 52], shots: [0, 1, 1, 2], hp: [0, 4, 6, 9] };
+  const YARD = 52; // where the crates start falling, under the top bar
 
   // ---- screen ----
   const cv = $('c'); const cx = cv.getContext('2d');
@@ -111,7 +105,7 @@
   const sx = (u) => offA + u * S; // (called with (u, v), like sy)
   const sy = (u, v) => offL + v * S;
 
-  // the paper, the road the company comes in on, and its site office (drawn once per resize)
+  // the paper (drawn once per resize)
   function makePaper() {
     paper = document.createElement('canvas'); paper.width = cv.width; paper.height = cv.height;
     const p = paper.getContext('2d'); p.scale(dpr, dpr);
@@ -127,15 +121,11 @@
       p.strokeStyle = 'rgba(35,38,77,0.25)'; p.lineWidth = 1.5; p.beginPath();
       p.moveTo(offA, 0); p.lineTo(offA, H); p.moveTo(offA + WU * S, 0); p.lineTo(offA + WU * S, H); p.stroke();
     }
-    // the line the crates start from; above it, the obstacles' side
-    p.strokeStyle = 'rgba(35,38,77,0.22)'; p.setLineDash([3, 4]);
-    p.beginPath(); p.moveTo(sx(0, YARD), sy(0, YARD)); p.lineTo(sx(WU, YARD), sy(WU, YARD)); p.stroke(); p.setLineDash([]);
   }
 
   // ---- state ----
   let G = null;
-  const ORIGIN = () => ({ u: WU / 2, v: WV - 116 }); // the tree, above the row of logs (was WV - 62)
-  const FRONT = () => YARD + (ORIGIN().v - YARD) * 0.55; // circles land only below this line
+  const FEET = () => ({ u: WU / 2, v: WV - 122 }); // where the LT stands, above the row of pads
   // (the night picker is gone: one long level per song, just Beginner or Expert; the user, 2026-12-09)
   // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
@@ -145,7 +135,7 @@
   // SEVERAL SONGS PER LESSON (2026-12-09; the user: "multiple songs for each choice so the user never knows what they
   // will get"). A song file names its lesson with group (its first song's id; a lesson's first song has none). You
   // pick the LESSON (songPick is the group); each game plays one of its songs at random, never the one it played
-  // last time. Records, ranks and the lesson's obstacles go by the lesson.
+  // last time. Records, ranks and the backdrop go by the lesson.
   const groupOf = (q) => q.group || q.id;
   const lessons = () => { const out = []; for (const q of ownSongs()) if (!out.some((l) => l.id === groupOf(q))) out.push({ id: groupOf(q), name: q.lesson || q.name }); return out; };
   if (songPick !== 'medley' && !lessons().some((q) => q.id === songPick)) songPick = (lessons()[0] || { id: 'medley' }).id; // a song that's gone
@@ -207,13 +197,13 @@
     try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
     M = isRec() ? REC : MUSIC; smo = null;
     G = {
-      state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
-      loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
-      lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, night: 0, dayT: 0,
+      state: 'play', t: 0, hp: 100, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
+      fx: [], words: [], lastPh: null, beatN: 0, notes: [], chartStep: null, streak: 0, best: 0,
       lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs, kick: [], holds: [],
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
+    LT.reset(G.lt.who, G.playId);
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
     { const sr = isRec() ? PG.songRec(G.playId) : null; G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
@@ -221,9 +211,9 @@
     G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
     G.gold = goldPlan(); G.shout = null;
     scoreUi();
-    startDay();
+    startSong();
   }
-  // one day and night's acorns, for its rank: perfect, good, quick, missed, and its longest streak
+  // one song's crates, for its rank: perfect, good, quick, missed, and its longest streak
   const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
@@ -236,9 +226,8 @@
     }
   }
   // YOU ARE THE BAND (the user: "the user is actually tapping and making the song"): only the drums play by themselves;
-  // every crate is a note of the tune. First come a few calm bars (state 'day'), then the first wave walks in ('play').
-  // the old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come first each game in a random order,
-  // then any song, ours or theirs
+  // every crate is a note of the tune. The old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come
+  // first each game in a random order, then any song, ours or theirs
   // A MEDLEY (the user: "the beat gets so repetitive"): a song used to play all day and night, its 4-8 bars round and
   // round. Now each song plays about 16 bars and the next takes over on the same beat (M.queue), with its name shown.
   function nextSong() {
@@ -248,82 +237,17 @@
   function queueNext() {
     try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
   }
-  function startDay() {
+  function startSong() {
     if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } }
     else { try { M.start('forest', { solo: true, bpm: 76, id: nextSong() }); } catch (e) { /* no music */ } }
     if (G.zero == null) G.zero = RT();
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
     G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = pickedLevel();
-    G.state = 'day'; G.dayT = 20 * BL(); // five bars; for the warm-up tunes the first is the drums counting in
     if (isRec()) { startIntro(); return; }
     banner('Get ready', `${G.song ? `♪ ${G.song} · ` : ''}tap a pad as its crate lands: you play the song`);
-    $('hud-wave').textContent = LV().name;
+    $('hud-level').textContent = LV().name;
   }
-  const EXPERT = () => levelPick === 'expert';
-  function nextWave() {
-    const first = G.state !== 'play';
-    G.wave++; G.waveT = 0; G.spawns = planWave(G.wave + (EXPERT() ? 2 : 0)); G.state = 'play';
-    if (first) banner(`Here come ${foes().crowd}`, G.song ? `♪ ${G.song}` : '');
-    else if (G.spawns.some((s) => s.type === 'harvester')) banner('More coming', 'with a machine');
-    if (Math.random() < 0.5) setTimeout(() => ltSay(), 2600); // after the banner
-    $('hud-wave').textContent = `Wave ${G.wave} · ${LV().name}`;
-  }
-  function planWave(n) {
-    const out = [];
-    // harder after the user played to wave 5 and found it "pretty easy": more people, closer together, Dougs from
-    // wave 1, a machine from wave 3
-    // (was 50 + 90n + 10n², then 50 + 80n + 6n² when circles moved onto a keyboard line; now gentler early and
-    // steeper late, like the levels: the first nights should feel easy)
-    // (then 40 + 50n + 14n²; from 2026-12-07 bigger early and flatter late: with more acorns and combo power the early
-    // nights were too easy, and night 8 (1336 people) beat a player on a 215 streak)
-    let left = (60 + n * 80 + n * n * 6) * LV().crowd, t = 1.5; // 146, 244, 354, 476, 610, 756, 914, 1084...
-    const gap = Math.max(0.25, 1.0 - n * 0.11);
-    while (left > 0) { // groups walk in together from one spot
-      const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
-      const u = rand(24, WU - 24);
-      for (let i = 0; i < g; i++) out.push({ t: t + rand(0, 1.4), type: 'intern', u: clamp(u + rand(-16, 16), 6, WU - 6) });
-      left -= g; t += rand(gap * 0.6, gap * 1.4);
-    }
-    for (let i = 0; i < n * 3 - 1; i++) out.push({ t: rand(3, t), type: 'doug', u: rand(20, WU - 20) });
-    if (n >= 3) for (let i = 0; i < Math.floor((n - 1) / 2); i++) out.push({ t: t * (0.35 + i * 0.25), type: 'harvester', u: rand(60, WU - 60) });
-    return out.sort((a, b) => a.t - b.t);
-  }
-  // THE OBSTACLES (2026-12-09; the user: the enemies are "things that change" with each lesson). The crowd still
-  // walks and saws the same way, but the bigger ones (Dougs) and the machines hold up a sign naming one of the
-  // lesson's obstacles, the yard's sign says whose HQ they come from, and the night banner names them. Keyed by song;
-  // the tunes you know get everyday red tape.
-  const FOES = {
-    medley: { sign: 'RED TAPE INC.', crowd: 'the red tape', labels: ['Reply-all', 'Expired CAC', 'Bad Wi-Fi', 'Could be an email', 'Lost voucher', 'Mandatory fun'] },
-    teambuilding: { sign: 'STORMING HQ', crowd: 'the storming', labels: ['Resisting collaboration', 'Arguing about team actions', 'Impatience', 'Who goes where?', 'Unclear roles', 'Group chat, 47 unread'] },
-    herrclausewitz: { sign: 'FRICTION CO.', crowd: 'fog, friction and chance', labels: ['Fog', 'Friction', 'Chance', "Murphy's Law", 'Opposing will', 'Dumb luck'] },
-    instruments: { sign: 'ADVERSARY LLC', crowd: 'the threats', labels: ['Disinformation', 'Propaganda', 'Rival coalition', 'Sanctions dodger', 'Trade war', "Uncle's memes"] },
-    knowyourwindow: { sign: 'NOT-READY CO.', crowd: 'the readiness gaps', labels: ['Expired PHA', 'Overdue PT test', 'Ad hoc tasking', 'Leave Tuesday?!', 'Affairs not in order', 'Missed window'] },
-    // the two lessons that got their first song with the rhythm-game songs (2026-12-09)
-    fivecore: { sign: 'CONTESTED AIR LLC', crowd: 'the contested sky', labels: ['Air parity', 'Contested air', 'Operational surprise', 'First-mover advantage', 'Space debris', 'Outpaced'] },
-    sevensteps: { sign: 'NO-PLAN CO.', crowd: 'the planning gaps', labels: ['No problem statement', 'Vague intent', 'Unfeasible COA', 'No PACE plan', 'Skipped wargame', 'Out of time'] }
-  };
-  // how each lesson's obstacles LOOK (2026-12-09; the user picked "each lesson's ideas as creatures"): the swarm is a
-  // small thing, the sign-carriers a bigger thing picked by their sign, the machine a giant one. Drawn in drawLoggers.
-  FOES.medley.look = 'memo'; FOES.teambuilding.look = 'chat'; FOES.herrclausewitz.look = 'fog'; FOES.instruments.look = 'paper'; FOES.knowyourwindow.look = 'forms'; FOES.fivecore.look = 'fog'; FOES.sevensteps.look = 'forms';
-  const foes = () => FOES[(G && G.pick) || songPick] || FOES.medley;
-  function spawn(s) {
-    const d = TYPES[s.type], L = foes().labels;
-    G.loggers.push({ label: s.type === 'intern' ? '' : L[Math.floor(Math.random() * L.length)], type: s.type, d, u: s.u, v: rand(-10, 40), hp: d.hp, aim: rand(-60, 60), walk: rand(0, TAU), state: 'walk', dead: false, deadT: 0, kx: 0, kv: 0, flip: Math.random() < 0.5 ? -1 : 1, saw: 0 });
-  }
-
-  // ---- a grid of loggers for "who is near" questions ----
-  const CELL = 24; let grid = new Map();
-  function buildGrid() {
-    grid = new Map();
-    for (const e of G.loggers) { if (e.dead) continue; const k = ((e.u / CELL) | 0) + ((((e.v + 40) / CELL) | 0) << 10); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(e); }
-  }
-  function near(u, v, r, fn) {
-    const c0 = Math.floor((u - r) / CELL), c1 = Math.floor((u + r) / CELL), r0 = Math.floor((v + 40 - r) / CELL), r1 = Math.floor((v + 40 + r) / CELL);
-    for (let cy = r0; cy <= r1; cy++) for (let cx2 = c0; cx2 <= c1; cx2++) { const a = grid.get(cx2 + (cy << 10)); if (a) for (const e of a) { const du = e.u - u, dv = e.v - v; if (du * du + dv * dv <= r * r) fn(e, du, dv); } }
-  }
-  function nearest(u, v, r) { let best = null, bd = 1e9; near(u, v, r, (e, du, dv) => { const d = du * du + dv * dv; if (!e.dead && !e.marked && d < bd) { bd = d; best = e; } }); return best; }
-
   // ---- the chart: the song's own tune, as acorns falling onto the logs (they were circles on the map) ----
   // Every note of the tune is a circle that lands on that note's place in the song, so tapping them plays the melody in
   // its real rhythm (the user: "it does not feel like tapping plays the actual song"; it used to play the next note of
@@ -336,27 +260,24 @@
   // LEVELS. Every level plays the whole tune; what changes is how many of its notes get their own crate. The rest ride
   // along with the crate before them, so a Beginner still hears every note of the song.
   //   grid: crates only on these 16ths (4 = beats, 1 = any)   gap: the closest two crates get (s)
-  //   power: how hard each crate hits (fewer crates, so each one knocks over more; Beginner was lost without)
+  //   miss, hit: the LT's composure (of 100) lost on a missed crate and won back on a hit
   //   dbl: every this many 16ths, a tune crate on the beat comes with a second one on a far pad; 0 = never
   //   fill: where the tune rests, crates keep coming this often, in 16ths
   //   pick: a GALLOP: every this many 16ths, the 16th just before a beat gets a quick pickup crate where the tune rests
   // (Keyed 0 and 4 because saved records are: Easy, Medium and Hard sat between them until 2026-12-09.)
   const LEVELS = {
-    0: { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0, logs: 3, crowd: 1, dmg: 0.7, miss: 0 },
-    4: { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5, crowd: 1, dmg: 0.3, miss: 0.5 }
+    0: { name: 'Beginner', grid: 4, gap: 0.3, dbl: 0, fill: 4, pick: 0, logs: 3, miss: 1, hit: 1 },
+    4: { name: 'Expert', grid: 1, gap: 0.2, dbl: 16, fill: 2, pick: 4, logs: 5, miss: 3.4, hit: 0.6 }
   };
   // JUST BEGINNER AND EXPERT (2026-12-09; the user: "just beginner and expert levels. expert should be difficult").
   // The level no longer climbs with the days: you pick one on the title card and it holds for the whole game.
-  // Expert: every crate the gap allows (eighths at the lesson songs' tempos), a two-pad chord every bar, all 5 pads,
-  // and each hit knocks over less.
+  // Expert: every crate the gap allows (eighths at the lesson songs' tempos), a two-pad chord every bar, all 5 pads.
   // EXPERT GAP 0.2 s (2026-12-09; the user: the new What is War? song "is too fast for tapping"). Three Truths is
   // 100 bpm, the only lesson song slow enough that 16ths (0.15 s) passed the 0.15 gap, so it alone threw double-taps.
   // 0.2 keeps every eighth on all the lesson songs (0.236 s and up) and drops the 16ths.
-  // FAIR WITH NO UPGRADES (v44, 2026-12-13; the user: upgrades are cosmetic only, and yes, a very accurate player should
-  // finish Expert). crowd: how many come. dmg: how fast the ones at the LT wear it down. miss: LT health (of 100) lost per
-  // missed crate. Before this a machine that slipped through decided the run by luck (95% accuracy did no better than 85%).
-  // The warm-up medley on Beginner takes half (slow tunes, few crates: it was beating 70% players every time).
-  // Measured over all 19 lesson songs by simulated players; the numbers are in NOTES.md under v44.
+  // ONLY YOUR TAPPING DECIDES IT (v47; before, luck with the obstacles could): the LT's composure falls on a miss and
+  // comes back on a hit, so you lose only by missing more than about 3 in 20 on Expert, or half on Beginner, for a good
+  // while. Nothing bought changes it. Measured over all the lesson songs by simulated players: NOTES.md, v47.
   const LEVEL_PICKS = [{ id: 'beginner', i: 0 }, { id: 'expert', i: 4 }];
   let levelPick = 'beginner';
   try { levelPick = localStorage.getItem('forest_level') === 'expert' ? 'expert' : 'beginner'; } catch (e) { /* none */ }
@@ -379,18 +300,16 @@
   // ---- THE LOG XYLOPHONE (2026-12-05) ----
   // The user liked how phone rhythm games tap in fixed places ("I do like the idea of predictable locations but I want
   // to put a spin on it to make it our own") and picked this over roots, band pads and two thumbs. Before, circles
-  // landed on the crowd, a keyboard that slid about the map, so eyes jumped and fingers covered the next one.
-  //  - A row of cut logs lies along the bottom, under the tree, low notes left to high notes right, like a xylophone:
-  //    the melody walks up and down the logs. Each log is a lane, its whole strip of the screen counts as a tap on it.
-  //  - Acorns fall from the canopy line down each lane and land on the log on their note. Tap that lane as one lands.
-  //  - The hit bounces off the log and flies up its lane at the person nearest the tree there (or, if the lane is
-  //    empty, the nearest one beside it), so where the tune goes still decides where you hit. By day, it plants there.
+  // landed all over the map, so eyes jumped and fingers covered the next one.
+  //  - A row of pads lies along the bottom, under the LT, low notes left to high notes right, like a xylophone: the
+  //    melody walks up and down them. Each pad is a lane, its whole strip of the screen counts as a tap on it.
+  //  - Crates fall down each lane and land on the pad on their note. Tap that lane as one lands.
   //  - Beginner has 3 pads, Expert 5.
   const LOG_TOP = () => WV - 56, LOG_BOT = () => WV - 8, LOG_V = () => WV - 32; // the logs; acorns land on LOG_V
   const LANE_W = () => WU / G.logs;
   const laneU = (k) => (k + 0.5) * LANE_W();
   const laneAt = (u) => clamp(Math.floor(u / LANE_W()), 0, G.logs - 1);
-  const TOP_V = () => YARD; // where acorns start falling: the canopy line along the company's yard
+  const TOP_V = () => YARD; // where crates start falling
   // seconds from the top to its log: long enough to read what's coming (was 3 beats, 1.2-1.9 s: the user found the
   // incoming notes hard to see; a longer fall spreads them out, so the gaps between them show the rhythm)
   const FALL = () => clamp(SBL() * 4, 1.6, 2.2);
@@ -446,33 +365,8 @@
     const k = r.hi > r.lo ? clamp((d - r.lo) / (r.hi - r.lo), 0, 1) : 0.5;
     return clamp(Math.round(k * (G.logs - 1)), 0, G.logs - 1);
   }
-  // who a hit on this log flies at: the person nearest the tree in its strip (a quarter of a log either side). Nobody
-  // there and it plants a sapling at the front of the strip instead. (It used to fly at whoever was nearest the tree
-  // anywhere: the test bots then won every night with the tree untouched, and the logs didn't matter.)
-  function targetFor(lane) {
-    const o = ORIGIN(), lu = laneU(lane), reach = LANE_W() * 0.75; let best = null;
-    for (const e of G.loggers) if (!e.dead && e.type === 'harvester' && e.state === 'saw') return e; // a machine at the LT: every hit goes to it (v44)
-    for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
-    return best && o.v - best.v > -40 ? best : null;
-  }
   const clockShift = (sh) => { if (!G) return; if (G.zero != null) G.zero += sh; G.notes.forEach((n) => { n.at += sh; if (n.endAt) n.endAt += sh; }); G.holds.forEach((h) => { h.endAt += sh; }); if (G.lastAt != null) G.lastAt += sh; if (G.holdEnd) G.holdEnd += sh; };
   for (const p of [MUSIC, REC]) if (p) p.onClockShift = clockShift;
-
-  // ---- big trees: a fully grown sapling turns into a pine or a willow by itself (whichever there are fewer of) ----
-  // (A tap-to-choose version, two circles beside the sapling, was dropped: the user found "there is no time to pick".)
-  //  - PINE: a long-range sniper; every other beat it hits the toughest person in range hard (Dougs, machines).
-  //  - WILLOW: every other beat it whips everyone round it back and knocks the nearest two over.
-  // Only so many big trees at once (`BIG_MAX`), one more each night.
-  const BRANCH = { pine: { range: 100, dmg: 3, hp: 14 }, willow: { r: 30, downs: 2, hp: 16 } };
-  const BIG_MAX = () => 2 + Math.max(1, G.wave);
-  function growUp(p) {
-    let pines = 0, willows = 0; for (const q of G.plants) { if (q.kind === 'pine') pines++; else if (q.kind === 'willow') willows++; }
-    if (pines + willows >= BIG_MAX()) return;
-    const kind = pines <= willows ? 'pine' : 'willow';
-    p.kind = kind; p.hp = maxHp(p); p.grow = 1;
-    G.fx.push({ kind: 'ring', u: p.u, v: p.v, t: 0, life: 0.6, r: 22, col: kind === 'pine' ? '#2F5E3A' : LEAF });
-    word(p, kind === 'pine' ? 'TOWER!' : 'LOUDSPEAKER!', GREEN);
-  }
 
   // the results' numbers as a row of four little boxes (2026-12-10; one long wrapped line before)
   function statsHtml(lv, acc) {
@@ -489,9 +383,8 @@
   function finishSong() {
     G.state = 'over'; G.won = true;
     try { M.stop('external'); } catch (e) { /* no music */ }
-    for (const e of G.loggers) if (!e.dead) { e.dead = true; e.deadT = 0; e.fall = Math.random() < 0.5 ? -1 : 1; } // they all give up
-    G.notes = []; ltSay('We did it! I mean, I did it. You helped.');
-    const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
+    G.notes = []; LT.end('won'); ltSay('We did it! I mean, I did it. You helped.');
+    const r = PG.finishPlay(G.pick, G.level || 0, G.lv);
     G.ranks.push(r.letter); G.seeds += r.seeds;
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
     let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
@@ -568,14 +461,14 @@
   function strike(n, lane, rt, pid) {
     n.done = true; n.hit = true;
     if (n.hold) G.holds.push({ n, lane, pid, endAt: n.endAt, t0: rt });
-    // any time the acorn is lit counts (the user: "click them immediately when they appear to reward speed").
-    // Quick taps plant a sapling at once; a tap on the beat (the rings meet) is PERFECT: a bigger sapling and a bigger
-    // knock-down. Every 8 in a row (none left to fall) grows an oak.
+    // any time the crate is lit counts (the user: "click them immediately when they appear to reward speed"); on the beat
+    // is PERFECT
     const off = rt - n.at;
     const perfect = Math.abs(off) <= PERFECT, onBeat = Math.abs(off) <= GOOD;
     if (onBeat) learnTiming(off);
     if (n.gold) { if (perfect) goldHit(n); else goldFail(n); }
-    G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++;
+    G.streak++; G.best = Math.max(G.best, G.streak); G.lvHit++; G.hp = Math.min(100, G.hp + LV().hit);
+    LT.hit(Math.sign(lane - (G.logs - 1) / 2), G.streak, G.beatN); // the next step of the dance
     if (STREAK_MARKS.includes(G.streak) || (G.streak > 100 && G.streak % 50 === 0)) streakMark();
     G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
     // SCORE: 300 on the beat, 200 near it, 100 for a quick tap, times the streak's power (up to 3x)
@@ -595,16 +488,6 @@
       }
     } catch (e) { /* no music */ }
     if (!sounded) { try { window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } }
-    // where it flies: at night the person nearest the tree up this lane; by day (or nobody about) a garden row in it
-    const e = G.state === 'play' ? targetFor(lane) : null;
-    let tu, tv;
-    if (e) { tu = e.u; tv = e.v; }
-    else if (G.state === 'play') { tu = clamp(laneU(lane) + rand(-0.25, 0.25) * LANE_W(), 14, WU - 14); tv = FRONT() + rand(0, 40); }
-    else {
-      const o = ORIGIN(), top = FRONT() - 20, bottom = o.v - 45, row = Math.floor(n.s / 16) % 3;
-      tu = clamp(laneU(lane) + rand(-0.3, 0.3) * LANE_W(), 14, WU - 14); tv = top + (row * (bottom - top)) / 2 + rand(-6, 6);
-    }
-    G.fx.push({ kind: 'wave', u: n.u, v: LOG_TOP(), u1: tu, v1: tv, t: 0, life: 0.22, col: perfect ? GOLD : LEAF });
     // IMPACT (2026-12-09; the user: "hitting the notes just doesn't feel impactful. there is no feedback"): the pad
     // flashes and punches down, the crate bursts into flying planks with a shock ring, the word pops in big, and the
     // phone gives a tiny tap where it can (buzz)
@@ -615,26 +498,13 @@
     G.comboPop = 1;
     G.kick[lane] = perfect ? 1.6 : 1.1;
     buzz();
-    // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
-    const oak = G.streak % 8 === 0;
-    const lvl = oak ? 3 : perfect ? 2 : 1;
-    const on = G.plants.find((p) => (p.u - tu) ** 2 + (p.v - tv) ** 2 < 100);
-    if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
-    else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
-    burst(tu, tv, perfect, oak);
-    word(n, oak ? 'HESCO!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
+    word(n, perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect ? GOLD : GREEN, true);
   }
   // ---- STAR DROPS (2026-12-10, v40; the user: "hitting special notes makes the character say something silly and
   // flashes a neat animation ... just once a song the notes come and the user has to hit them perfectly"): once a song,
   // four star crates (red canopy, a star on the crate) in a row. All four PERFECT and the LT bellows their catchphrase
-  // while their job's own show fills the field (Finance: it rains money), the crowd is blown over and the LT patched
-  // up. One that's late or missed, and it's gone for this song: no decisions, just play them clean.
-  const LT_SHOUT = {
-    fin: 'DOLLA DOLLA DOLLA BILLS BABY!!', pilot: 'I EARNED THESE AVIATORS NONNERS!!', maint: 'CODE ONE! SHE FLIES, BABY!!',
-    intel: 'CALLED IT!! ...THAT PART IS CLASSIFIED!!', wx: '100% CHANCE OF AWESOME!!', sf: 'NOBODY GETS PAST THE BERET!!',
-    ce: 'LOAD-BEARING LEGEND, BABY!!', cyber: "I'M IN!! IN WHAT?? WHO CARES!!", pa: 'SOMEBODY GET THAT FOR THE SOCIALS!!',
-    space: 'I OUTRANK THE MOON NOW!!', fss: 'CLOSED MONDAY THRU FRIDAY, 0800-1500 FOR LUNCH!!',
-  };
+  // while their job's own show fills the field (Finance: it rains money), and gets a quarter of their composure back. One
+  // that's late or missed, and it's gone for this song: no decisions, just play them clean.
   function goldPlan() {
     let at = 26, len = 0;
     const sg = isRec() && (window.FOREST_SONGS || []).find((q) => q.id === G.playId);
@@ -657,11 +527,10 @@
   function goldFire() {
     const gd = G.gold; gd.fired = true;
     const who = G.lt ? G.lt.who : titleLT;
-    G.shout = { t0: clock(), id: who.id, txt: LT_SHOUT[who.id] || 'HOOAH, BABY!!' };
+    G.shout = { t0: clock(), id: who.id, txt: who.shout };
     if (G.lt) G.lt.sayT = 0;
     G.score += 3000 * COMBO(); scoreUi();
-    G.tree.hp = Math.min(G.tree.max, G.tree.hp + G.tree.max * 0.25); // the LT is patched up
-    for (const e of G.loggers) if (!e.dead) { const du = e.u - WU / 2, dv = e.v - ORIGIN().v, d = Math.hypot(du, dv) || 1; hurt(e, 99, du / d, dv / d); }
+    G.hp = Math.min(100, G.hp + 25);
     G.kick = G.kick.map(() => 1.6); buzz();
   }
   // a miss or a let-go: the streak ends; a big one drops off the middle of the field
@@ -676,9 +545,9 @@
   const STREAK_MARKS = [10, 25, 50, 75, 100];
   const MARK_LINES = ['Is this what teamwork feels like?', 'Write this down for my OPB.', 'I am choosing to believe this was my plan.', 'Somebody tell my flight commander.', 'Okay. Okay okay okay.', 'I have never been this hydrated.'];
   function streakMark() {
-    const o = ORIGIN(), big = G.streak >= 50;
+    const o = FEET(), big = G.streak >= 50;
     G.mark = { n: G.streak, t: 0 };
-    G.fx.push({ kind: 'ring', u: o.u, v: o.v - 40, t: 0, life: 0.7, r: big ? 90 : 60, col: GOLD });
+    G.fx.push({ kind: 'ring', u: o.u, v: o.v - 90, t: 0, life: 0.7, r: big ? 90 : 60, col: GOLD });
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(G.kick[k] || 0, 1.2);
     if (big || Math.random() < 0.4) ltSay(MARK_LINES[Math.floor(Math.random() * MARK_LINES.length)]);
   }
@@ -700,92 +569,18 @@
       G.fx.push({ kind: 'ring', u: h.n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
       word({ u: h.n.u, v: LOG_V() - 30 }, 'LET GO', RED, false);
       try { if (M.missed) M.missed(h.n.s); } catch (e) { /* fine */ }
-      breakStreak();
+      LT.miss(); breakStreak();
     }
     G.holds = G.holds.filter((q) => q !== h);
   }
-  const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind].hp);
-  function plant(u, v, kind, lvl) {
-    const p = { u, v, kind, lvl, hp: 0, born: G.t, grow: 1, beats: 0, sway: rand(0, TAU) };
-    p.hp = maxHp(p);
-    G.plants.push(p);
-  }
-  // the seed lands hard: people right there go over, the rest get pushed back
-  // COMBO POWER (the user: "I got 215 in a row on wave 8 and still lost"): a streak makes every hit stronger, up to 3x
-  // the knock-downs at 100 in a row (and a bit more reach), so playing well wins
+  // COMBO: a streak makes every hit score more, up to 3x at 100 in a row
   const COMBO = () => 1 + Math.min(G.streak, 100) / 50;
-  function burst(u, v, perfect, big) {
-    const pw = LV().power * COMBO();
-    const r = (big ? 34 : perfect ? 26 : 20) * Math.sqrt(LV().power) * Math.min(1.5, Math.sqrt(COMBO())); // at least the circle's own size (NOTE_R), so a hit lands on what you saw
-    let downs = 0; // the nearest few go over; everyone else round it gets shoved
-    const hit = [];
-    near(u, v, r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
-    hit.sort((a, b) => a[0] - b[0]);
-    hit.forEach(([, e, du, dv]) => {
-      const d = Math.hypot(du, dv) || 1;
-      // quick taps knock over the two nearest, perfect ones three, an oak ten (times the level's power; fewer since the
-      // logs: a hit up a lane always finds the front of the crowd there)
-      if (downs < Math.round((big ? 10 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2 * COMBO(), du / d, dv / d); }
-      e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
-      if (e.state === 'chop') e.state = 'walk';
-    });
-    G.fx.push({ kind: 'ring', u, v, t: 0, life: big ? 0.55 : 0.35, r, col: perfect ? GOLD : GREEN });
-    if (big) G.fx.push({ kind: 'ring', u, v, t: 0, life: 0.4, r: r * 0.6, col: INK });
-    G.pulse = Math.max(G.pulse, perfect ? 1 : 0.6);
-  }
-  function hurt(e, dmg, nu, nv) {
-    e.hp -= dmg;
-    if (e.hp <= 0 && !e.dead) {
-      e.dead = true; e.deadT = 0; e.fall = nu >= 0 ? 1 : -1;
-      if (e.type !== 'intern') G.fx.push({ kind: 'ring', u: e.u, v: e.v, t: 0, life: 0.4, r: e.type === 'harvester' ? 40 : 12, col: INK });
-      if (e.type === 'harvester') banner('Machine stopped', 'someone has to fill in a form');
-    }
-  }
-
-  // ---- the beat: saplings and the tree throw ----
-  function onBeat() {
-    G.beatN++;
-    let threw = false;
-    const shoot = (u, v, range, n, dmg) => { // returns how many it threw
-      for (let k = 0; k < n; k++) {
-        const e = nearest(u, v, range); if (!e) return k;
-        G.shots.push({ u0: u, v0: v - 4, e, t: 0, dur: 0.22, dmg });
-        if (e.type === 'intern') e.marked = true; // next one picks someone else
-        threw = true;
-      }
-      return n;
-    };
-    shoot(ORIGIN().u, ORIGIN().v - 10, 70, 1, 1); // the protester
-    for (const p of G.plants) {
-      p.beats++;
-      if (p.kind === 'sap' && (p.beats % 3 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every third beat (was every other: too easy)
-      if (p.kind === 'pine' && p.beats % 2 === 0) { // the toughest person in range
-        let best = null; near(p.u, p.v, BRANCH.pine.range, (e) => { if (!e.dead && (!best || e.hp > best.hp)) best = e; });
-        if (best) { G.shots.push({ u0: p.u, v0: p.v - 12, e: best, t: 0, dur: 0.3, dmg: BRANCH.pine.dmg }); threw = true; }
-      }
-      if (p.kind === 'willow' && p.beats % 2 === 0) { // a whip round it
-        const hit = []; near(p.u, p.v, BRANCH.willow.r, (e, du, dv) => { if (!e.dead) hit.push([du * du + dv * dv, e, du, dv]); });
-        if (hit.length) {
-          hit.sort((a, b) => a[0] - b[0]);
-          hit.forEach(([, e, du, dv], i) => { const d = Math.hypot(du, dv) || 1; if (i < BRANCH.willow.downs) hurt(e, 1, du / d, dv / d); e.kx += (du / d) * 50; e.kv += (dv / d) * 50; if (e.state === 'chop') e.state = 'walk'; });
-          G.fx.push({ kind: 'ring', u: p.u, v: p.v - 4, t: 0, life: 0.35, r: BRANCH.willow.r, col: LEAF2 }); threw = true;
-        }
-      }
-      if (p.kind === 'sap' && p.lvl >= 3) growUp(p);
-      if (p.kind === 'sap' && p.beats % 8 === 0 && p.lvl < 3) { p.lvl++; p.hp = Math.min(p.hp + 3, maxHp(p)); p.grow = 1; } // grows every two bars it survives
-    }
-    G.loggers.forEach((e) => { e.marked = false; });
-    if (threw) { try { M.tick('pluck'); } catch (e) { /* fine */ } }
-  }
-
   // ---- update ----
   function update(dt) {
-    if (!G) return;
     G.t += dt;
-    G.pulse = Math.max(0, G.pulse - dt * 4);
     // beats
     const rt = RT(); let ph; try { ph = M.phaseAt(rt); } catch (e) { ph = 0; }
-    if (G.lastPh != null && ph < G.lastPh - 0.5 && G.state !== 'over') { onBeat(); G.beatPulse = 1; }
+    if (G.lastPh != null && ph < G.lastPh - 0.5 && G.state !== 'over') { G.beatN++; G.beatPulse = 1; }
     G.lastPh = ph; G.beatPulse = Math.max(0, (G.beatPulse || 0) - dt * 5);
     const hot = G.state === 'over' ? 0 : clamp(G.streak / 40, 0, 1);
     G.heat = (G.heat || 0) + (hot - (G.heat || 0)) * Math.min(1, dt * (hot > (G.heat || 0) ? 1.5 : 6));
@@ -793,14 +588,14 @@
     if (G.mark && (G.mark.t += dt) > 1.6) G.mark = null;
     G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 7);
     if (G.comboBreak && (G.comboBreak.t += dt) > 0.8) G.comboBreak = null;
-    sparkStep(dt); soloStep(dt);
-    if (G.state === 'over') { stepBodies(dt); return; }
+    sparkStep(dt); soloStep(dt); LT.step(dt, G.holds.length > 0, G.beatN);
+    if (G.state === 'over') return;
     // the chart: keep it filled ahead, and notes that went by untapped are misses
     fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
       if (n.shown) {
-        n.missed = true; G.lvMiss++; G.lv.m++; if (LV().miss) { G.tree.hp = Math.max(0, G.tree.hp - LV().miss); G.tree.hitT = 0.35; } G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
+        n.missed = true; G.lvMiss++; G.lv.m++; G.hp = Math.max(0, G.hp - LV().miss); LT.miss(); G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
         G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         breakStreak();
@@ -813,87 +608,24 @@
       if (song && song !== G.song) { G.song = song; banner(`♪ ${song}`, 'next song'); queueNext(); }
     }
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(0, (G.kick[k] || 0) - dt * 7);
-    // waves
-    if (G.state === 'play') { G.waveT += dt; while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift()); }
-    // ONE LONG LEVEL (2026-12-09; the user: "my goal would be one long level for each song"): no break between nights.
-    // When a wave has all walked in and the field is nearly clear, the next, bigger one follows straight on, until
-    // the song ends (finishSong). Expert starts two waves further on and doesn't wait for the field to clear.
-    if (G.state === 'play' && !G.spawns.length) {
-      let alive = 0; for (const e of G.loggers) if (!e.dead) alive++;
-      if (alive <= (EXPERT() ? 25 : 2)) nextWave();
-    }
-    if ((G.state === 'play' || G.state === 'day') && songOver()) finishSong();
-    if (G.state === 'day') { G.dayT -= dt; if (G.dayT <= 0) nextWave(); }
-    G.night = clamp(G.night + (G.state === 'play' ? dt : -dt) * 0.8, 0, 1);
-    buildGrid();
-    const o = ORIGIN();
-    // only so many fit round the trunk: the rest wait their turn, so the tree wears down steadily instead of melting
-    let sawing = 0; for (const e of G.loggers) if (!e.dead && e.state === 'saw') sawing++;
-    for (const e of G.loggers) {
-      if (e.dead) continue;
-      const d = e.d;
-      // knock-back
-      if (e.kx || e.kv) { e.u += e.kx * dt; e.v += e.kv * dt; e.kx *= Math.pow(0.02, dt); e.kv *= Math.pow(0.02, dt); if (Math.abs(e.kx) + Math.abs(e.kv) < 2) { e.kx = 0; e.kv = 0; } }
-      e.u = clamp(e.u, 2, WU - 2);
-      if (e.state === 'saw') { G.tree.hp -= d.saw * LV().dmg * (isRec() || EXPERT() ? 1 : 0.5) * dt; G.tree.hitT = 0.15; e.walk += dt * 10; continue; }
-      if (e.state === 'chop') {
-        const p = e.target;
-        if (!p || p.hp <= 0 || !G.plants.includes(p)) { e.state = 'walk'; e.target = null; }
-        else { p.hp -= d.chop * dt; e.walk += dt * 9; if (p.hp <= 0) fell(p); continue; }
-      }
-      // walk toward the tree (spread out at first, then closing in)
-      const tu = o.u + e.aim * clamp((o.v - e.v) / o.v, 0, 1), tv = o.v;
-      let du = tu - e.u, dv = tv - e.v; const dist = Math.hypot(du, dv) || 1;
-      if (dist < 16 + d.h) { if (sawing < SAW_SLOTS) { e.state = 'saw'; sawing++; } continue; }
-      const sp = d.speed * (e.type === 'intern' ? 1 + Math.sin(e.walk * 0.3) * 0.08 : 1);
-      e.u += (du / dist) * sp * dt; e.v += (dv / dist) * sp * dt; e.walk += dt * sp * 0.55;
-      // a plant in the way
-      for (const p of G.plants) {
-        const qu = p.u - e.u, qv = p.v - e.v;
-        if (qu * qu + qv * qv < 25) {
-          if (e.type === 'harvester') { fell(p); continue; }
-          e.state = 'chop'; e.target = p; e.flip = qu < 0 ? -1 : 1; break;
-        }
-      }
-    }
-    // keep people from standing on each other (cheap: neighbours in the grid)
-    for (const a of grid.values()) for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
-      const p = a[i], q = a[j]; const du = q.u - p.u, dv = q.v - p.v; const d2 = du * du + dv * dv;
-      if (d2 < 16 && d2 > 0.0001) { const d = Math.sqrt(d2), k = (4 - d) / d * 0.5; p.u -= du * k; p.v -= dv * k; q.u += du * k; q.v += dv * k; }
-    }
-    // acorns
-    for (const s of G.shots) { s.t += dt; if (s.t >= s.dur && !s.done) { s.done = true; if (!s.e.dead) { hurt(s.e, s.dmg, 0, -1); s.e.kv -= 14; } G.fx.push({ kind: 'pop', u: s.e.u, v: s.e.v, t: 0, life: 0.2 }); } }
-    G.shots = G.shots.filter((s) => !s.done);
-    stepBodies(dt);
-    for (const p of G.plants) p.grow = Math.max(0, p.grow - dt * 3);
+    if (songOver()) { finishSong(); return; }
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
     G.words = G.words.filter((w) => (w.t += dt) < 0.7);
-    G.tree.hitT = Math.max(0, G.tree.hitT - dt);
     ltStep(dt); muffleStep();
-    if (G.tree.hp <= 0 && G.state !== 'over') {
-      gameOver();
-    }
-    treeUi();
-  }
-  function stepBodies(dt) {
-    for (const e of G.loggers) if (e.dead) e.deadT += dt;
-    if (G.loggers.some((e) => e.dead && e.deadT >= 2.2)) G.loggers = G.loggers.filter((e) => !e.dead || e.deadT < 2.2);
-  }
-  function fell(p) {
-    const i = G.plants.indexOf(p); if (i >= 0) G.plants.splice(i, 1);
-    G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
+    if (G.hp <= 0) gameOver();
+    hpUi();
   }
   function gameOver() {
-    G.state = 'over'; G.tree.hp = 0;
+    G.state = 'over'; G.hp = 0; G.notes = []; G.holds = []; LT.end('off');
     // the song fades out with your LT (the user: "the song keeps playing if i lose and lock my phone")
     try { M.stop('external'); } catch (e) { /* no music */ }
     const run = G;
-    G.stamp = { t0: clock(), txt: 'LT DOWN', gold: false, sub: G.best0 && G.score > G.best0 ? 'new best score' : '' };
+    G.stamp = { t0: clock(), txt: 'LT WALKED OFF', gold: false, sub: G.best0 && G.score > G.best0 ? 'new best score' : '' };
     setTimeout(() => lessonCheck(run, () => {
       if (G !== run) return;
       PG.songScore(run.playId || run.pick, Math.round(run.score)); // it said "new best score", so keep it (v45; a lost run's wasn't)
-      showEnd('Your LT is down');
-    }), 1400);
+      showEnd('Your LT walked off');
+    }), 2000);
   }
   function showEnd(head) {
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
@@ -911,42 +643,26 @@
   }
 
   // ---- drawing ----
-  let duskG = null;
   function render() {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.drawImage(paper, 0, 0, W, H);
-    drawFoeSign();
-    if (!G) { drawTree(); return; }
-    // nightfall: a dusk that is deepest at the top (where the crowd comes from) and clears toward the pads, so the
-    // play area stays bright (2026-12-10; it was one flat grey-blue wash over everything)
-    if (G.night > 0.01) {
-      if (!duskG || duskG.h !== H) { duskG = cx.createLinearGradient(0, 0, 0, H); duskG.addColorStop(0, 'rgba(32,38,84,0.16)'); duskG.addColorStop(0.6, 'rgba(32,38,84,0.05)'); duskG.addColorStop(1, 'rgba(32,38,84,0)'); duskG.h = H; }
-      cx.globalAlpha = G.night; cx.fillStyle = duskG; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1;
-    }
+    drawScene();
+    if (!G) { drawLT(0); return; }
     const bp = G.beatPulse || 0;
     drawLanes();
     drawHeat(bp);
-    drawPlants(bp);
-    drawTree();
-    drawLoggers();
+    drawLT(bp);
     drawLogs(bp);
     drawHealth(bp);
     drawSpot();
-    drawCombo();
+    if (!G.shout) { drawCombo(); drawMark(); } // the shout takes their place
+    drawSay();
     if (!G.soloOn || G.soloOn[2] === 'rap') drawLyrics();
     drawPlane(); // under the crates, which matter more
-    drawCrates(); // over the plants and people, so they always show
-    // acorns in flight
-    cx.fillStyle = '#8B5A2B'; cx.beginPath();
-    for (const s of G.shots) {
-      const k = clamp(s.t / s.dur, 0, 1); const u = s.u0 + (s.e.u - s.u0) * k, v = s.v0 + (s.e.v - s.v0) * k - Math.sin(k * Math.PI) * 10;
-      const x = sx(u, v), y = sy(u, v); cx.moveTo(x + 1.6 * S, y); cx.arc(x, y, 1.6 * S, 0, TAU);
-    }
-    cx.fill();
+    drawCrates(); // over everything, so they always show
     drawFx();
     drawDanger(bp);
     if (G.chill > 0.01) { cx.fillStyle = `rgba(150,150,158,${0.13 * G.chill})`; cx.fillRect(0, 0, W, H); }
-    drawMark();
     drawIntro();
     drawShout();
     drawStamp();
@@ -959,7 +675,7 @@
     const sh = G.shout; if (!sh) return; const t = (clock() - sh.t0) / 1000; if (t > 3.4) { G.shout = null; return; }
     const fade = t > 2.9 ? 1 - (t - 2.9) / 0.5 : 1;
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const o = ORIGIN(), lx = sx(o.u, o.v), ly = sy(o.u, o.v) - 50 * S;
+    const o = FEET(), lx = sx(o.u, o.v), ly = sy(o.u, o.v) - 90 * S; // the LT's middle
     cx.save(); cx.globalAlpha = fade; cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.strokeStyle = INK;
     const fall = (n, speed, fn) => { for (let i = 0; i < n; i++) { const x0 = rnd() * W, d = rnd() * 1.2, sp = speed * (0.7 + rnd() * 0.6), ph = rnd() * TAU; const y = -40 + (t - d) * sp; if (t > d && y < H + 40) fn(x0, y, ph, i); } };
     const burstOut = (n, fn) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, sp = 160 + rnd() * 260, d = rnd() * 0.3, k = Math.max(0, t - d); fn(lx + Math.cos(a) * sp * k, ly + Math.sin(a) * sp * k + 140 * k * k, a + k * 9, i); } };
@@ -1038,7 +754,7 @@
     const fw = sx(WU, 0) - sx(0, 0), fs = Math.round(clamp(fw * 0.075, 18, 30));
     cx.save(); cx.font = `900 ${fs}px 'Shantell Sans', sans-serif`; const lines = wrapText(cx, sh.txt, Math.min(fw * 0.66, W * 0.66, 320));
     const tw = Math.max(...lines.map((l) => cx.measureText(l).width)), bw = Math.min(tw / 2 + fs * 1.3, W * 0.44), bh = (lines.length * fs * 1.1) / 2 + fs * 1.0;
-    const bx = sx(WU / 2, 0), by = clamp(ly - 70 * S - bh, bh + 50, H - bh - 40);
+    const bx = sx(WU / 2, 0), by = clamp(ly - (PG.look('hat') !== 'none' ? 118 : 104) * S - bh * 1.15, bh + 50, H - bh - 40); // its foot just over the LT's head
     cx.translate(bx, by); cx.rotate(-0.05 + 0.03 * Math.sin(t * 7)); cx.scale(sc, sc); cx.globalAlpha = fade;
     const spikes = 18; cx.beginPath();
     for (let i = 0; i < spikes * 2; i++) { const a = (i * Math.PI) / spikes, j = i % 2 ? 0.86 : 1.06 + ((i * 37) % 7) * 0.02; cx.lineTo(Math.cos(a) * bw * j, Math.sin(a) * bh * j); }
@@ -1058,7 +774,7 @@
   function soloFor(id) { const sg = (window.FOREST_SONGS || []).find((q) => q.id === id); return (sg && sg.solo && sg.solo.parts) || null; }
   function soloStep(dt) {
     G.soloT = Math.max(0, (G.soloT || 0) + (G.soloOn ? dt : -dt) * 2.5); if (G.soloT > 1) G.soloT = 1;
-    if (!G.soloParts || (G.state !== 'play' && G.state !== 'day')) { G.soloOn = null; return; }
+    if (!G.soloParts || G.state !== 'play') { G.soloOn = null; return; }
     const rt = songT(), on = G.soloParts.find(([a, b]) => rt >= a - 0.05 && rt < b) || null;
     if (on && on !== G.soloOn) banner(SOLO_NAME[on[2]] || 'SOLO!', on[2] === 'rap' ? 'keep the bars coming' : on[2] === 'drums' ? 'hit every drum' : 'every hit plays the solo', true);
     if (!on && G.soloOn && G.state !== 'over') banner('Solo over!', 'back to the band', true);
@@ -1155,7 +871,7 @@
     const first = e % 2 ? (beats[e >> 1] + beats[(e >> 1) + 1]) / 2 : beats[e >> 1];
     const kinds = { guitar: 'a guitar solo', bass: 'a bass solo', sax: 'a sax solo', banjo: 'a banjo vs fiddle duel', rap: 'a rap solo' };
     G.intro = { name: sg.name, lesson: sg.lesson || '', lv: LV().name, first, beat: G.bl || (beats[1] - beats[0]) || 0.5, t0: songT(), solo: sg.solo ? kinds[sg.solo.parts[0][2]] || 'a solo' : '' };
-    $('hud-wave').textContent = LV().name;
+    $('hud-level').textContent = LV().name;
   }
   const easeOut = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
   function wrapText(g, txt, maxW) {
@@ -1200,9 +916,9 @@
   // ALL PERFECT, before the lesson check comes up
   function drawStamp() {
     const st = G.stamp; if (!st) return; const t = (clock() - st.t0) / 1000; if (t > 2.4) return;
-    const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.5);
+    const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.26); // over the LT's head
     const sc = t < 0.13 ? 2.4 - 1.4 * (t / 0.13) : 1 + 0.03 * Math.max(0, 1 - (t - 0.13) * 6), a = t > 2 ? 1 - (t - 2) / 0.4 : clamp(t / 0.06, 0, 1);
-    const col = st.gold ? '#2E7D5B' : '#C0392B', fs = Math.round(Math.min(fw * 0.12, 44));
+    const col = st.gold ? '#2E7D5B' : '#C0392B', fs = Math.round(Math.min(fw * 0.12, fw * 1.28 / st.txt.length, 44)); // long ones smaller
     cx.save(); cx.translate(x, y); cx.rotate(-0.13); cx.scale(sc, sc); cx.globalAlpha = a;
     cx.font = `900 ${fs}px 'Shantell Sans', sans-serif`; const tw = cx.measureText(st.txt).width, w = tw + fs * 0.9, h = fs * (st.sub ? 2.05 : 1.6);
     cx.strokeStyle = col; cx.lineWidth = Math.max(3, fs * 0.09); rrect(-w / 2, -h / 2, w, h, fs * 0.18); cx.stroke();
@@ -1242,7 +958,7 @@
     if (G.state === 'over') return;
     const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36), h = G.heat || 0;
     cx.save(); cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    if (G.streak >= 5) {
+    if (G.streak >= 5 && !G.mark && !(WV < 650 && G.lt.sayT > 0)) { // (on a short screen the speech bubble needs its place)
       const fs = Math.round((46 + 14 * h) * S * (1 + 0.16 * G.comboPop));
       // hand-lettered: a light fill with a crisp ink outline, tilted a touch, so it reads sharp but stays behind the play
       cx.font = `800 ${fs}px 'Shantell Sans', sans-serif`; cx.lineJoin = 'round';
@@ -1262,10 +978,10 @@
     }
     cx.restore();
   }
-  // a streak milestone: "25 IN A ROW!" stamps in over the LT and fades
+  // a streak milestone: "25 IN A ROW!" stamps in where the number was and fades
   function drawMark() {
     const m = G.mark; if (!m) return;
-    const o = ORIGIN(), x = sx(o.u, o.v), y = sy(o.u, o.v - 150);
+    const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36);
     const pop = m.t < 0.18 ? 1.6 - (m.t / 0.18) * 0.6 : 1, a = m.t > 1.2 ? 1 - (m.t - 1.2) / 0.4 : 1;
     const fs = Math.round(Math.max(22, 20 * S) * pop);
     cx.save(); cx.globalAlpha = clamp(a, 0, 1); cx.translate(x, y); cx.rotate(-0.06);
@@ -1274,135 +990,22 @@
     cx.fillStyle = m.n >= 50 ? GOLD : '#fff'; cx.fillText(`${m.n} IN A ROW!`, 0, 0);
     cx.restore();
   }
-  // THE DEFENCES (2026-12-09; the user picked "barriers from the crates"): what the hits build is drawn as kit off
-  // the crates, not trees. Same pieces and rules underneath: a sapling (sap) is sandbags at level 1, a jersey
-  // barrier at 2 (PERFECT), a HESCO wall at 3 (every 8 in a row); the pine is an
-  // overwatch tower (long shots); the willow a loudspeaker (blasts everyone back).
-  const SAND = '#D8C79A', CONC = '#CFCCC2', MESH = '#BFA878';
-  function drawPlants(bp) {
-    cx.strokeStyle = INK; cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.lineWidth = Math.max(0.8, 0.75 * S);
-    const g = (p) => (1 + p.grow * 0.35 + bp * 0.06) * S;
-    // sandbags: two bags with one on top
-    cx.fillStyle = SAND; cx.beginPath();
-    for (const p of G.plants) if (p.kind === 'sap' && p.lvl === 1) {
-      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
-      for (const [a, b] of [[-2.6, -1.6], [2.6, -1.6], [0, -4.4]]) { cx.moveTo(x + (a + 3) * k, y + b * k); cx.ellipse(x + a * k, y + b * k, 3 * k, 1.5 * k, 0, 0, TAU); }
-    }
-    cx.fill(); cx.stroke();
-    // jersey barriers: the concrete profile, wide at the foot
-    cx.fillStyle = CONC; cx.beginPath();
-    for (const p of G.plants) if (p.kind === 'sap' && p.lvl === 2) {
-      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
-      cx.moveTo(x - 7 * k, y); cx.lineTo(x - 5.5 * k, y - 2.5 * k); cx.lineTo(x - 3.5 * k, y - 7.5 * k); cx.lineTo(x + 3.5 * k, y - 7.5 * k); cx.lineTo(x + 5.5 * k, y - 2.5 * k); cx.lineTo(x + 7 * k, y); cx.closePath();
-    }
-    cx.fill(); cx.stroke();
-    // HESCO: a big mesh box of earth
-    cx.fillStyle = MESH; cx.beginPath();
-    for (const p of G.plants) if (p.kind === 'sap' && p.lvl >= 3) { const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p); cx.rect(x - 7 * k, y - 11 * k, 14 * k, 11 * k); }
-    cx.fill(); cx.stroke();
-    cx.strokeStyle = 'rgba(35,38,77,0.45)'; cx.beginPath();
-    for (const p of G.plants) if (p.kind === 'sap' && p.lvl >= 3) {
-      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
-      for (let i = 1; i < 4; i++) { cx.moveTo(x - 7 * k + i * 3.5 * k, y - 11 * k); cx.lineTo(x - 7 * k + i * 3.5 * k, y); }
-      for (let j = 1; j < 3; j++) { cx.moveTo(x - 7 * k, y - j * 3.7 * k); cx.lineTo(x + 7 * k, y - j * 3.7 * k); }
-    }
-    cx.stroke(); cx.strokeStyle = INK;
-    // overwatch towers and loudspeakers
-    for (const p of G.plants) {
-      if (p.kind !== 'pine' && p.kind !== 'willow') continue;
-      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p);
-      cx.beginPath();
-      if (p.kind === 'pine') {
-        cx.moveTo(x - 5 * k, y); cx.lineTo(x - 3.5 * k, y - 14 * k); cx.moveTo(x + 5 * k, y); cx.lineTo(x + 3.5 * k, y - 14 * k);
-        cx.moveTo(x - 4.5 * k, y - 5 * k); cx.lineTo(x + 4.2 * k, y - 10 * k); cx.stroke();
-        cx.fillStyle = CONC; cx.beginPath(); cx.rect(x - 5.5 * k, y - 20 * k, 11 * k, 6 * k); cx.fill(); cx.stroke();
-        cx.fillStyle = INK; cx.fillRect(x - 3.5 * k, y - 18.5 * k, 7 * k, 2 * k);
-      } else {
-        cx.moveTo(x, y); cx.lineTo(x, y - 14 * k); cx.stroke();
-        cx.fillStyle = CONC; cx.beginPath(); cx.moveTo(x - 1 * k, y - 15 * k); cx.lineTo(x + 6 * k, y - 18.5 * k); cx.lineTo(x + 6 * k, y - 10.5 * k); cx.lineTo(x - 1 * k, y - 13.5 * k); cx.closePath(); cx.fill(); cx.stroke();
-        cx.strokeStyle = 'rgba(35,38,77,0.5)'; cx.beginPath(); const w = 1 + bp * 2;
-        for (let i = 1; i <= 2; i++) cx.arc(x + 6 * k, y - 14.5 * k, (3 + i * 3 + w) * k, -0.6, 0.6); cx.stroke(); cx.strokeStyle = INK;
-      }
-    }
-    // damaged kit: a little red crack
-    cx.strokeStyle = RED; cx.beginPath();
-    for (const p of G.plants) if (p.hp < maxHp(p) * 0.6) { const x = sx(p.u, p.v), y = sy(p.u, p.v); cx.moveTo(x - 2 * S, y - 2 * S); cx.lineTo(x, y - 3.5 * S); cx.lineTo(x + 2 * S, y - 2 * S); }
-    cx.stroke(); cx.strokeStyle = INK;
-  }
-
-  // THE GIANT LT (2026-12-09; the user: "instead of a tree there are giant stick figures that represent an AFSC. The
-  // stick figure would occasionally make a ridiculous comment only an LT would make", "randomly pick one of them").
-  // Takes the tree's place and job: the crowd comes for it, its health is the bar at the top, it throws at whoever is
-  // closest. One is picked at random each game (and one for the title card). Each has a prop and a hat, drawn in its
-  // own little function in the figure's coordinates (units of k, feet at 0, head at -78), and a handful of lines.
-  // Affectionate, deadpan, nothing about real people.
-  const LT_ROSTER = [
-    { id: 'pilot', job: 'Pilot', afsc: '11X', lines: ['Is this in the sim? Asking for a friend.', "I'll be in the jet. Mentally.", 'Callsign pending. Suggestions welcome.', 'Copy all. What did you say?', 'This would be easier from 30,000 feet.'],
-      kit: (k) => { // aviators, and a helmet under the arm
-        cx.fillStyle = INK; for (const ex of [-4, 4]) { cx.beginPath(); cx.ellipse(ex * k, -79 * k, 3.4 * k, 2.4 * k, 0, 0, TAU); cx.fill(); }
-        cx.beginPath(); cx.moveTo(-1 * k, -79.5 * k); cx.lineTo(1 * k, -79.5 * k); cx.stroke();
-        cx.fillStyle = '#B9BDB0'; cx.beginPath(); cx.arc(-20 * k, -46 * k, 7 * k, Math.PI * 0.85, Math.PI * 2.2); cx.closePath(); cx.fill(); cx.stroke();
-        cx.fillStyle = INK; cx.fillRect(-25 * k, -49 * k, 6 * k, 3 * k); } },
-    { id: 'maint', job: 'Maintenance', afsc: '21A', lines: ['Have you tried turning the jet off and on?', 'I signed for that. Which one was it?', 'Torque spec? Feelings-tight.', "It's not broken, it's 'awaiting parts'."],
-      kit: (k) => { // a giant wrench
-        cx.lineWidth = 3.5 * k; cx.beginPath(); cx.moveTo(17 * k, -44 * k); cx.lineTo(27 * k, -66 * k); cx.stroke(); cx.lineWidth = Math.max(1.6, 1.8 * k);
-        cx.fillStyle = '#B9BDB0'; cx.beginPath(); cx.arc(28 * k, -70 * k, 6 * k, Math.PI * 0.3, Math.PI * 1.9); cx.lineTo(28 * k, -70 * k); cx.closePath(); cx.fill(); cx.stroke(); } },
-    { id: 'intel', job: 'Intelligence', afsc: '14N', lines: ["I can neither confirm nor deny that I'm lost.", 'This briefing is classified. Even to me.', "I've been tracking that group chat for weeks.", "The enemy's most likely course of action: snacks."],
-      kit: (k) => { // a folder stamped SECRET
-        cx.fillStyle = '#F2D28B'; cx.fillRect(14 * k, -58 * k, 18 * k, 14 * k); cx.strokeRect(14 * k, -58 * k, 18 * k, 14 * k);
-        cx.fillStyle = RED; cx.font = `800 ${Math.round(4.5 * k)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('SECRET', 23 * k, -51 * k); } },
-    { id: 'wx', job: 'Weather', afsc: '15W', lines: ['Forecast: 40% chance of me being right.', "It's not raining. That's tactical moisture.", 'I predicted this. Loosely.', 'Winds are calm. I am not.'],
-      kit: (k) => { // an umbrella
-        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(18 * k, -84 * k); cx.stroke();
-        cx.fillStyle = '#9FC3E6'; cx.beginPath(); cx.moveTo(4 * k, -82 * k); cx.quadraticCurveTo(18 * k, -100 * k, 32 * k, -82 * k); cx.closePath(); cx.fill(); cx.stroke(); } },
-    { id: 'sf', job: 'Security Forces', afsc: '31P', lines: ['Halt! ...Okay, carry on.', 'My beret has seen things.', "Is that a 100% ID check? It's 98%. I'll allow it.", 'Nobody gets past me. Except those guys.'],
-      kit: (k) => { // a beret and a whistle
-        cx.fillStyle = '#2E3A6E'; cx.beginPath(); cx.ellipse(-2 * k, -88 * k, 11 * k, 4 * k, -0.2, 0, TAU); cx.fill(); cx.stroke();
-        cx.fillStyle = '#B9BDB0'; cx.fillRect(16 * k, -48 * k, 7 * k, 4 * k); cx.strokeRect(16 * k, -48 * k, 7 * k, 4 * k); } },
-    { id: 'ce', job: 'Civil Engineer', afsc: '32E', lines: ['I made a PowerPoint about this ditch.', "That's load-bearing. Probably.", 'We can fix it. Fiscal year 2031.', 'Who moved my cones?'],
-      kit: (k) => { // a hard hat and a blueprint roll
-        cx.fillStyle = GOLD; cx.beginPath(); cx.arc(0, -84 * k, 10 * k, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke();
-        cx.fillStyle = '#9FC3E6'; cx.save(); cx.translate(22 * k, -50 * k); cx.rotate(-0.6); cx.fillRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.strokeRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.restore(); } },
-    { id: 'cyber', job: 'Cyber', afsc: '17S', lines: ['Have you tried pulling your CAC out and back in?', 'My password is Password1. Was. Was!', "It's a feature, not a vulnerability.", 'I am in. In what, unclear.'],
-      kit: (k) => { // a laptop
-        cx.fillStyle = '#B9BDB0'; cx.save(); cx.translate(22 * k, -46 * k); cx.fillRect(-9 * k, -1 * k, 18 * k, 3 * k); cx.strokeRect(-9 * k, -1 * k, 18 * k, 3 * k);
-        cx.fillStyle = '#9FC3E6'; cx.fillRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.strokeRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.restore(); } },
-    { id: 'fin', job: 'Finance', afsc: '65F', lines: ['Per diem? I barely know him.', "That's a travel voucher problem.", 'I can approve that. In 6 to 8 weeks.', 'The budget is fine. Do not check.'],
-      kit: (k) => { // a calculator
-        cx.fillStyle = '#fff'; cx.fillRect(16 * k, -60 * k, 12 * k, 17 * k); cx.strokeRect(16 * k, -60 * k, 12 * k, 17 * k);
-        cx.fillStyle = '#9FC3E6'; cx.fillRect(18 * k, -58 * k, 8 * k, 4 * k);
-        cx.fillStyle = INK; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cx.fillRect((18.5 + i * 2.8) * k, (-52 + j * 2.8) * k, 1.6 * k, 1.6 * k); } },
-    { id: 'pa', job: 'Public Affairs', afsc: '35P', lines: ["I've made a slide about this. It's mostly clip art.", 'Can we get that hit again for the socials?', 'Smile! Not you. The other one.', "That's not a crisis, that's content."],
-      kit: (k) => { // a camera
-        cx.fillStyle = INK; cx.fillRect(15 * k, -56 * k, 15 * k, 10 * k);
-        cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(22.5 * k, -51 * k, 3.2 * k, 0, TAU); cx.fill(); cx.stroke(); } },
-    { id: 'space', job: 'Space Operations', afsc: '13S', lines: ['In space, nobody can hear you brief.', 'Technically, I outrank the moon.', 'Orbit is just falling with confidence.', 'Hold on, my satellite is buffering.'],
-      kit: (k) => { // a little satellite on a stick
-        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(22 * k, -72 * k); cx.stroke();
-        cx.fillStyle = '#9FC3E6'; cx.fillRect(12 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(12 * k, -79 * k, 7 * k, 5 * k); cx.fillRect(26 * k, -79 * k, 7 * k, 5 * k); cx.strokeRect(26 * k, -79 * k, 7 * k, 5 * k);
-        cx.fillStyle = '#B9BDB0'; cx.fillRect(19 * k, -80 * k, 7 * k, 7 * k); cx.strokeRect(19 * k, -80 * k, 7 * k, 7 * k); } },
-    // FSS (2026-12-10, the user asked for it, with its shout)
-    { id: 'fss', job: 'Force Support', afsc: '38F', lines: ['Take a number. We are now serving number 4.', 'Have you checked the website? It is also closed.', 'That is the wrong form. Here is the right form. Also wrong.', 'The gym is open 24/7. Except right now.'],
-      kit: (k) => { // a CLOSED sign on a stick
-        cx.beginPath(); cx.moveTo(18 * k, -44 * k); cx.lineTo(22 * k, -70 * k); cx.stroke();
-        cx.save(); cx.translate(22 * k, -76 * k); cx.rotate(0.08); cx.fillStyle = '#fff'; cx.fillRect(-11 * k, -6 * k, 22 * k, 11 * k); cx.strokeRect(-11 * k, -6 * k, 22 * k, 11 * k);
-        cx.fillStyle = RED; cx.font = `800 ${Math.round(5 * k)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('CLOSED', 0, 0); cx.restore(); } }
-  ];
-  // things any LT says when it gets rough (health under a third), whatever the job
+  // ---- the LT ----
+  // things any LT says when it gets rough (composure under a third), whatever the job
   const LT_HURT = ['I would like to file a complaint.', 'This was not in the OPORD.', 'Should I call someone? Who do I call?', 'Totally fine. Thriving, actually.', 'Is now a good time to mention I have leave?'];
-  const pickLT = () => LT_ROSTER[Math.floor(Math.random() * LT_ROSTER.length)];
-  let titleLT = pickLT();
+  const pickLT = () => LT.ROSTER[Math.floor(Math.random() * LT.ROSTER.length)];
+  let titleLT = pickLT(); LT.reset(titleLT);
   function ltSay(line) { if (!G || !G.lt) return; G.lt.say = line || G.lt.who.lines[Math.floor(Math.random() * G.lt.who.lines.length)]; G.lt.sayT = 4.2; }
   function ltStep(dt) { // a line every 18-30 s in play; a hurt line once when it drops under a third
     const L = G.lt; if (!L) return;
     L.sayT = Math.max(0, (L.sayT || 0) - dt);
     if (G.state === 'play') { L.next -= dt; if (L.next <= 0) { ltSay(); L.next = rand(18, 30); } }
-    if (!L.hurtSaid && G.tree.hp < G.tree.max / 3) { L.hurtSaid = true; ltSay(LT_HURT[Math.floor(Math.random() * LT_HURT.length)]); }
+    if (!L.hurtSaid && G.hp < 100 / 3) { L.hurtSaid = true; ltSay(LT_HURT[Math.floor(Math.random() * LT_HURT.length)]); }
   }
   // (v44) the hat the player bought. On top of a job's own hat (the beret, the hard hat) it just sits higher.
   function drawHat(k, job) {
     const hat = PG.look('hat'); if (hat === 'none') return;
-    cx.save(); cx.translate(0, (job === 'ce' ? -94 : job === 'sf' ? -90 : -85) * k); cx.scale(k, k); cx.lineWidth = 1.4; cx.strokeStyle = INK;
+    cx.save(); cx.translate(0, (job === 'ce' ? -14 : job === 'sf' ? -12 : -7.8) * k); cx.scale(k * 1.11, k * 1.11); cx.lineWidth = 1.3; cx.strokeStyle = INK;
     const shape = (fill, d) => { const q = new Path2D(d); cx.fillStyle = fill; cx.fill(q); cx.stroke(q); };
     if (hat === 'patrol') {
       shape('#A9AE86', 'M-9 1 L-8.5 -7 Q0 -9.5 8.5 -7 L9 1 Q0 -1.5 -9 1 Z'); shape('#8C9269', 'M-9 1 Q0 -1.5 9 1 Q10 4 8 4.5 Q0 1.5 -8 4.5 Q-10 4 -9 1 Z');
@@ -1416,38 +1019,29 @@
     }
     cx.restore();
   }
-  function drawTree() {
-    const who = G && G.lt ? G.lt.who : titleLT;
-    const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S * 1.05;
-    const bp = G ? G.beatPulse || 0 : 0, hurt = G && G.tree.hitT > 0;
-    const heat = G ? G.heat || 0 : 0, chill = G ? G.chill || 0 : 0, side = G && G.beatN % 2 ? 1 : -1;
-    const shake = hurt ? rand(-1, 1) * k : 0, bob = bp * (1.5 + 3 * heat) * k;
-    cx.save(); cx.translate(x + shake, y);
-    // dancing: a sway to the beat's side, arms up; a miss: a wobble
-    const lean = heat * 0.09 * side * (0.4 + 0.6 * bp) + Math.sin((G ? G.t : 0) * 22) * 0.07 * chill;
-    cx.strokeStyle = INK; cx.lineWidth = Math.max(1.6, 1.8 * k); cx.lineJoin = 'round'; cx.lineCap = 'round';
-    cx.fillStyle = 'rgba(35,38,77,0.12)'; cx.beginPath(); cx.ellipse(0, 1 * k, 16 * k, 3 * k, 0, 0, TAU); cx.fill(); // its shadow
-    cx.translate(0, bob * 0.3);
-    cx.beginPath();
-    cx.moveTo(0, -32 * k); cx.lineTo(-10 * k, 0); cx.moveTo(0, -32 * k); cx.lineTo(10 * k, 0); // legs
-    cx.stroke(); cx.translate(0, -32 * k); cx.rotate(lean); cx.translate(0, 32 * k); cx.beginPath(); // the rest leans
-    cx.moveTo(0, -32 * k); cx.lineTo(0, -69 * k); // body
-    const up = heat > 0.5 ? (heat - 0.5) * 2 * (0.5 + 0.5 * bp) : 0; // hot: the free arm punches the air on the beat
-    cx.moveTo(0, -62 * k); cx.lineTo(-17 * k, (-45 + bob / k - 40 * up) * k); // left arm, the beat in its elbow
-    cx.moveTo(0, -62 * k); cx.lineTo(17 * k, -45 * k - bob); // right arm, holding the prop
-    cx.stroke();
-    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, -78 * k, 9 * k, 0, TAU); cx.fill(); cx.stroke(); // head
-    cx.beginPath(); if (hurt) { cx.arc(0, -72.5 * k, 3 * k, Math.PI * 1.15, Math.PI * 1.85); } else { cx.arc(0, -76 * k, 3.2 * k, Math.PI * 0.2, Math.PI * 0.8); } cx.stroke(); // mouth
-    if (who.id !== 'pilot') { cx.fillStyle = INK; for (const ex of [-3, 3]) { cx.beginPath(); cx.arc(ex * k, -80 * k, 1.1 * k, 0, TAU); cx.fill(); } }
-    // a gold bar on the chest: a second lieutenant
-    cx.fillStyle = GOLD; cx.fillRect(-6 * k, -63 * k, 5 * k, 2 * k); cx.strokeRect(-6 * k, -63 * k, 5 * k, 2 * k);
-    cx.lineWidth = Math.max(1.2, 1.3 * k); who.kit(k); drawHat(k, who.id);
-    cx.restore();
-    // its job, small, under its feet
-    cx.fillStyle = 'rgba(35,38,77,0.6)'; cx.textAlign = 'center'; cx.textBaseline = 'top';
-    cx.font = `700 ${Math.round(8 * S)}px 'Shantell Sans', sans-serif`; cx.fillText(`Lt · ${who.job} · ${who.afsc}`, x, y + 4 * k);
-    if (G && G.lt && G.lt.sayT > 0) drawBubble(G.lt.say, x, y - 101 * k, G.lt.sayT);
+  const LT_K = 1.995; // how big: map units to each of the figure's own (they stand about 88 tall)
+  function drawLT(bp) {
+    const who = G ? G.lt.who : titleLT, o = FEET(), x = sx(o.u, o.v), y = sy(o.u, o.v);
+    LT.draw(cx, x, y, S * LT_K, bp, (k) => drawHat(k, who.id));
+    if (G && G.state === 'over' && !G.won) return; // gone
+    cx.fillStyle = 'rgba(35,38,77,0.6)'; cx.textAlign = 'center'; cx.textBaseline = 'top'; // their job, small, under their feet
+    cx.font = `700 ${Math.round(8 * S)}px 'Shantell Sans', sans-serif`; cx.fillText(`Lt · ${who.job} · ${who.afsc}`, x, y + 6 * S);
   }
+  function drawSay() { // what they're saying, clear of any hat; a star-drop shout drowns it out
+    if (!(G.lt.sayT > 0) || G.shout || (G.state === 'over' && !G.won)) return;
+    const o = FEET(); drawBubble(G.lt.say, sx(o.u, o.v), sy(o.u, o.v) - (PG.look('hat') !== 'none' ? 212 : G.lt.who.head ? 200 : 190) * S, G.lt.sayT);
+  }
+  // the lesson's backdrop (forest/scenes.js), drawn once per lesson and screen size onto its own canvas
+  const scene = { key: '', c: null };
+  function drawScene() {
+    const lesson = G ? G.pick : songPick, key = [lesson, cv.width, cv.height, S.toFixed(3), offL, fontsIn].join('|');
+    if (scene.key !== key) {
+      const c = scene.c || document.createElement('canvas'), g = c.getContext('2d'); c.width = cv.width; c.height = cv.height;
+      g.setTransform(dpr * S, 0, 0, dpr * S, dpr * offA, dpr * offL); window.ForestScenes.draw(g, lesson, WV); scene.c = c; scene.key = key;
+    }
+    cx.drawImage(scene.c, 0, 0, W, H);
+  }
+  let fontsIn = false; try { document.fonts.ready.then(() => { fontsIn = true; stale = true; }); } catch (e) { /* drawn in whatever font there is */ }
   // a speech bubble above the LT's head, kept on screen, wrapped to a few words a line
   function drawBubble(text, hx, hy, t) {
     const fs = Math.round(Math.max(12, 10 * S)); cx.font = `600 ${fs}px 'Shantell Sans', sans-serif`;
@@ -1465,111 +1059,10 @@
     lines.forEach((l, i) => cx.fillText(l, bx + pad, by + pad + i * lh));
     cx.globalAlpha = 1;
   }
-  // THE CROWD, as each lesson's creatures (they walk, chop and saw exactly as the loggers did). Small: drawn in one
-  // batch (there can be hundreds). Big ones: each drawn on its own, with eyes and cross brows, under its sign.
-  const SMALL = { // path only, feet at (x, y), size h
-    fog: (x, y, h) => { for (const [a, b, r] of [[-0.3, -0.42, 0.3], [0.3, -0.42, 0.3], [0, -0.62, 0.36]]) { cx.moveTo(x + (a + r) * h, y + b * h); cx.arc(x + a * h, y + b * h, r * h, 0, TAU); } },
-    paper: (x, y, h) => { cx.moveTo(x - 0.6 * h, y - 0.35 * h); cx.lineTo(x + 0.6 * h, y - 0.7 * h); cx.lineTo(x - 0.25 * h, y - 0.95 * h); cx.closePath(); cx.moveTo(x - 0.25 * h, y - 0.95 * h); cx.lineTo(x - 0.05 * h, y - 0.5 * h); },
-    forms: (x, y, h) => { cx.rect(x - 0.35 * h, y - h, 0.7 * h, 0.95 * h); for (let i = 1; i <= 3; i++) { cx.moveTo(x - 0.22 * h, y - h + i * 0.22 * h); cx.lineTo(x + 0.22 * h, y - h + i * 0.22 * h); } },
-    chat: (x, y, h) => { cx.moveTo(x + 0.55 * h, y - 0.62 * h); cx.ellipse(x, y - 0.62 * h, 0.55 * h, 0.36 * h, 0, 0, TAU); cx.moveTo(x - 0.25 * h, y - 0.32 * h); cx.lineTo(x - 0.4 * h, y - 0.08 * h); cx.lineTo(x - 0.02 * h, y - 0.3 * h); },
-    memo: (x, y, h) => { cx.rect(x - 0.48 * h, y - 0.8 * h, 0.96 * h, 0.62 * h); cx.moveTo(x - 0.48 * h, y - 0.8 * h); cx.lineTo(x, y - 0.45 * h); cx.lineTo(x + 0.48 * h, y - 0.8 * h); }
-  };
-  const SMALL_FILL = { fog: '#C3C7D3', paper: '#fff', forms: '#fff', chat: '#fff', memo: '#F2E6C4' };
-  // which big shape a sign-carrier is, by look and its sign
-  function bigKind(look, label) {
-    if (look === 'fog') return /Friction|Murphy/.test(label) ? 'gear' : /Chance|luck/.test(label) ? 'die' : 'cloud';
-    if (look === 'paper') return /Propaganda|Disinformation|memes/.test(label) ? 'megaphone' : 'flag';
-    if (look === 'forms') return /PT|Out of time/.test(label) ? 'stopwatch' : 'calendar';
-    if (look === 'chat') return 'angry';
-    return 'cabinet';
-  }
-  const BOSS = { fog: 'cloud', paper: 'megaphone', forms: 'calendar', chat: 'angry', memo: 'copier' };
-  // a big shape centred on (x, y) with half-size r; eyes and brows after
-  function drawBig(kind, x, y, r, t) {
-    cx.strokeStyle = INK; cx.lineWidth = Math.max(1, r * 0.09); cx.lineJoin = 'round'; cx.beginPath();
-    let eyeY = y - r * 0.1, eyeX = r * 0.28;
-    if (kind === 'gear') {
-      for (let i = 0; i < 8; i++) { const a = t * 1.5 + i * TAU / 8; cx.moveTo(x + Math.cos(a - 0.18) * r * 0.78, y + Math.sin(a - 0.18) * r * 0.78); cx.lineTo(x + Math.cos(a - 0.14) * r, y + Math.sin(a - 0.14) * r); cx.lineTo(x + Math.cos(a + 0.14) * r, y + Math.sin(a + 0.14) * r); cx.lineTo(x + Math.cos(a + 0.18) * r * 0.78, y + Math.sin(a + 0.18) * r * 0.78); }
-      cx.moveTo(x + r * 0.8, y); cx.arc(x, y, r * 0.8, 0, TAU); cx.fillStyle = '#9AA0AE';
-    } else if (kind === 'die') { rrect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6, r * 0.25); cx.fillStyle = '#fff'; }
-    else if (kind === 'cloud') { for (const [a, b, q] of [[-0.45, 0.1, 0.5], [0.45, 0.1, 0.5], [0, -0.25, 0.6]]) { cx.moveTo(x + (a + q) * r, y + b * r); cx.arc(x + a * r, y + b * r, q * r, 0, TAU); } cx.fillStyle = '#A9AEBC'; }
-    else if (kind === 'megaphone') { cx.moveTo(x - r * 0.8, y - r * 0.3); cx.lineTo(x + r * 0.7, y - r * 0.85); cx.lineTo(x + r * 0.7, y + r * 0.55); cx.lineTo(x - r * 0.8, y + r * 0.2); cx.closePath(); cx.fillStyle = RED; eyeX = r * 0.22; }
-    else if (kind === 'flag') { cx.moveTo(x - r * 0.6, y + r); cx.lineTo(x - r * 0.6, y - r); cx.lineTo(x + r * 0.8, y - r * 0.6); cx.lineTo(x - r * 0.6, y - r * 0.1); cx.fillStyle = '#8E5A9E'; eyeY = y - r * 0.55; eyeX = r * 0.16; }
-    else if (kind === 'stopwatch') { cx.moveTo(x + r * 0.8, y + r * 0.1); cx.arc(x, y + r * 0.1, r * 0.8, 0, TAU); cx.rect(x - r * 0.15, y - r * 0.95, r * 0.3, r * 0.2); cx.fillStyle = '#fff'; }
-    else if (kind === 'calendar') { cx.rect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 1.6); cx.fillStyle = '#fff'; eyeY = y + r * 0.15; }
-    else if (kind === 'angry') { cx.moveTo(x + r * 0.9, y - r * 0.1); cx.ellipse(x, y - r * 0.1, r * 0.9, r * 0.65, 0, 0, TAU); cx.moveTo(x - r * 0.35, y + r * 0.45); cx.lineTo(x - r * 0.55, y + r * 0.95); cx.lineTo(x, y + r * 0.5); cx.fillStyle = '#F3B3A8'; }
-    else if (kind === 'copier') { cx.rect(x - r * 0.9, y - r * 0.5, r * 1.8, r * 1.2); cx.rect(x - r * 0.7, y - r * 0.8, r * 1.4, r * 0.3); cx.fillStyle = CONC; eyeY = y; }
-    else { cx.rect(x - r * 0.6, y - r, r * 1.2, r * 2); cx.moveTo(x - r * 0.6, y - r * 0.33); cx.lineTo(x + r * 0.6, y - r * 0.33); cx.moveTo(x - r * 0.6, y + r * 0.33); cx.lineTo(x + r * 0.6, y + r * 0.33); cx.fillStyle = CONC; eyeY = y - r * 0.66; eyeX = r * 0.22; } // cabinet
-    cx.fill(); cx.stroke();
-    if (kind === 'die') { cx.fillStyle = INK; for (const [a, b] of [[-0.45, 0.45], [0.45, 0.45], [0, 0.45]]) { cx.beginPath(); cx.arc(x + a * r, y + b * r, r * 0.1, 0, TAU); cx.fill(); } }
-    if (kind === 'calendar') { cx.fillStyle = RED; cx.fillRect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 0.4); cx.strokeRect(x - r * 0.75, y - r * 0.8, r * 1.5, r * 0.4); }
-    if (kind === 'stopwatch') { cx.beginPath(); const a = t * 4; cx.moveTo(x, y + r * 0.1); cx.lineTo(x + Math.cos(a) * r * 0.6, y + r * 0.1 + Math.sin(a) * r * 0.6); cx.stroke(); }
-    if (kind === 'angry') { cx.fillStyle = INK; cx.font = `800 ${Math.round(r * 0.55)}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('#%!', x, y + r * 0.12); eyeY = y - r * 0.35; }
-    // eyes and cross brows
-    cx.fillStyle = INK; for (const d of [-1, 1]) { cx.beginPath(); cx.arc(x + d * eyeX, eyeY, Math.max(1, r * 0.09), 0, TAU); cx.fill(); }
-    cx.beginPath(); for (const d of [-1, 1]) { cx.moveTo(x + d * eyeX * 1.6, eyeY - r * 0.26); cx.lineTo(x + d * eyeX * 0.4, eyeY - r * 0.14); } cx.stroke();
-  }
-  function drawLoggers() {
-    const look = foes().look || 'memo', small = SMALL[look], lw = Math.max(0.8, 0.75 * S);
-    const live = [], dead = [];
-    for (const e of G.loggers) (e.dead ? dead : live).push(e);
-    const bob = (e) => (e.state === 'walk' ? Math.abs(Math.sin(e.walk)) * 0.18 : 0); // a hop as they go
-    const shake = (e) => (e.state !== 'walk' ? Math.sin(e.walk * 3) * 0.12 : 0); // shaking as they chew on your kit / LT
-    // the fallen: faded, sinking
-    cx.globalAlpha = 0.3; cx.fillStyle = SMALL_FILL[look]; cx.strokeStyle = INK; cx.lineWidth = lw; cx.beginPath();
-    for (const e of dead) { if (e.type === 'harvester') continue; const f = clamp(e.deadT / 0.4, 0, 1); small(sx(e.u, e.v), sy(e.u, e.v), e.d.h * S * (1 - f * 0.35)); }
-    cx.fill(); cx.stroke(); cx.globalAlpha = 1;
-    // the bosses
-    for (const e of G.loggers) if (e.type === 'harvester') drawHarvester(e);
-    // the swarm, in one go, then their eyes
-    cx.fillStyle = SMALL_FILL[look]; cx.strokeStyle = INK; cx.lineWidth = lw; cx.lineJoin = 'round'; cx.beginPath();
-    for (const e of live) if (e.type === 'intern') { const h = e.d.h * S * 1.3; small(sx(e.u, e.v) + shake(e) * h, sy(e.u, e.v) - bob(e) * h, h); }
-    cx.fill(); cx.stroke();
-    cx.fillStyle = INK; cx.beginPath();
-    for (const e of live) if (e.type === 'intern') { const h = e.d.h * S * 1.3, x = sx(e.u, e.v) + shake(e) * h, y = sy(e.u, e.v) - bob(e) * h - 0.62 * h, r = Math.max(0.7, 0.07 * h); for (const d of [-1, 1]) { cx.moveTo(x + d * 0.14 * h + r, y); cx.arc(x + d * 0.14 * h, y, r, 0, TAU); } }
-    cx.fill();
-    // the sign-carriers
-    for (const e of live) if (e.type === 'doug') { const h = e.d.h * S; e.kind = e.kind || bigKind(look, e.label || ''); drawBig(e.kind, sx(e.u, e.v) + shake(e) * h, sy(e.u, e.v) - bob(e) * h - h * 0.95, h * 0.95, G.t + e.walk); }
-    // their signs: a placard held up over the head, naming the obstacle (Dougs and machines)
-    cx.font = `700 ${Math.round(Math.max(9, 7 * S))}px 'Shantell Sans', sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    for (const e of G.loggers) {
-      if (e.dead || !e.label) continue;
-      // over the creature's head now (a big one's top is 1.2 h up, the boss's 2 r = 26 px up)
-      const x = sx(e.u, e.v), y = sy(e.u, e.v), top = e.type === 'harvester' ? 35 * S : e.d.h * S * 2;
-      const tw = cx.measureText(e.label).width + 8, th = Math.max(12, 9 * S), py = y - top - 6 * S - th;
-      cx.strokeStyle = INK; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y - top); cx.lineTo(x, py + th); cx.stroke(); // the stick
-      cx.fillStyle = '#fff'; cx.strokeStyle = e.type === 'harvester' ? RED : INK; cx.lineWidth = 1.2;
-      cx.beginPath(); cx.rect(x - tw / 2, py, tw, th); cx.fill(); cx.stroke();
-      cx.fillStyle = INK; cx.fillText(e.label, x, py + th / 2 + 0.5);
-    }
-  }
-  // the sign: whose HQ the obstacles come from. (v45) top left, where it can be read; on a phone the score covered it at
-  // the right, and the left had only a leftover sign from the logging days
-  function drawFoeSign() {
-    cx.font = `600 ${Math.max(7, 6 * S)}px 'Shantell Sans', sans-serif`;
-    const label = foes().sign, x = sx(14), y = sy(0, 38), bw = Math.max(52 * S, cx.measureText(label).width + 10), bh = 13 * S;
-    cx.fillStyle = '#fff'; cx.strokeStyle = INK; cx.lineWidth = 1.2;
-    cx.beginPath(); cx.rect(x, y - bh / 2, bw, bh); cx.fill(); cx.stroke();
-    cx.fillStyle = INK; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(label, x + bw / 2, y);
-  }
-  function drawHarvester(e) { // the lesson's giant one, with its health bar
-    const x = sx(e.u, e.v), y = sy(e.u, e.v), r = 15 * S;
-    cx.save(); if (e.dead) cx.globalAlpha = clamp(1 - e.deadT / 2, 0, 1) * 0.6;
-    drawBig(BOSS[foes().look] || 'copier', x + (e.state !== 'walk' ? Math.sin(G.t * 20) * S : 0), y - r, r, G.t);
-    if (!e.dead) { cx.fillStyle = RED; cx.fillRect(x - 10 * S, y - r * 2 - 5 * S, 20 * S * (e.hp / e.d.hp), 2 * S); }
-    cx.restore();
-  }
-
   function drawFx() {
     for (const f of G.fx) {
       const x = sx(f.u, f.v), y = sy(f.u, f.v), k = f.t / f.life;
       if (f.kind === 'ring') { cx.strokeStyle = f.col; cx.globalAlpha = 1 - k; cx.lineWidth = Math.max(1, 2 * S * (1 - k)); cx.beginPath(); cx.arc(x, y, f.r * S * (0.4 + k * 0.8), 0, TAU); cx.stroke(); }
-      else if (f.kind === 'pop') { cx.strokeStyle = INK; cx.globalAlpha = 1 - k; cx.lineWidth = 1; cx.beginPath(); for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.6; cx.moveTo(x + Math.cos(a) * 2 * S, y - 4 * S + Math.sin(a) * 2 * S); cx.lineTo(x + Math.cos(a) * (3 + k * 3) * S, y - 4 * S + Math.sin(a) * (3 + k * 3) * S); } cx.stroke(); }
-      else if (f.kind === 'wave') { // a hit flying up its lane from the log
-        const h = clamp(k * 1.6, 0, 1), t = clamp(k * 1.6 - 0.45, 0, 1), U = (q) => f.u + (f.u1 - f.u) * q, V = (q) => f.v + (f.v1 - f.v) * q;
-        cx.globalAlpha = 1 - k * 0.6; cx.strokeStyle = f.col; cx.lineWidth = 3 * S; cx.lineCap = 'round';
-        cx.beginPath(); cx.moveTo(sx(U(t), V(t)), sy(U(t), V(t))); cx.lineTo(sx(U(h), V(h)), sy(U(h), V(h))); cx.stroke();
-      }
       else if (f.kind === 'crack') { // the pad flashes, a shock ring, the crate's planks fly
         const lw = LANE_W(), N = G.logs, fl = N > 1 ? f.lane / (N - 1) : 0.5, inset = 4 + fl * 6;
         const [rx, ry, rw, rh] = wrect(f.lane * lw + inset, LOG_TOP() + fl * 12, (f.lane + 1) * lw - inset, LOG_BOT() - fl * 4);
@@ -1598,14 +1091,13 @@
           cx.beginPath(); for (let j = 0; j < 8; j++) { const q = j * Math.PI / 4 + k * 3, rr = j % 2 ? r * 0.38 : r; cx.lineTo(px + Math.cos(q) * rr, py + Math.sin(q) * rr); } cx.closePath(); cx.fill(); cx.stroke();
         }
       }
-      else if (f.kind === 'leaves') { cx.fillStyle = '#B9A77C'; cx.globalAlpha = 1 - k; cx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.7; const r = (2 + k * 8) * S; cx.moveTo(x + Math.cos(a) * r + 1.4 * S, y - 3 * S + Math.sin(a) * r + k * 6 * S); cx.arc(x + Math.cos(a) * r, y - 3 * S + Math.sin(a) * r + k * 6 * S, 1.4 * S, 0, TAU); } cx.fill(); }
     }
     cx.globalAlpha = 1;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     for (const w of G.words) {
       const k = w.t / 0.7; const x = sx(w.u, w.v), y = sy(w.u, w.v) - 14 - k * 16;
-      const big = w.pop ? (w.s === 'PERFECT' || w.s === 'HESCO!' ? 19 : 16) * (1 + 0.45 * Math.max(0, 1 - k * 6)) : 0; // starts big, settles
-      cx.globalAlpha = 1 - k * k; cx.font = `800 ${Math.round(big || (w.s === 'HESCO!' ? 17 : 13))}px 'Shantell Sans', sans-serif`;
+      const big = w.pop ? (w.s === 'PERFECT' ? 19 : 16) * (1 + 0.45 * Math.max(0, 1 - k * 6)) : 0; // starts big, settles
+      cx.globalAlpha = 1 - k * k; cx.font = `800 ${Math.round(big || 13)}px 'Shantell Sans', sans-serif`;
       cx.lineWidth = 3; cx.strokeStyle = PAPER; cx.strokeText(w.s, x, y); cx.fillStyle = w.col === GOLD ? '#B07A00' : w.col; cx.fillText(w.s, x, y);
     }
     cx.globalAlpha = 1;
@@ -1623,7 +1115,7 @@
   // main guy"): a strip right above the pads, so every hit shows it at the edge of sight. Green, then gold under
   // half, red under a quarter (pulsing on the beat); a hit takes a bite out of it in white first, then it slides down.
   function drawHealth(bp) {
-    const f = clamp(G.tree.hp / G.tree.max, 0, 1);
+    const f = clamp(G.hp / 100, 0, 1);
     G.hpShown = G.hpShown == null ? f : Math.max(f, G.hpShown - 0.004);
     const x0 = sx(6, 0), x1 = sx(WU - 6, 0), y = sy(0, LOG_TOP()) - 13, h = Math.max(5, 4 * S), w = x1 - x0;
     cx.fillStyle = 'rgba(35,38,77,0.12)'; rrect(x0, y, w, h, h / 2); cx.fill();
@@ -1636,7 +1128,7 @@
   }
   // 2. THE EDGES GLOW RED when the LT is under half, stronger as it drops, and beating with the song under a quarter
   function drawDanger(bp) {
-    const f = clamp(G.tree.hp / G.tree.max, 0, 1); if (f >= 0.5 || G.state === 'over') return;
+    const f = clamp(G.hp / 100, 0, 1); if (f >= 0.5 || G.state === 'over') return;
     const k = (0.5 - f) / 0.5, a = 0.18 + k * 0.32 + (f < 0.25 ? bp * 0.2 : 0);
     const g = cx.createRadialGradient(W / 2, seenH / 2, Math.min(W, seenH) * 0.35, W / 2, seenH / 2, Math.hypot(W, seenH) / 2);
     g.addColorStop(0, 'rgba(216,64,48,0)'); g.addColorStop(1, `rgba(216,64,48,${a.toFixed(3)})`);
@@ -1644,7 +1136,7 @@
   }
   // 3. the song goes muffled as the LT gets hurt (lesson songs: their player has the filter): clear above half
   function muffleStep() {
-    const f = clamp(G.tree.hp / G.tree.max, 0, 1);
+    const f = clamp(G.hp / 100, 0, 1);
     try { if (M.muffle) M.muffle(G.state === 'over' ? 0 : clamp((0.5 - f) / 0.4, 0, 1) * 0.85); } catch (e) { /* fine */ }
   }
   // BRIGHTER (2026-12-10; the user: "really refine the graphics and make them brighter"): each pad has its own bright
@@ -1727,7 +1219,7 @@
   }
   // the acorns: they fall at a steady speed down their lane (steady, so how far up one is tells you how long until it
   // lands). Easier to see (the user: "it needs to be a little easier to see the incoming notes"): solid from the top
-  // (they used to start faint), bigger, a pale halo so they stand out over the crowd, a soft beam down the lane once
+  // (they used to start faint), bigger, a pale halo so they stand out over the LT, a soft beam down the lane once
   // one is close, and a bar joining two that land together.
   // (v44) the bought canopy patterns, painted inside the canopy: x -1..1, y 0 (hem) up to -0.8
   function chutePattern(id) {
@@ -1850,7 +1342,7 @@
   // ---- UI ----
   let bannerEnd = 0, soloBannerUntil = 0; // on clock(), so a pause holds a banner up
   function banner(h, sub, solo) {
-    // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
+    // a solo's banner holds the stage for 2.5 s: other banners wait their turn (2026-12-10)
     if (!solo && clock() < soloBannerUntil) return false;
     if (!solo && G && G.intro && songT() < G.intro.first + 0.8) return false; // the song's intro and count-in own the stage
     if (!solo && G && G.shout) return false; // a star-drop show owns the stage
@@ -1912,23 +1404,23 @@
     $('sr-streak').textContent = G.streak; $('sr-mult').textContent = '×' + COMBO().toFixed(1); $('sr-acc').textContent = acc + '%'; $('sr-best').textContent = G.best;
     $('side-r').classList.toggle('hot', (G.heat || 0) > 0.6);
   }
-  let lastTreeHp = -1;
-  function treeUi() {
-    const hp = Math.max(0, Math.round((G.tree.hp / G.tree.max) * 100)); if (hp === lastTreeHp) return; lastTreeHp = hp;
-    $('tree-fill').style.width = hp + '%'; $('hud-tree').classList.toggle('low', hp < 30);
+  let lastHp = -1;
+  function hpUi() {
+    const hp = Math.max(0, Math.round(G.hp)); if (hp === lastHp) return; lastHp = hp;
+    $('lt-fill').style.width = hp + '%'; $('hud-lt').classList.toggle('low', hp < 30);
   }
 
   // ---- loop and input ----
   let last = performance.now(), stale = false; // stale: the picture must be drawn again even though the game is paused
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!paused) { if (window.FOREST_BOT) bot(); update(dt); rollScore(dt); sidesUi(); if (bannerEnd && clock() > bannerEnd) { bannerEnd = 0; $('banner').classList.add('hidden'); } }
+    if (!paused) { if (window.FOREST_BOT) bot(); if (G) update(dt); else LT.step(dt, false, Math.floor(now / 600)); rollScore(dt); sidesUi(); if (bannerEnd && clock() > bannerEnd) { bannerEnd = 0; $('banner').classList.add('hidden'); } }
     if (!paused || stale) { stale = false; render(); } // paused: the picture stays as it is
     requestAnimationFrame(frame);
   }
   // PAUSE (2026-12-08; the user: "Need a pause button and... it keeps playing even when I switch out of the browser").
   // Everything stops: the song's clock (RigMusic / ForestRec hold) and the audio itself (MM.Audio.hold suspends it,
-  // and keeps the phone-audio health check from waking it under the pause screen), so the acorns, the loggers and the
+  // and keeps the phone-audio health check from waking it under the pause screen), so the crates, the LT and the
   // music wait together and carry on exactly where they were. Leaving the page or the window pauses too; coming back
   // waits for Resume (a tap, which phones need to start sound again).
   const canPause = () => !!G && G.state !== 'over' && !paused && $('title').classList.contains('hidden');
@@ -1938,7 +1430,7 @@
     pausedAt = performance.now(); paused = true; stale = true; soundButtons();
     try { M.hold(true); } catch (e) { /* no music */ }
     try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
-    $('paused-p').textContent = why || 'The airdrop, the crowd and the song all wait for you.';
+    $('paused-p').textContent = why || 'The airdrop, the song and your LT all wait for you.';
     $('paused').classList.remove('hidden');
   }
   function letGo() {
@@ -2065,7 +1557,7 @@
     }
     for (const id of ['title', 'over', 'results', 'grove']) $(id).classList.add('hidden');
     try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
-    lastTreeHp = -1; newGame();
+    lastHp = -1; newGame();
   }
   cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } tap(ev.clientX, ev.clientY, ev.pointerId); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (ev) => release(ev.pointerId));
@@ -2135,5 +1627,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT, release };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER: LT.ROSTER, ltSay, RT, VT, release };
 })();

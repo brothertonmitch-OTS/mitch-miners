@@ -2,10 +2,9 @@
 // upgrades" from a list of ways to add progression, skill and replayability). Everything is kept on this device
 // (localStorage 'forest_progress'); there are no accounts.
 //
-//  - RANKS: every day-and-night gets a rank from how well its acorns were hit (on the beat counts most), plus a
+//  - RANKS: every song gets a rank from how well its crates were hit (on the beat counts most), plus a
 //    Full Combo (no misses) and All Perfect badge.
-//  - RECORDS, per song: the furthest night cleared, the best run score, the longest streak, and the best rank on each
-//    level (Beginner to Expert), shown under the song choice.
+//  - RECORDS, per lesson: the best score, the longest streak, and the best rank on each level, shown under the lesson.
 //  - SEEDS, earned every song by its rank (and by lesson-check answers), buy LOOKS in the shop.
 //  - LOOKS ONLY (v44, 2026-12-13; the user: "upgrades would be cosmetic only ... remove upgrades that make it easier").
 //    Nothing in here may change how hard the game is. The five old upgrades (thick skin, head start, extra HESCO,
@@ -67,17 +66,17 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode: this run only */ } }
   const better = (a, b) => !b || RANKS.indexOf(a) < RANKS.indexOf(b);
-  const recFor = (song) => (load().rec[song] = load().rec[song] || { night: 0, score: 0, streak: 0, ranks: {}, fc: {} });
+  const recFor = (song) => (load().rec[song] = load().rec[song] || { score: 0, streak: 0, ranks: {}, fc: {} });
 
-  // the rank for one day and night: s = { p, g, q, m } counts of perfect, good, quick and missed acorns
+  // the rank for one song: s = { p, g, q, m } counts of perfect, good, quick and missed crates
   function rank(s) {
     const n = s.p + s.g + s.q + s.m;
     const acc = n ? (s.p * WORTH.p + s.g * WORTH.g + s.q * WORTH.q) / n : 0;
     const letter = (CUT.find(([a]) => acc >= a) || [0, 'D'])[1];
     return { letter, acc, fc: n > 0 && s.m === 0, ap: n > 0 && s.p === n };
   }
-  // a night was cleared: rank it, pay its seeds, keep any record. Returns what to show.
-  function finishNight(song, level, night, s) {
+  // a song was finished: rank it, pay its seeds, keep any record. Returns what to show.
+  function finishPlay(song, level, s) {
     load();
     const r = rank(s), rec = recFor(song);
     const seeds = SEEDS[r.letter] + (r.fc ? 2 : 0) + (r.ap ? 2 : 0);
@@ -85,7 +84,6 @@
     const newRank = better(r.letter, rec.ranks[level]);
     if (newRank) rec.ranks[level] = r.letter;
     if (r.fc && !rec.fc[level]) rec.fc[level] = r.ap ? 'AP' : 'FC'; else if (r.ap) rec.fc[level] = 'AP';
-    if (night > rec.night) rec.night = night;
     save();
     return { ...r, seeds, newRank: newRank && LEVEL_NAMES[level] };
   }
@@ -124,7 +122,7 @@
   // the records line for a song, under the song choice
   function recordsHtml(song) {
     const rec = load().rec[song];
-    if (!rec || (!rec.night && !rec.score)) return '<div class="recs"><small>No records on this lesson yet</small></div>';
+    if (!rec || !rec.score) return '<div class="recs"><small>No records on this lesson yet</small></div>';
     const chips = Object.entries(LEVEL_NAMES).map(([i, name]) => {
       const r = rec.ranks[i], fc = rec.fc[i];
       return `<i class="${r ? 'r' + r : 'none'}" title="${name}">${name}<b>${r || '–'}</b>${fc ? `<em>${fc}</em>` : ''}</i>`;
@@ -142,5 +140,5 @@
   }
 
   function addSeeds(n) { load(); st.seeds += n; save(); }
-  window.ForestProgress = { songRec, songDone, songScore, addSeeds, load, rank, finishNight, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
+  window.ForestProgress = { songRec, songDone, songScore, addSeeds, load, rank, finishPlay, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
 })();

@@ -12,10 +12,10 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 #paused p { text-align: center; }
 .p-row { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
 .card .p-row button.ghost { margin: 0; padding: 7px 14px; font-size: 14px; white-space: nowrap; min-width: 118px; }
-#hud-tree { display: flex; align-items: center; gap: 6px; }
-#hud-tree i { display: block; width: 70px; height: 8px; border: 1.5px solid #23264D; border-radius: 5px; overflow: hidden; }
-#hud-tree b { display: block; height: 100%; width: 100%; background: #3F7A3A; transition: width 0.25s; }
-#hud-tree.low b { background: #D9483B; }
+#hud-lt { display: flex; align-items: center; gap: 6px; }
+#hud-lt i { display: block; width: 70px; height: 8px; border: 1.5px solid #23264D; border-radius: 5px; overflow: hidden; }
+#hud-lt b { display: block; height: 100%; width: 100%; background: #3F7A3A; transition: width 0.25s; }
+#hud-lt.low b { background: #D9483B; }
 
 /* the banner: ink lettering on a strip of paper tape, slightly askew */
 #banner { position: fixed; top: 30%; left: 50%; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 92vw; padding: 6px 18px 7px; text-align: center; font-weight: 800; font-size: 30px; pointer-events: none;
