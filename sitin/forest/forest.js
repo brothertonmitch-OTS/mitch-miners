@@ -16,7 +16,7 @@
   // M is whichever player the song choice uses: the main game's (the medley of tunes) or the recording player
   // (forest/record.js: the user's own songs). Both answer the same questions, so the rest of the game doesn't care.
   const MUSIC = window.RigMusic, REC = window.ForestRec;
-  const PG = window.ForestProgress; // ranks, records, seeds, upgrades and tree looks (forest/progress.js)
+  const PG = window.ForestProgress; // ranks, records, seeds and the looks they buy (forest/progress.js)
   let M = MUSIC;
   let syncOffset = 0;
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
@@ -25,9 +25,14 @@
   // placed by that clock, stuttered and jumped. Now the game runs on the frame clock (performance.now) tied to the
   // audio clock by an offset that only eases toward it, never steps back, and snaps only on a real break (start,
   // pause, a seek: off by more than 0.25 s). Taps are judged on the same clock, so what you see is what counts.
+  // TIMING SET BY HAND (v44, for Bluetooth headphones, which play everything a beat-fraction late and often don't tell
+  // the browser): handOffset is in the song clock itself, so the crates, the lyrics and the judging all move together.
+  // The learned syncOffset above still rides on top of it and only judges.
+  let handOffset = 0;
+  try { handOffset = clamp((+localStorage.getItem('forest_timing') || 0) / 1000, -0.2, 0.5); } catch (e) { /* none */ }
   let smo = null;
   function songClock() {
-    const raw = M.now() - M.latency(), p = performance.now() / 1000, want = raw - p;
+    const raw = M.now() - M.latency() - handOffset, p = performance.now() / 1000, want = raw - p;
     if (!smo || Math.abs(want - smo.off) > 0.25) { smo = { off: want, last: raw }; return raw; }
     smo.off += (want - smo.off) * 0.04;
     const v = Math.max(smo.last, smo.off + p); smo.last = v; return v;
@@ -52,7 +57,7 @@
   const TYPES = {
     intern: { hp: 1, speed: 32, chop: 1, saw: 0.22, h: 7 },
     doug: { hp: 8, speed: 15, chop: 3, saw: 1, h: 9.5 },
-    harvester: { hp: 60, speed: 8, chop: 99, saw: 5, h: 14 }
+    harvester: { hp: 60, speed: 8, chop: 99, saw: 2.5, h: 14 }
   };
   const SAP = { range: [0, 34, 42, 52], shots: [0, 1, 1, 2], hp: [0, 4, 6, 9] };
   const SHRUB_HP = [0, 10, 16, 24];
@@ -136,11 +141,6 @@
   let G = null;
   const ORIGIN = () => ({ u: WU / 2, v: WV - 116 }); // the tree, above the row of logs (was WV - 62)
   const FRONT = () => YARD + (ORIGIN().v - YARD) * 0.55; // circles land only below this line
-  // START AT ANY NIGHT (the user: "I can only start in wave 1 so it is hard to have to play through each time"): the
-  // title and game-over cards have a row of night buttons. Starting later skips the earlier days and nights, and you
-  // first place one drummer for each night skipped, so you aren't empty-handed against a big wave.
-  const MAX_START = 8;
-  let startAt = 1;
   // (the night picker is gone: one long level per song, just Beginner or Expert; the user, 2026-12-09)
   // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
@@ -212,13 +212,12 @@
     try { (isRec() ? MUSIC : REC).stop('external'); } catch (e) { /* fine */ }
     try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
     M = isRec() ? REC : MUSIC;
-    const treeMax = 100 * (1 + 0.15 * PG.up('roots')); // Deep roots
     G = {
-      state: 'play', wave: 0, t: 0, tree: { hp: treeMax, max: treeMax, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
+      state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
       lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
       towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [], holds: [],
-      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, windUsed: false, card: false, playId: isRec() ? playId() : ''
+      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
@@ -228,14 +227,7 @@
     G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
     G.gold = goldPlan(); G.shout = null;
     scoreUi();
-    const extra = PG.up('band'); // Head start: drummers to place before the first day
-    if (startAt <= 1 && !extra) { startDay(); return; }
-    G.logs = Math.min(LOGS_MAX, G.logs + Math.floor((startAt - 1) / 2)); // and a log for every two nights skipped
-    G.wave = startAt - 1; G.state = 'build'; G.toPlace = startAt - 1 + extra; G.buildT = 0;
-    $('hud-wave').textContent = startAt > 1 ? `Night ${startAt}` : 'Day 1';
-    if (startAt > 1) banner(`Starting at night ${startAt}`, `place ${G.toPlace} drummer${G.toPlace > 1 ? 's' : ''} to catch up`);
-    else banner('Head start', `place ${extra} drummer${extra > 1 ? 's' : ''} before the day begins`);
-    promptUi();
+    startDay();
   }
   // one day and night's acorns, for its rank: perfect, good, quick, missed, and its longest streak
   const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
@@ -246,9 +238,6 @@
       row.onclick = (ev) => {
         const lv = ev.target.dataset && ev.target.dataset.lv;
         if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); songButtons(); return; } // (the rank badges are per level)
-        const n = +(ev.target.dataset && ev.target.dataset.n); if (!n) return;
-        startAt = n; try { localStorage.setItem('forest_start', String(n)); } catch (e) { /* fine */ }
-        startButtons();
       };
     }
   }
@@ -304,7 +293,7 @@
     // steeper late, like the levels: the first nights should feel easy)
     // (then 40 + 50n + 14n²; from 2026-12-07 bigger early and flatter late: with more acorns and combo power the early
     // nights were too easy, and night 8 (1336 people) beat a player on a 215 streak)
-    let left = 60 + n * 80 + n * n * 6, t = 1.5; // 146, 244, 354, 476, 610, 756, 914, 1084...
+    let left = (60 + n * 80 + n * n * 6) * LV().crowd, t = 1.5; // 146, 244, 354, 476, 610, 756, 914, 1084...
     const gap = Math.max(0.25, 1.0 - n * 0.11);
     while (left > 0) { // groups walk in together from one spot
       const g = Math.min(left, Math.floor(rand(8, 14 + n * 3)));
@@ -385,11 +374,11 @@
   //   (eighth, sixteenth, sixteenth: the "faster notes" the user asked for). Hard every other beat, Expert every beat.
   // Doubles cut again, to one every four bars (Hard) or two (Expert).
   const LEVELS = [
-    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0 },
-    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0 },
-    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0 },
-    { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8 },
-    { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5 }
+    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0, crowd: 1, dmg: 0.7, miss: 0 },
+    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0, crowd: 1, dmg: 1, miss: 0 },
+    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0, crowd: 1, dmg: 1, miss: 0 },
+    { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8, crowd: 1, dmg: 1, miss: 0 },
+    { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5, crowd: 1, dmg: 0.3, miss: 0.5 }
   ];
   // JUST BEGINNER AND EXPERT (2026-12-09; the user: "just beginner and expert levels. expert should be difficult").
   // The level no longer climbs with the days: you pick one on the title card and it holds for the whole game.
@@ -399,6 +388,11 @@
   // EXPERT GAP 0.2 s (2026-12-09; the user: the new What is War? song "is too fast for tapping"). Three Truths is
   // 100 bpm, the only lesson song slow enough that 16ths (0.15 s) passed the 0.15 gap, so it alone threw double-taps.
   // 0.2 keeps every eighth on all the lesson songs (0.236 s and up) and drops the 16ths.
+  // FAIR WITH NO UPGRADES (v44, 2026-12-13; the user: upgrades are cosmetic only, and yes, a very accurate player should
+  // finish Expert). crowd: how many come. dmg: how fast the ones at the LT wear it down. miss: LT health (of 100) lost per
+  // missed crate. Before this a machine that slipped through decided the run by luck (95% accuracy did no better than 85%).
+  // The warm-up medley on Beginner takes half (slow tunes, few crates: it was beating 70% players every time).
+  // Measured over all 19 lesson songs by simulated players; the numbers are in NOTES.md under v44.
   const LEVEL_PICKS = [{ id: 'beginner', i: 0 }, { id: 'expert', i: 4 }];
   let levelPick = 'beginner';
   try { levelPick = localStorage.getItem('forest_level') === 'expert' ? 'expert' : 'beginner'; } catch (e) { /* none */ }
@@ -501,6 +495,7 @@
   // anywhere: the test bots then won every night with the tree untouched, and the logs didn't matter.)
   function targetFor(lane) {
     const o = ORIGIN(), lu = laneU(lane), reach = LANE_W() * 0.75; let best = null;
+    for (const e of G.loggers) if (!e.dead && e.type === 'harvester' && e.state === 'saw') return e; // a machine at the LT: every hit goes to it (v44)
     for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
     return best && o.v - best.v > -40 ? best : null;
   }
@@ -731,7 +726,7 @@
     G.kick[lane] = perfect ? 1.6 : 1.1;
     buzz();
     // a plant already there grows a step; otherwise a new one (the oldest gives way when the forest is full)
-    const oak = G.streak % (PG.up('lucky') ? 6 : 8) === 0; // Lucky acorns: every 6
+    const oak = G.streak % 8 === 0;
     const lvl = oak ? 3 : perfect ? 2 : 1;
     const on = G.plants.find((p) => (p.u - tu) ** 2 + (p.v - tv) ** 2 < 100);
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
@@ -779,17 +774,17 @@
     for (const e of G.loggers) if (!e.dead) { const du = e.u - WU / 2, dv = e.v - ORIGIN().v, d = Math.hypot(du, dv) || 1; hurt(e, 99, du / d, dv / d); }
     G.kick = G.kick.map(() => 1.6); buzz();
   }
-  // a miss or a let-go: the streak ends (Steady hands: halved); a big one drops off the middle of the field
+  // a miss or a let-go: the streak ends; a big one drops off the middle of the field
   function breakStreak() {
     if (!G.streak) return;
     if (G.streak >= 10) G.comboBreak = { n: G.streak, t: 0 };
-    G.streak = PG.up('steady') ? Math.floor(G.streak / 2) : 0; streakUi();
+    G.streak = 0; streakUi();
   }
   // THE STAGE REACTS (2026-12-10; the user picked it): a streak warms the whole stage (a gold glow rising from the
   // pads, sparks, the LT dancing on the beat), each milestone gets a big call-out, and a miss greys it out for a moment
   // and makes the LT wobble. Looks only: no rule changes.
   const STREAK_MARKS = [10, 25, 50, 75, 100];
-  const MARK_LINES = ['Is this what teamwork feels like?', 'Write this down for my OPR.', 'I am choosing to believe this was my plan.', 'Somebody tell my flight commander.', 'Okay. Okay okay okay.', 'I have never been this hydrated.'];
+  const MARK_LINES = ['Is this what teamwork feels like?', 'Write this down for my OPB.', 'I am choosing to believe this was my plan.', 'Somebody tell my flight commander.', 'Okay. Okay okay okay.', 'I have never been this hydrated.'];
   function streakMark() {
     const o = ORIGIN(), big = G.streak >= 50;
     G.mark = { n: G.streak, t: 0 };
@@ -850,7 +845,7 @@
       const d = Math.hypot(du, dv) || 1;
       // quick taps knock over the two nearest, perfect ones three, an oak ten (times the level's power; fewer since the
       // logs: a hit up a lane always finds the front of the crowd there)
-      if (downs < Math.round((big ? 10 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2, du / d, dv / d); }
+      if (downs < Math.round((big ? 10 : perfect ? 3 : 2) * pw)) { downs++; hurt(e, e.type === 'intern' ? 1 : 2 * COMBO(), du / d, dv / d); }
       e.kx += (du / d) * (perfect ? 60 : 40); e.kv += (dv / d) * (perfect ? 60 : 40);
       if (e.state === 'chop') e.state = 'walk';
     });
@@ -931,7 +926,7 @@
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
       if (n.shown) {
-        n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
+        n.missed = true; G.lvMiss++; G.lv.m++; G.tree.hp = Math.max(0, G.tree.hp - LV().miss); G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
         G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         breakStreak();
@@ -968,7 +963,7 @@
       // knock-back
       if (e.kx || e.kv) { e.u += e.kx * dt; e.v += e.kv * dt; e.kx *= Math.pow(0.02, dt); e.kv *= Math.pow(0.02, dt); if (Math.abs(e.kx) + Math.abs(e.kv) < 2) { e.kx = 0; e.kv = 0; } }
       e.u = clamp(e.u, 2, WU - 2);
-      if (e.state === 'saw') { G.tree.hp -= d.saw * dt; G.tree.hitT = 0.15; e.walk += dt * 10; continue; }
+      if (e.state === 'saw') { G.tree.hp -= d.saw * LV().dmg * (isRec() || EXPERT() ? 1 : 0.5) * dt; G.tree.hitT = 0.15; e.walk += dt * 10; continue; }
       if (e.state === 'chop') {
         const p = e.target;
         if (!p || p.hp <= 0 || !G.plants.includes(p)) { e.state = 'walk'; e.target = null; }
@@ -1005,7 +1000,7 @@
     G.tree.hitT = Math.max(0, G.tree.hitT - dt);
     ltStep(dt); muffleStep();
     if (G.tree.hp <= 0 && G.state !== 'over') {
-      if (PG.up('wind') && !G.windUsed) secondWind(); else gameOver();
+      gameOver();
     }
     treeUi();
   }
@@ -1016,17 +1011,6 @@
   function fell(p) {
     const i = G.plants.indexOf(p); if (i >= 0) G.plants.splice(i, 1);
     G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
-  }
-  // SECOND WIND (an upgrade): once a game the tree springs back to 40% and everyone round it is thrown back
-  function secondWind() {
-    G.windUsed = true; G.tree.hp = G.tree.max * 0.4;
-    const o = ORIGIN();
-    for (const e of G.loggers) if (!e.dead) {
-      const du = e.u - o.u, dv = e.v - o.v, d = Math.hypot(du, dv) || 1;
-      if (d < 90) { if (e.state === 'saw' || e.state === 'chop') e.state = 'walk'; e.kx += (du / d) * 140; e.kv += (dv / d) * 140; }
-    }
-    G.fx.push({ kind: 'ring', u: o.u, v: o.v - 20, t: 0, life: 0.7, r: 90, col: GOLD });
-    banner('Second wind!', 'your LT gets back up');
   }
   function gameOver() {
     G.state = 'over'; G.tree.hp = 0; promptUi();
@@ -1538,7 +1522,7 @@
       kit: (k) => { // a hard hat and a blueprint roll
         cx.fillStyle = GOLD; cx.beginPath(); cx.arc(0, -84 * k, 10 * k, Math.PI, TAU); cx.closePath(); cx.fill(); cx.stroke();
         cx.fillStyle = '#9FC3E6'; cx.save(); cx.translate(22 * k, -50 * k); cx.rotate(-0.6); cx.fillRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.strokeRect(-3 * k, -11 * k, 6 * k, 22 * k); cx.restore(); } },
-    { id: 'cyber', job: 'Cyber', afsc: '17X', lines: ['Have you tried pulling your CAC out and back in?', 'My password is Password1. Was. Was!', "It's a feature, not a vulnerability.", 'I am in. In what, unclear.'],
+    { id: 'cyber', job: 'Cyber', afsc: '17S', lines: ['Have you tried pulling your CAC out and back in?', 'My password is Password1. Was. Was!', "It's a feature, not a vulnerability.", 'I am in. In what, unclear.'],
       kit: (k) => { // a laptop
         cx.fillStyle = '#B9BDB0'; cx.save(); cx.translate(22 * k, -46 * k); cx.fillRect(-9 * k, -1 * k, 18 * k, 3 * k); cx.strokeRect(-9 * k, -1 * k, 18 * k, 3 * k);
         cx.fillStyle = '#9FC3E6'; cx.fillRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.strokeRect(-8 * k, -13 * k, 16 * k, 12 * k); cx.restore(); } },
@@ -1574,6 +1558,23 @@
     if (G.state === 'play') { L.next -= dt; if (L.next <= 0) { ltSay(); L.next = rand(18, 30); } }
     if (!L.hurtSaid && G.tree.hp < G.tree.max / 3) { L.hurtSaid = true; ltSay(LT_HURT[Math.floor(Math.random() * LT_HURT.length)]); }
   }
+  // (v44) the hat the player bought. On top of a job's own hat (the beret, the hard hat) it just sits higher.
+  function drawHat(k, job) {
+    const hat = PG.look('hat'); if (hat === 'none') return;
+    cx.save(); cx.translate(0, (job === 'ce' ? -94 : job === 'sf' ? -90 : -85) * k); cx.scale(k, k); cx.lineWidth = 1.4; cx.strokeStyle = INK;
+    const shape = (fill, d) => { const q = new Path2D(d); cx.fillStyle = fill; cx.fill(q); cx.stroke(q); };
+    if (hat === 'patrol') {
+      shape('#A9AE86', 'M-9 1 L-8.5 -7 Q0 -9.5 8.5 -7 L9 1 Q0 -1.5 -9 1 Z'); shape('#8C9269', 'M-9 1 Q0 -1.5 9 1 Q10 4 8 4.5 Q0 1.5 -8 4.5 Q-10 4 -9 1 Z');
+      cx.fillStyle = '#7A6A4C'; for (const [a, b, c] of [[-5, -5, 2], [1, -3.4, 2.4], [5.5, -5.4, 1.5]]) { cx.beginPath(); cx.ellipse(a, b, c, c * 0.55, 0.3, 0, TAU); cx.fill(); }
+    } else if (hat === 'flight') {
+      shape('#35457F', 'M-10 1 Q-7 -9 3 -10 Q9 -7 10 1 Q0 -2 -10 1 Z'); cx.strokeStyle = '#DDE2EC'; cx.beginPath(); cx.moveTo(-8, -2.6); cx.quadraticCurveTo(0, -5, 8.6, -2.6); cx.stroke();
+    } else if (hat === 'cowboy') {
+      shape('#A8713F', 'M-7 -1 Q-8 -12 -3 -12 Q0 -9.5 3 -12 Q8 -12 7 -1 Z'); shape('#A8713F', 'M-17 -4 Q-9 2 0 0 Q9 2 17 -4 Q12 5 0 4 Q-12 5 -17 -4 Z'); cx.fillStyle = '#5E3C1E'; cx.fillRect(-6.8, -3.4, 13.6, 2.4);
+    } else if (hat === 'crown') {
+      shape(GOLD, 'M-9 1 L-10 -11 L-4.5 -5.5 L0 -13 L4.5 -5.5 L10 -11 L9 1 Q0 -1.5 -9 1 Z'); cx.fillStyle = RED; for (const a of [-5, 0, 5]) { cx.beginPath(); cx.arc(a, -2.4, 1.1, 0, TAU); cx.fill(); }
+    }
+    cx.restore();
+  }
   function drawTree() {
     const who = G && G.lt ? G.lt.who : titleLT;
     const o = ORIGIN(); const x = sx(o.u, o.v), y = sy(o.u, o.v); const k = S * 1.05;
@@ -1599,7 +1600,7 @@
     if (who.id !== 'pilot') { cx.fillStyle = INK; for (const ex of [-3, 3]) { cx.beginPath(); cx.arc(ex * k, -80 * k, 1.1 * k, 0, TAU); cx.fill(); } }
     // a gold bar on the chest: a second lieutenant
     cx.fillStyle = GOLD; cx.fillRect(-6 * k, -63 * k, 5 * k, 2 * k); cx.strokeRect(-6 * k, -63 * k, 5 * k, 2 * k);
-    cx.lineWidth = Math.max(1.2, 1.3 * k); who.kit(k);
+    cx.lineWidth = Math.max(1.2, 1.3 * k); who.kit(k); drawHat(k, who.id);
     cx.restore();
     // its job, small, under its feet
     cx.fillStyle = 'rgba(35,38,77,0.6)'; cx.textAlign = 'center'; cx.textBaseline = 'top';
@@ -1808,14 +1809,16 @@
   // BRIGHTER (2026-12-10; the user: "really refine the graphics and make them brighter"): each pad has its own bright
   // colour, like a rhythm game's lanes, and its lane is a faint stripe of it all the way up the field
   const LANE_COLS = { 3: ['#5FC8B8', '#FFC24A', '#FF8F7A'], 4: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A'], 5: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A', '#7FCB6E'] };
-  const laneCol = (k) => (LANE_COLS[G.logs] || LANE_COLS[5])[k] || '#D9D6CC';
+  // (v44) bought looks: the pads' colours, one per pad from the left
+  const PAD_COLS = { ocean: ['#63C7D6', '#6C9ADB', '#A6E0D0', '#4FB0B6', '#8FB4EE'], desert: ['#E3B066', '#C8714A', '#EBD9A0', '#9BA567', '#D69A86'], berry: ['#CF86C0', '#9C8BDC', '#EBA6C0', '#BC6CA6', '#CDB0EA'] };
+  const laneCol = (k) => (PAD_COLS[PG.look('pads')] || [])[k] || (LANE_COLS[G.logs] || LANE_COLS[5])[k] || '#D9D6CC';
   const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
   // v38 (2026-12-10, the user: nothing that could look like "AI slop"): the lanes are pencil-hatched in their colour
   // instead of smooth digital gradients: diagonal strokes, a little uneven, thickest near the pads and thinning out up
   // the field. Drawn once per screen size onto its own canvas.
   const laneLayer = { key: '', c: null };
   function drawLanes() {
-    const lw = LANE_W(), key = [W, H, G.logs, S.toFixed(3)].join('|');
+    const lw = LANE_W(), key = [W, H, G.logs, S.toFixed(3), PG.look('pads')].join('|');
     if (laneLayer.key !== key) {
       const c = laneLayer.c || document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; g.clearRect(0, 0, W, H);
       let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -1885,7 +1888,17 @@
   // lands). Easier to see (the user: "it needs to be a little easier to see the incoming notes"): solid from the top
   // (they used to start faint), bigger, a pale halo so they stand out over the crowd, a soft beam down the lane once
   // one is close, and a bar joining two that land together.
+  // (v44) the bought canopy patterns, painted inside the canopy: x -1..1, y 0 (hem) up to -0.8
+  function chutePattern(id) {
+    if (id === 'stripes') { cx.fillStyle = '#6FA3DA'; for (const a of [-1, -0.2, 0.6]) cx.fillRect(a, -1, 0.4, 1.2); }
+    else if (id === 'check') { cx.fillStyle = '#4A4F73'; for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) cx.fillRect(-1 + i * 0.25, -1 + j * 0.25, 0.25, 0.25); }
+    else if (id === 'camo') {
+      cx.fillStyle = '#B5BD8E'; cx.fillRect(-1, -1, 2, 1.2);
+      for (const [c, a, b, q, w] of [['#7E8C5A', -0.55, -0.3, 0.34, 0.16], ['#8A7350', 0.05, -0.55, 0.32, 0.13], ['#7E8C5A', 0.55, -0.22, 0.3, 0.15], ['#8A7350', -0.1, -0.1, 0.28, 0.1]]) { cx.fillStyle = c; cx.beginPath(); cx.ellipse(a, b, q, w, -0.25, 0, TAU); cx.fill(); }
+    }
+  }
   function drawCrates() {
+    const chute = PG.look('chute');
     const rt = VT(), lead = LEAD(), fall = FALL(), top = TOP_V(), land = LOG_V();
     const posV = (n) => top + (land - top) * clamp(1 - (n.at - rt) / fall, 0, 1);
     const up = G.notes.filter((n) => n.shown && !n.done);
@@ -1941,10 +1954,16 @@
       cx.moveTo(-cr * 0.35 + sway, cy); cx.lineTo(-cw * 0.3, -chh * 0.9); cx.moveTo(cr * 0.35 + sway, cy); cx.lineTo(cw * 0.3, -chh * 0.9);
       cx.stroke();
       cx.lineWidth = 1.8; cx.fillStyle = n.gold ? (live ? '#F2675A' : '#E08C80') : live ? '#FFFFFF' : '#F1EEE2';
-      cx.beginPath(); cx.moveTo(-cr + sway, cy); // the canopy: a dome with a scalloped hem
-      cx.bezierCurveTo(-cr + sway, cy - cr * 1.05, cr + sway, cy - cr * 1.05, cr + sway, cy);
-      for (let i = 3; i >= 1; i--) { const xa = sway + cr - (2 * cr * (4 - i)) / 3, xb = xa + (2 * cr) / 3; cx.quadraticCurveTo((xa + xb) / 2, cy - cr * 0.18, xa, cy); }
-      cx.closePath(); cx.fill(); cx.stroke();
+      const dome = () => { // the canopy: a dome with a scalloped hem
+        cx.beginPath(); cx.moveTo(-cr + sway, cy); cx.bezierCurveTo(-cr + sway, cy - cr * 1.05, cr + sway, cy - cr * 1.05, cr + sway, cy);
+        for (let i = 3; i >= 1; i--) { const xa = sway + cr - (2 * cr * (4 - i)) / 3, xb = xa + (2 * cr) / 3; cx.quadraticCurveTo((xa + xb) / 2, cy - cr * 0.18, xa, cy); }
+        cx.closePath();
+      };
+      dome(); cx.fill();
+      if (!n.gold && chute !== 'plain') { // a bought pattern (v44); never on a star crate, whose red canopy means something
+        cx.save(); cx.clip(); cx.translate(sway, cy); cx.scale(cr, cr); if (!live) cx.globalAlpha *= 0.55; chutePattern(chute); cx.restore(); dome();
+      }
+      cx.stroke();
       cx.beginPath(); cx.moveTo(-cr * 0.33 + sway, cy); cx.quadraticCurveTo(-cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78);
       cx.moveTo(cr * 0.33 + sway, cy); cx.quadraticCurveTo(cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78); cx.stroke(); // its panels
       cx.fillStyle = n.swipe ? (live ? VEST : '#D9A07A') : live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live (a swipe crate: orange)
@@ -1974,14 +1993,23 @@
     const k = t / 0.5, x = W * (1.15 - 1.3 * k), y = sy(WU / 2, TOP_V()) + 34 + Math.sin(k * 6) * 2; // just under the HUD
     const s = Math.max(1, S * 1.25);
     cx.save(); cx.translate(x, y); cx.scale(s, s);
-    cx.fillStyle = '#B9BDB0'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
+    const paint = PG.look('plane'); // (v44)
+    cx.fillStyle = paint === 'vip' ? '#FFFFFF' : '#B9BDB0'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
     cx.beginPath(); // the body, nose left, tail up on the right
     cx.moveTo(-34, 2); cx.quadraticCurveTo(-36, -6, -26, -7); cx.lineTo(22, -7); cx.lineTo(34, -20); cx.lineTo(40, -20);
     cx.lineTo(38, -4); cx.quadraticCurveTo(36, 5, 24, 5); cx.lineTo(-28, 6); cx.quadraticCurveTo(-34, 6, -34, 2); cx.closePath();
     cx.fill(); cx.stroke();
+    if (paint === 'vip') { // blue below, a blue tail
+      cx.fillStyle = '#6FA3DA'; cx.beginPath(); cx.moveTo(-34, 2); cx.lineTo(37, 1); cx.quadraticCurveTo(34, 5, 24, 5); cx.lineTo(-28, 6); cx.quadraticCurveTo(-34, 6, -34, 2); cx.closePath(); cx.fill(); cx.stroke();
+      cx.beginPath(); cx.moveTo(26, -11.5); cx.lineTo(34, -20); cx.lineTo(40, -20); cx.lineTo(39, -11.5); cx.closePath(); cx.fill(); cx.stroke(); cx.fillStyle = '#FFFFFF';
+    } else if (paint === 'shark') { // teeth and an eye on the nose
+      cx.fillStyle = RED; cx.beginPath(); cx.moveTo(-35, 1); cx.quadraticCurveTo(-26, 2, -19, -1); cx.quadraticCurveTo(-21, 6, -29, 6); cx.quadraticCurveTo(-34, 6, -35, 1); cx.closePath(); cx.fill(); cx.stroke();
+      cx.fillStyle = '#FFFFFF'; cx.beginPath(); for (const a of [-32, -28, -24]) { cx.moveTo(a - 1.8, 1.2); cx.lineTo(a, 4.2); cx.lineTo(a + 1.8, 0.8); } cx.fill();
+      cx.beginPath(); cx.arc(-28, -3.4, 1.9, 0, TAU); cx.fill(); cx.stroke(); cx.fillStyle = INK; cx.beginPath(); cx.arc(-28.4, -3.2, 0.8, 0, TAU); cx.fill(); cx.fillStyle = '#B9BDB0';
+    }
     cx.beginPath(); cx.moveTo(-8, -3); cx.lineTo(14, -3); cx.lineTo(10, 12); cx.lineTo(-4, 12); cx.closePath(); cx.fill(); cx.stroke(); // the near wing
     cx.fillStyle = INK; for (const ex of [-6, 8]) { cx.beginPath(); cx.ellipse(ex, -2, 2.6, 2, 0, 0, TAU); cx.fill(); } // engines
-    cx.fillStyle = PAPER; for (let i = 0; i < 4; i++) { cx.beginPath(); cx.arc(-20 + i * 7, -2, 1.3, 0, TAU); cx.fill(); } // windows
+    cx.fillStyle = PAPER; for (let i = paint === 'shark' ? 1 : 0; i < 4; i++) { cx.beginPath(); cx.arc(-20 + i * 7, -2, 1.3, 0, TAU); cx.fill(); } // windows
     cx.restore();
   }
 
@@ -2098,23 +2126,64 @@
     $('score').innerHTML = ''; $('streak').classList.remove('on'); $('banner').classList.add('hidden'); promptUi();
     startButtons(); songButtons(); groveButtons();
   }
-  // THE GROVE: spend seeds on upgrades, pick the tree's look (forest/progress.js keeps them)
+  // THE SHOP (was the grove; v44, the user: upgrades are cosmetic only): seeds buy looks (forest/progress.js keeps them)
   function groveButtons() {
-    for (const b of document.querySelectorAll('.btn-grove')) b.innerHTML = `The grove · ${PG.fmt(PG.seeds())} ${ACORN}`;
+    for (const b of document.querySelectorAll('.btn-grove')) b.innerHTML = `Shop · ${PG.fmt(PG.seeds())} ${ACORN}`;
   }
   function openGrove(from) {
     $('grove').dataset.from = from;
-    $('grove-body').innerHTML = PG.groveHtml();
+    $('grove-body').innerHTML = PG.groveHtml(); PG.refundSeen();
     $(from).classList.add('hidden'); $('grove').classList.remove('hidden');
   }
   $('grove-body').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.buy && PG.buy(b.dataset.buy)) { try { window.MM.Audio.SFX.pickup(); } catch (e) { /* no audio */ } }
-    if (b.dataset.look) PG.pickLook(b.dataset.look);
+    if (b.dataset.wear) PG.wear(b.dataset.wear);
     $('grove-body').innerHTML = PG.groveHtml();
   };
   $('btn-grove-done').onclick = () => { $('grove').classList.add('hidden'); $($('grove').dataset.from || 'title').classList.remove('hidden'); groveButtons(); };
   for (const b of document.querySelectorAll('.btn-grove')) b.onclick = () => openGrove(b.closest('.screen').id);
+  // THE TIMING CARD (v44): tap along with a plain click track, ears only (nothing on screen moves with it), and the
+  // middle of your taps says how late the sound reaches you. Nudge it by hand too. Moves handOffset, above.
+  const TAPS = 12; let tapsIn = null;
+  const keepTiming = (sec) => {
+    handOffset = clamp(Math.round(sec * 100) / 100, -0.2, 0.5); smo = null;
+    syncOffset = 0; syncLog.length = 0; // what it had learned was about the old setting
+    try { localStorage.setItem('forest_timing', String(Math.round(handOffset * 1000))); localStorage.removeItem('sitin_sync'); } catch (e) { /* fine */ }
+    timingUi();
+  };
+  function timingUi(say) {
+    const ms = Math.round(handOffset * 1000);
+    $('tm-ms').textContent = ms ? `${ms > 0 ? '+' : '−'}${Math.abs(ms)} ms` : '0 ms';
+    $('tm-dots').innerHTML = Array.from({ length: TAPS }, (_, i) => `<i class="${tapsIn && i < tapsIn.length ? 'on' : ''}"></i>`).join('');
+    if (say) $('tm-say').textContent = say;
+  }
+  function openTiming() {
+    try { window.MM.Audio.setMusicMode('external'); window.MM.Audio.unlock(); } catch (e) { /* no audio */ }
+    $('title').classList.add('hidden'); $('timing').classList.remove('hidden'); tapsIn = [];
+    let on = true; try { on = window.MM.Audio.isMusicEnabled(); MUSIC.start('calib'); } catch (e) { /* no audio */ }
+    timingUi(on ? 'Tap the pad on every click you hear.' : 'Turn the sound on to hear the clicks.');
+  }
+  function closeTiming() {
+    if (!tapsIn) return;
+    tapsIn = null; try { MUSIC.stop('external'); } catch (e) { /* fine */ }
+    $('timing').classList.add('hidden'); $('title').classList.remove('hidden');
+  }
+  function timingTap(ev) {
+    if (!tapsIn) return; ev.preventDefault();
+    const bl = MUSIC.beatLen(), t = MUSIC.now() - MUSIC.latency() - clamp((performance.now() - ev.timeStamp) / 1000, 0, 0.2);
+    let d = MUSIC.phaseAt(t) * bl; if (d > 0.45) d -= bl; // up to 0.45 s late reads as late (headphones); past that, an early tap
+    tapsIn.push(d); const pad = $('tm-pad'); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit');
+    if (tapsIn.length < TAPS) { timingUi(); return; }
+    const use = tapsIn.slice(3).sort((a, b) => a - b); tapsIn = []; // the first three are for finding the beat
+    if (use[use.length - 2] - use[1] > 0.16) { timingUi('Those were uneven. Try once more.'); return; }
+    keepTiming(use[Math.floor(use.length / 2)]); timingUi('Set. Play a song and see how it feels.');
+  }
+  $('tm-pad').addEventListener('pointerdown', timingTap);
+  addEventListener('keydown', (ev) => { if (!tapsIn) return; if (ev.key === 'Escape') closeTiming(); else if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat && !(ev.target.closest && ev.target.closest('button:not(#tm-pad)'))) timingTap(ev); });
+  $('tm-less').onclick = () => { keepTiming(handOffset - 0.01); }; $('tm-more').onclick = () => { keepTiming(handOffset + 0.01); };
+  $('tm-reset').onclick = () => { tapsIn = []; keepTiming(0); timingUi('Back to automatic.'); };
+  $('tm-done').onclick = closeTiming; $('btn-timing').onclick = openTiming;
   // away from the page (phone locked, another app): pause a game in play; on any other screen (game over, results,
   // the title) still silence everything, and let it back when you return
   let awayHeld = false;
@@ -2136,7 +2205,7 @@
       if (btn) btn.textContent = 'Loading the song…';
       REC.load(playId()).then((ok) => {
         starting = false; if (btn) btn.textContent = label;
-        if ($('title').classList.contains('hidden') && $('over').classList.contains('hidden')) return; // off in the grove by now
+        if ($('title').classList.contains('hidden') && $('over').classList.contains('hidden')) return; // off in the shop by now
         if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead, and say why
         start();
         if (!ok) setTimeout(() => banner("Your song didn't load", `${REC.why() || 'no connection?'} · playing the tunes you know`), 2400);

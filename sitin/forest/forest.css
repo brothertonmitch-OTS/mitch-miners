@@ -69,23 +69,33 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .recs i b { display: block; width: 26px; height: 22px; line-height: 22px; border: 1.5px solid #23264D; border-radius: 8px 4px 8px 4px; font-size: 14px; background: #fff; }
 .recs i.none b { opacity: 0.35; }
 .recs i em { font-style: normal; font-size: 9px; font-weight: 800; color: #B07A00; }
-/* the grove */
-#grove .seeds { text-align: center; font-weight: 800; font-size: 18px; margin: 6px 0 10px; }
-.ups { display: flex; flex-direction: column; gap: 8px; text-align: left; }
-.up { display: flex; align-items: center; gap: 10px; justify-content: space-between; border-bottom: 1px dashed rgba(35, 38, 77, 0.2); padding-bottom: 7px; }
-.up b { font-size: 15px; }
-.up small { display: block; font-size: 12px; opacity: 0.8; }
-.up small.next { color: #3F7A3A; opacity: 1; }
-.card .up button { margin: 0; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
-.card .up button:disabled { opacity: 0.4; cursor: default; }
-.up .done { font-weight: 800; font-size: 13px; color: #3F7A3A; }
-#grove h2 { font-size: 17px; margin: 14px 0 6px; }
-.looks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.card .looks button { margin: 0; padding: 4px 10px; font-size: 13px; font-weight: 600; background: #fff; border-width: 1.5px; display: flex; flex-direction: column; align-items: center; min-width: 74px; }
-.card .looks button.on { background: #FFC24A; font-weight: 800; }
-.card .looks button:disabled { opacity: 0.55; cursor: default; }
-.looks button i { display: block; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #23264D; margin-bottom: 2px; }
-.looks button small { font-size: 9px; font-weight: 600; max-width: 80px; line-height: 1.1; }
+/* the shop (v44): looks only */
+#grove .card { width: min(400px, 100%); box-sizing: border-box; }
+#grove .seeds { text-align: center; font-weight: 800; font-size: 18px; margin: 6px 0 4px; }
+#grove .refund { text-align: center; font-size: 14px; font-weight: 600; margin: 4px 0 8px; padding: 6px 10px; background: #FFF8E4; border: 1.5px dashed rgba(35, 38, 77, 0.35); border-radius: 10px 4px 10px 4px; }
+#grove h2 { font-size: 15px; margin: 12px 0 5px; text-align: left; }
+.wares { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wares.n5 { grid-template-columns: repeat(5, 1fr); }
+.card .wares button { margin: 0; padding: 6px 2px 5px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; background: #fff; border-width: 1.5px; box-shadow: none; font-size: 12px; line-height: 1.15; }
+.wares button > svg:first-child { width: 48px; height: 36px; display: block; }
+.wares button b { font-weight: 600; min-height: 28px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.wares button small { font-size: 12px; font-weight: 800; margin-top: auto; }
+.card .wares button.have small { color: #3F7A3A; }
+.card .wares button.on { background: #FFC24A; }
+.card .wares button:disabled { opacity: 1; cursor: default; color: rgba(35, 38, 77, 0.6); background: #F6F4EA; border-style: dashed; }
+/* the timing card (v44) */
+#timing .card { width: min(340px, 100%); box-sizing: border-box; text-align: center; }
+#timing p { text-align: center; margin: 8px 0; }
+#timing #tm-pad { display: block; width: 150px; height: 110px; margin: 10px auto 12px; font-size: 22px; background: #5FC8B8; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#timing #tm-pad.hit { animation: bump 0.12s ease-out; }
+#tm-dots { display: flex; justify-content: center; gap: 4px; }
+#tm-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #23264D; background: #fff; }
+#tm-dots i.on { background: #FFC24A; }
+#tm-say { font-weight: 800; min-height: 1.4em; margin: 8px 0; }
+.tm-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 4px 0 8px; }
+.card .tm-row button { margin: 0; width: 48px; height: 44px; padding: 0; font-size: 22px; }
+.tm-row span { min-width: 92px; font-variant-numeric: tabular-nums; }
+.tm-row b { display: block; font-size: 20px; } .tm-row small { font-size: 12px; opacity: 0.75; }
 
 /* the title card: three short lines instead of paragraphs (2026-12-09, the user: "way too many words") */
 .card ul.how { list-style: none; padding: 0; margin: 12px 0 6px; text-align: left; }
@@ -216,7 +226,7 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #score { visib
 .card .starts .seg button.lvl.on { background: #FFC24A; }
 .tcard #btn-go { width: 100%; margin-top: 10px; }
 .tcard .tc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.tcard .tc-row .btn-grove { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
+.tcard .tc-row .btn-grove, .tcard .tc-row #btn-timing { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
 .tcard .tc-row .keys { margin: 0; font-size: 11px; text-align: right; }
 @media (hover: none) { .tcard .tc-row .keys { display: none; } .tcard .tc-row { justify-content: center; } }
 #over .card .songs, #over .card .starts { margin-top: 10px; }

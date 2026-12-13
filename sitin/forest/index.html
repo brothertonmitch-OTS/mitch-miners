@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@400;600;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="forest.css?v=43" />
+  <link rel="stylesheet" href="forest.css?v=44" />
 </head>
 <body>
   <canvas id="c"></canvas>
@@ -43,7 +43,7 @@
       <div class="tc-foot">
         <div class="starts"></div>
         <button id="btn-go">Start</button>
-        <div class="tc-row"><button class="btn-grove ghost">The grove</button><div class="keys">Keys: F · Space · J or arrows</div></div>
+        <div class="tc-row"><button class="btn-grove ghost">Shop</button><button id="btn-timing" class="ghost">Timing</button><div class="keys">Keys: F · Space · J or arrows</div></div>
       </div>
     </div>
   </div>
@@ -77,10 +77,22 @@
   </div>
   <div id="grove" class="screen hidden">
     <div class="card">
-      <h1>The grove</h1>
-      <div class="sub">upgrades that last from game to game</div>
+      <h1>Shop</h1>
+      <div class="sub">just for looks</div>
       <div id="grove-body"></div>
       <button id="btn-grove-done">Done</button>
+    </div>
+  </div>
+  <div id="timing" class="screen hidden">
+    <div class="card">
+      <h1>Timing</h1>
+      <p class="tm-why">Bluetooth headphones play sound late. This lines the crates up with what you hear.</p>
+      <button id="tm-pad" aria-label="Tap on every click">Tap</button>
+      <div id="tm-dots"></div>
+      <p id="tm-say" aria-live="polite"></p>
+      <div class="tm-row"><button id="tm-less" class="ghost" aria-label="Crates earlier">−</button><span><b id="tm-ms">0 ms</b><small>sound delay</small></span><button id="tm-more" class="ghost" aria-label="Crates later">+</button></div>
+      <button id="tm-done">Done</button>
+      <button id="tm-reset" class="ghost">Reset</button>
     </div>
   </div>
   <div id="over" class="screen hidden">
@@ -90,34 +102,34 @@
       <div class="songs"></div>
       <div class="starts"></div>
       <button id="btn-again">Again</button>
-      <button class="btn-grove ghost">The grove</button>
+      <button class="btn-grove ghost">Shop</button>
       <a class="back" href="#" id="btn-title">Title screen</a>
     </div>
   </div>
-  <script src="../js/audio.js?v=43"></script>
-  <script src="../rig/music.js?v=43"></script>
-  <script src="songs/teambuilding.js?v=43"></script>
-  <script src="songs/herrclausewitz.js?v=43"></script>
-  <script src="songs/instruments.js?v=43"></script>
-  <script src="songs/knowyourwindow.js?v=43"></script>
-  <script src="songs/phasebyphase.js?v=43"></script>
-  <script src="songs/threetruths.js?v=43"></script>
-  <script src="songs/dimedrop.js?v=43"></script>
-  <script src="songs/afforgenhustle.js?v=43"></script>
-  <script src="songs/clashofwills.js?v=43"></script>
-  <script src="songs/fivecore.js?v=43"></script>
-  <script src="songs/sevensteps.js?v=43"></script>
-  <script src="songs/dimesquad.js?v=43"></script>
-  <script src="songs/stompthecycle.js?v=43"></script>
-  <script src="songs/pickitup.js?v=43"></script>
-  <script src="songs/clausewitzrap.js?v=43"></script>
-  <script src="songs/globalreach.js?v=43"></script>
-  <script src="songs/duelingcoas.js?v=43"></script>
-  <script src="songs/dimeadozen.js?v=43"></script>
-  <script src="songs/slapthebass.js?v=43"></script>
-  <script src="record.js?v=43"></script>
-  <script src="progress.js?v=43"></script>
-  <script src="lessoncheck.js?v=43"></script>
-  <script src="forest.js?v=43"></script>
+  <script src="../js/audio.js?v=44"></script>
+  <script src="../rig/music.js?v=44"></script>
+  <script src="songs/teambuilding.js?v=44"></script>
+  <script src="songs/herrclausewitz.js?v=44"></script>
+  <script src="songs/instruments.js?v=44"></script>
+  <script src="songs/knowyourwindow.js?v=44"></script>
+  <script src="songs/phasebyphase.js?v=44"></script>
+  <script src="songs/threetruths.js?v=44"></script>
+  <script src="songs/dimedrop.js?v=44"></script>
+  <script src="songs/afforgenhustle.js?v=44"></script>
+  <script src="songs/clashofwills.js?v=44"></script>
+  <script src="songs/fivecore.js?v=44"></script>
+  <script src="songs/sevensteps.js?v=44"></script>
+  <script src="songs/dimesquad.js?v=44"></script>
+  <script src="songs/stompthecycle.js?v=44"></script>
+  <script src="songs/pickitup.js?v=44"></script>
+  <script src="songs/clausewitzrap.js?v=44"></script>
+  <script src="songs/globalreach.js?v=44"></script>
+  <script src="songs/duelingcoas.js?v=44"></script>
+  <script src="songs/dimeadozen.js?v=44"></script>
+  <script src="songs/slapthebass.js?v=44"></script>
+  <script src="record.js?v=44"></script>
+  <script src="progress.js?v=44"></script>
+  <script src="lessoncheck.js?v=44"></script>
+  <script src="forest.js?v=44"></script>
 </body>
 </html>
