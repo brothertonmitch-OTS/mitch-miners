@@ -14,7 +14,7 @@
   'use strict';
   const ACORN = '<svg class="acorn" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 8 C3 14 6 17 8 17 C10 17 13 14 13 8 Z" fill="#C98A4B" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 8.2 C2 4.5 5 3.2 8 3.2 C11 3.2 14 4.5 14.2 8.2 Z" fill="#7A5230" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.2 C8 2 8.6 1.2 9.6 0.9" fill="none" stroke="#23264D" stroke-width="1.4" stroke-linecap="round"/></svg>'; // the seed, inked (2026-12-10; was the chestnut emoji)
   const KEY = 'forest_progress';
-  const LEVEL_NAMES = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'];
+  const LEVEL_NAMES = { 0: 'Beginner', 4: 'Expert' }; // keyed as saved records are (three levels between them are gone)
   const RANKS = 'SABCD';
   // what each acorn is worth towards the rank: on the beat counts most, a quick tap still counts
   const WORTH = { p: 1, g: 0.85, q: 0.6 };
@@ -85,9 +85,9 @@
     const newRank = better(r.letter, rec.ranks[level]);
     if (newRank) rec.ranks[level] = r.letter;
     if (r.fc && !rec.fc[level]) rec.fc[level] = r.ap ? 'AP' : 'FC'; else if (r.ap) rec.fc[level] = 'AP';
-    const newNight = night > rec.night; if (newNight) rec.night = night;
+    if (night > rec.night) rec.night = night;
     save();
-    return { ...r, seeds, newRank: newRank && LEVEL_NAMES[level], newNight };
+    return { ...r, seeds, newRank: newRank && LEVEL_NAMES[level] };
   }
   // the run is over: keep its score and streak if they are records
   function finishRun(song, score, streak) {
@@ -108,6 +108,8 @@
     if (ap) r.fc[level] = 'AP'; else if (fc && !r.fc[level]) r.fc[level] = 'FC';
     save(); return out;
   }
+  // a score on its own: the lesson check's points added on, or a run that was lost (v45)
+  function songScore(id, score) { load(); const r = (st.songs[id] = st.songs[id] || { ranks: {}, fc: {}, score: 0 }); if (score > r.score) { r.score = score; save(); } }
   // what the player has on, by kind; worn again from the first item if it was never bought
   const look = (kind) => { const id = load().wear[kind]; return id && st.own[`${kind}:${id}`] ? id : SHOP.find((g) => g.kind === kind).items[0].id; };
   function buy(key) { // buying it puts it on
@@ -123,8 +125,7 @@
   function recordsHtml(song) {
     const rec = load().rec[song];
     if (!rec || (!rec.night && !rec.score)) return '<div class="recs"><small>No records on this lesson yet</small></div>';
-    // only the two levels the game offers (Beginner 0, Expert 4; 2026-12-10)
-    const chips = LEVEL_NAMES.map((name, i) => [name, i]).filter(([, i]) => i === 0 || i === 4).map(([name, i]) => {
+    const chips = Object.entries(LEVEL_NAMES).map(([i, name]) => {
       const r = rec.ranks[i], fc = rec.fc[i];
       return `<i class="${r ? 'r' + r : 'none'}" title="${name}">${name}<b>${r || '–'}</b>${fc ? `<em>${fc}</em>` : ''}</i>`;
     }).join('');
@@ -141,5 +142,5 @@
   }
 
   function addSeeds(n) { load(); st.seeds += n; save(); }
-  window.ForestProgress = { songRec, songDone, addSeeds, load, rank, finishNight, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
+  window.ForestProgress = { songRec, songDone, songScore, addSeeds, load, rank, finishNight, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
 })();

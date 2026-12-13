@@ -1,8 +1,9 @@
-// Tree's Company: forest test (2026-12-04). A zoomed-out map: the tree stands at the edge (bottom on a phone held
-// upright, left on a wide screen), the logging company walks in from the far side, and every tap on the beat plants
-// something where you tap. Only the songs and the beat clock come from the main game (js/audio.js, rig/music.js).
+// Tree's Company (2026-12-04, an OTS teaching game since 2026-12-09). Crates drop down the lanes in time with a lesson's
+// song; tap a pad as its crate lands. Every hit builds defences and knocks back the lesson's obstacles, who come for
+// the giant LT. The lesson songs play through forest/record.js, the warm-up tunes through rig/music.js (the main
+// game's player). Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
 //
-// World coordinates: u runs across the map (0..WU), v runs from the logging company (0) to the tree (WV).
+// World coordinates: u runs across the map (0..WU), v runs down it, from the obstacles' side (0) to the pads (WV).
 (function () {
   'use strict';
   const ACORN = '<svg class="acorn" viewBox="0 0 16 18" aria-hidden="true"><path d="M3 8 C3 14 6 17 8 17 C10 17 13 14 13 8 Z" fill="#C98A4B" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M1.8 8.2 C2 4.5 5 3.2 8 3.2 C11 3.2 14 4.5 14.2 8.2 Z" fill="#7A5230" stroke="#23264D" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 3.2 C8 2 8.6 1.2 9.6 0.9" fill="none" stroke="#23264D" stroke-width="1.4" stroke-linecap="round"/></svg>'; // the seed, inked (2026-12-10; was the chestnut emoji)
@@ -31,7 +32,12 @@
   let handOffset = 0;
   try { handOffset = clamp((+localStorage.getItem('forest_timing') || 0) / 1000, -0.2, 0.5); } catch (e) { /* none */ }
   let smo = null;
+  // PAUSED (v45): the song clock and the clock the scenery runs on (the plane, the star-drop show, banners) both stand
+  // still. Before, the crates crept on a little under the pause card and the plane flew on.
+  let paused = false, pausedAt = 0, pausedFor = 0;
+  const clock = () => (paused ? pausedAt : performance.now()) - pausedFor; // ms, less any time spent paused
   function songClock() {
+    if (paused && smo) return smo.last;
     const raw = M.now() - M.latency() - handOffset, p = performance.now() / 1000, want = raw - p;
     if (!smo || Math.abs(want - smo.off) > 0.25) { smo = { off: want, last: raw }; return raw; }
     smo.off += (want - smo.off) * 0.04;
@@ -60,11 +66,10 @@
     harvester: { hp: 60, speed: 8, chop: 99, saw: 2.5, h: 14 }
   };
   const SAP = { range: [0, 34, 42, 52], shots: [0, 1, 1, 2], hp: [0, 4, 6, 9] };
-  const SHRUB_HP = [0, 10, 16, 24];
 
   // ---- screen ----
   const cv = $('c'); const cx = cv.getContext('2d');
-  let W = 0, H = 0, dpr = 1, S = 1, land = false, WU = 360, WV = 640, offA = 0, offL = 0;
+  let W = 0, H = 0, seenH = 0, dpr = 1, S = 1, WU = 360, WV = 640, offA = 0, offL = 0; // seenH: the part above Safari's toolbar
   let paper = null;
   // STEADY LAYOUT (2026-12-09; the user: "on mobile the place where the user hits the notes keeps skipping up the
   // screen"). On iPhone Safari a tap near the bottom brings the toolbar back, the page gets shorter, a resize fires and
@@ -86,7 +91,7 @@
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
     const small = TOUCH ? tall('svh') : 0, big = small ? tall('lvh') : 0;
-    if (small) H = Math.max(H, big);
+    seenH = small || H; if (small) H = Math.max(H, big);
     // v42 (2026-12-11; the user: "the glitch where the screen goes up and down"): on a phone the pads sat on the very
     // bottom edge, and a tap there makes iPhone Safari pop its toolbar out and back, shoving the whole page. Touch
     // screens keep a strip clear under the pads (bigger in Safari than full screen from the Home Screen).
@@ -98,16 +103,13 @@
     // UPRIGHT EVERYWHERE (2026-12-07): on a wide screen the map used to turn sideways (tree on the left), which stacked
     // the logs down the left edge, so the keys ran top to bottom. Now it stands upright in the middle of the screen,
     // logs along the bottom as on a phone, and the keys run left to right like the logs (the user picked this).
-    land = false;
-    const across = land ? layH : W, along = land ? W : layH;
-    WU = 360; S = across / WU; WV = clamp(along / S, 560, 820); S = Math.min(across / WU, along / WV);
-    offA = (across - WU * S) / 2; offL = (along - WV * S) / 2;
-    makePaper();
+    WU = 360; S = W / WU; WV = clamp(layH / S, 560, 820); S = Math.min(W / WU, layH / WV);
+    offA = (W - WU * S) / 2; offL = (layH - WV * S) / 2;
+    makePaper(); stale = true;
     if (typeof sidesLayout === 'function' && G) sidesLayout();
   }
-  function sx(u, v) { return land ? offL + (WV - v) * S : offA + u * S; }
-  function sy(u, v) { return land ? offA + u * S : offL + v * S; }
-  function toWorld(x, y) { return land ? { u: (y - offA) / S, v: WV - (x - offL) / S } : { u: (x - offA) / S, v: (y - offL) / S }; }
+  const sx = (u) => offA + u * S; // (called with (u, v), like sy)
+  const sy = (u, v) => offL + v * S;
 
   // the paper, the road the company comes in on, and its site office (drawn once per resize)
   function makePaper() {
@@ -125,16 +127,9 @@
       p.strokeStyle = 'rgba(35,38,77,0.25)'; p.lineWidth = 1.5; p.beginPath();
       p.moveTo(offA, 0); p.lineTo(offA, H); p.moveTo(offA + WU * S, 0); p.lineTo(offA + WU * S, H); p.stroke();
     }
-    // the company's side: a gravel strip, a site office, a lorry
+    // the line the crates start from; above it, the obstacles' side
     p.strokeStyle = 'rgba(35,38,77,0.22)'; p.setLineDash([3, 4]);
     p.beginPath(); p.moveTo(sx(0, YARD), sy(0, YARD)); p.lineTo(sx(WU, YARD), sy(WU, YARD)); p.stroke(); p.setLineDash([]);
-    const box = (u, v, w, h, label) => { // drawn upright on screen whichever way the map runs
-      const x = sx(u + w / 2, v + h / 2), y = sy(u + w / 2, v + h / 2), bw = w * S, bh = h * S;
-      p.fillStyle = '#fff'; p.strokeStyle = INK; p.lineWidth = 1.2;
-      p.beginPath(); p.rect(x - bw / 2, y - bh / 2, bw, bh); p.fill(); p.stroke();
-      if (label) { p.fillStyle = INK; p.font = `600 ${Math.max(7, 6 * S)}px 'Shantell Sans', sans-serif`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(label, x, y); }
-    };
-    box(14, 30, 70, 16, 'SITE OFFICE');
   }
 
   // ---- state ----
@@ -146,7 +141,6 @@
   // the title and game-over cards. A recording plays through from night to night at its own tempo.
   let songPick = 'medley';
   try { songPick = localStorage.getItem('forest_song') || 'teambuilding'; } catch (e) { songPick = 'teambuilding'; }
-  if (songPick === 'banana') songPick = 'teambuilding'; // the lesson song took Banana's place (2026-12-09)
   const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
   // SEVERAL SONGS PER LESSON (2026-12-09; the user: "multiple songs for each choice so the user never knows what they
   // will get"). A song file names its lesson with group (its first song's id; a lesson's first song has none). You
@@ -154,7 +148,7 @@
   // last time. Records, ranks and the lesson's obstacles go by the lesson.
   const groupOf = (q) => q.group || q.id;
   const lessons = () => { const out = []; for (const q of ownSongs()) if (!out.some((l) => l.id === groupOf(q))) out.push({ id: groupOf(q), name: q.lesson || q.name }); return out; };
-  if (songPick !== 'medley' && !lessons().some((q) => q.id === songPick)) songPick = 'medley';
+  if (songPick !== 'medley' && !lessons().some((q) => q.id === songPick)) songPick = (lessons()[0] || { id: 'medley' }).id; // a song that's gone
   const isRec = () => songPick !== 'medley';
   const chosen = {}; // lesson -> the song picked for its next game (picked early so it can download while you read)
   function playId() {
@@ -211,12 +205,12 @@
     // switch players: stop the other one, and start a recording from the top
     try { (isRec() ? MUSIC : REC).stop('external'); } catch (e) { /* fine */ }
     try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
-    M = isRec() ? REC : MUSIC;
+    M = isRec() ? REC : MUSIC; smo = null;
     G = {
       state: 'play', wave: 0, t: 0, tree: { hp: 100, max: 100, hitT: 0 }, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
       loggers: [], plants: [], shots: [], fx: [], words: [], spawns: [], waveT: 0,
-      lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, kos: 0, planted: 0, night: 0, dayT: 0,
-      towers: [], toPlace: 0, buildT: 0, lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs || 3, kick: [], holds: [],
+      lastPh: null, beatN: 0, pulse: 0, notes: [], chartStep: null, streak: 0, best: 0, night: 0, dayT: 0,
+      lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs, kick: [], holds: [],
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
@@ -241,17 +235,8 @@
       };
     }
   }
-  // DAY AND NIGHT (the user picked this from a list inspired by build-by-day, defend-by-night games): by day nobody
-  // comes and calm circles land on open ground, so you grow the forest where you want it; at nightfall the page
-  // dims and the wave walks in. Clearing the night brings the next day.
-  const DAY_BEATS = () => (G.wave === 0 ? 16 : 20);
-  // YOU ARE THE BAND (the user: "the background is just a consistent beat to help with timing but the user is actually
-  // tapping and making the song... it starts with a slow song then it gets faster and faster"). Each day brings a new
-  // song, 6 bpm faster than the last (76, 82, 88 ... up to 124), and it carries on through that night. Only its drums
-  // play by themselves; every circle is a note of its tune, so tapping them plays the melody (see the chart below).
-  // 6 bpm faster each day (was 9, up to 148: once the levels set the difficulty, a fast song squeezed the tune into
-  // fewer circles, so Medium came out sparser than Easy)
-  const TEMPO = () => Math.min(124, 76 + G.wave * 6);
+  // YOU ARE THE BAND (the user: "the user is actually tapping and making the song"): only the drums play by themselves;
+  // every crate is a note of the tune. First come a few calm bars (state 'day'), then the first wave walks in ('play').
   // the old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come first each game in a random order,
   // then any song, ours or theirs
   // A MEDLEY (the user: "the beat gets so repetitive"): a song used to play all day and night, its 4-8 bars round and
@@ -264,17 +249,16 @@
     try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
   }
   function startDay() {
-    if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } } // keeps playing from yesterday
-    else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
+    if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } }
+    else { try { M.start('forest', { solo: true, bpm: 76, id: nextSong() }); } catch (e) { /* no music */ } }
     if (G.zero == null) G.zero = RT();
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
-    G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
-    G.state = 'day'; G.dayT = (DAY_BEATS() + 4) * BL(); // + the bar of drums that counts the tune in
-    const song = G.song;
-    if (isRec() && G.wave === 0) { startIntro(); return; }
-    banner(`Day ${G.wave + 1}`, `${song ? `♪ ${song} · ` : ''}${LV().name}${G.wave === 0 ? (isRec() ? ' · tap a pad as its crate lands' : ' · tap a pad as its crate lands: you play the song') : isRec() ? '' : ` · ${TEMPO()} beats a minute`}`);
-    $('hud-wave').textContent = `Day ${G.wave + 1} · ${LV().name}`;
+    G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = pickedLevel();
+    G.state = 'day'; G.dayT = 20 * BL(); // five bars; for the warm-up tunes the first is the drums counting in
+    if (isRec()) { startIntro(); return; }
+    banner('Get ready', `${G.song ? `♪ ${G.song} · ` : ''}tap a pad as its crate lands: you play the song`);
+    $('hud-wave').textContent = LV().name;
   }
   const EXPERT = () => levelPick === 'expert';
   function nextWave() {
@@ -349,42 +333,22 @@
   // than 0.3 s) and play the band's chord on the beat or a chord note between beats. Day and night alike, and the
   // count-in bar before the tune too.
   //
-  // LEVELS, like Dance Dance Revolution (the user: "the beginning levels are easy but still songs and as the user
-  // progresses they get harder"). Every level plays the whole tune; what changes is how many of its notes get their own
-  // circle. The rest ride along with the circle before them, so a Beginner still hears every note of the song.
-  //   grid: circles only on these 16ths (4 = beats, 2 = half beats, 1 = any)   gap: the closest two circles get (s)
-  //   power: how hard each circle hits (fewer circles, so each one knocks over more; Beginner nights were lost without)
-  // Each song keeps its level for its day and night: songs 1-2 Beginner, 3-4 Easy, 5-6 Medium, 7+ Hard.
-  //   dbl: every this many 16ths, a tune acorn on the beat comes with a second one on a far log (the band's chord and
-  //   bass), both thumbs at once; 0 = never
-  // HARDER, MORE TAPS (2026-12-07; the user: "I think it can be harder and the user can tap more"): smaller gaps from
-  // Easy on, doubles from Medium, and Expert from song 9. MIN_GAP's tempo floor is a 16th (it was 0.45 of a beat, which
-  // quietly held Medium and Hard to the same density).
-  // FASTER NOTES, FEWER DOUBLES (2026-12-08; the user: "tone down number of double holds... I'd value faster notes
-  // over so many double holds", for every song). Doubles came every bar on Medium, every half bar on Hard and every
-  // beat on Expert (77 a minute on Hard at 141 bpm), while at a quick tempo the gaps kept Easy and Medium to one acorn
-  // a beat. Now Medium has none, Hard one every two bars, Expert one a bar, and the gaps let eighths through from
-  // Medium on (an eighth at 141 bpm is 0.21 s) and sixteenths through on Hard and Expert at the medley's tempos.
-  // RHYTHM, NOT A METRONOME (2026-12-08; the user asked to look over every song's timing and difficulty). Measured
-  // over every song: from Easy up, the fillers plugged every gap in the tune on the half beat, so all of them tapped an
-  // even stream of eighths (2 a beat, Easy to Expert alike, only faster), up to 66% of it filler, and nothing faster
-  // than an eighth anywhere but one bar of The Entertainer. Now:
-  //   fill: the filler pulse in 16ths. Easy fills a beat at a time, so the tune's own quicker notes stand out from it.
-  //   pick: a GALLOP: every this many 16ths, the 16th just before a beat gets a quick pickup acorn where the tune rests
-  //   (eighth, sixteenth, sixteenth: the "faster notes" the user asked for). Hard every other beat, Expert every beat.
-  // Doubles cut again, to one every four bars (Hard) or two (Expert).
-  const LEVELS = [
-    { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0, crowd: 1, dmg: 0.7, miss: 0 },
-    { name: 'Easy', grid: 2, gap: 0.24, power: 1.05, dbl: 0, fill: 4, pick: 0, crowd: 1, dmg: 1, miss: 0 },
-    { name: 'Medium', grid: 1, gap: 0.2, power: 0.95, dbl: 0, fill: 2, pick: 0, crowd: 1, dmg: 1, miss: 0 },
-    { name: 'Hard', grid: 1, gap: 0.16, power: 0.9, dbl: 64, fill: 2, pick: 8, crowd: 1, dmg: 1, miss: 0 },
-    { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5, crowd: 1, dmg: 0.3, miss: 0.5 }
-  ];
+  // LEVELS. Every level plays the whole tune; what changes is how many of its notes get their own crate. The rest ride
+  // along with the crate before them, so a Beginner still hears every note of the song.
+  //   grid: crates only on these 16ths (4 = beats, 1 = any)   gap: the closest two crates get (s)
+  //   power: how hard each crate hits (fewer crates, so each one knocks over more; Beginner was lost without)
+  //   dbl: every this many 16ths, a tune crate on the beat comes with a second one on a far pad; 0 = never
+  //   fill: where the tune rests, crates keep coming this often, in 16ths
+  //   pick: a GALLOP: every this many 16ths, the 16th just before a beat gets a quick pickup crate where the tune rests
+  // (Keyed 0 and 4 because saved records are: Easy, Medium and Hard sat between them until 2026-12-09.)
+  const LEVELS = {
+    0: { name: 'Beginner', grid: 4, gap: 0.3, power: 1.25, dbl: 0, fill: 4, pick: 0, logs: 3, crowd: 1, dmg: 0.7, miss: 0 },
+    4: { name: 'Expert', grid: 1, gap: 0.2, power: 0.7, dbl: 16, fill: 2, pick: 4, logs: 5, crowd: 1, dmg: 0.3, miss: 0.5 }
+  };
   // JUST BEGINNER AND EXPERT (2026-12-09; the user: "just beginner and expert levels. expert should be difficult").
   // The level no longer climbs with the days: you pick one on the title card and it holds for the whole game.
-  // Expert was made harder: every acorn the gap allows (eighths at the lesson songs' tempos), a two-log chord every
-  // bar (was every two), all 5 logs from the first day, and each hit knocks over less (0.7, was 0.85). Still never two
-  // acorns under 0.15 s apart. Easy, Medium and Hard stay in the table, unused.
+  // Expert: every crate the gap allows (eighths at the lesson songs' tempos), a two-pad chord every bar, all 5 pads,
+  // and each hit knocks over less.
   // EXPERT GAP 0.2 s (2026-12-09; the user: the new What is War? song "is too fast for tapping"). Three Truths is
   // 100 bpm, the only lesson song slow enough that 16ths (0.15 s) passed the 0.15 gap, so it alone threw double-taps.
   // 0.2 keeps every eighth on all the lesson songs (0.236 s and up) and drops the 16ths.
@@ -397,13 +361,8 @@
   let levelPick = 'beginner';
   try { levelPick = localStorage.getItem('forest_level') === 'expert' ? 'expert' : 'beginner'; } catch (e) { /* none */ }
   const pickedLevel = () => (LEVEL_PICKS.find((q) => q.id === levelPick) || LEVEL_PICKS[0]).i;
-  // NO TWO ACORNS UNDER 0.15 s (2026-12-08; the user, on Banana in My Pocket night 9: "The notes right next to each
-  // other are not just too hard, they are impossible"). Expert's gap was 0.1 s, so at 141 bpm a gallop put acorns
-  // 0.106 s apart, two in a row. Hard 0.16 / Expert 0.15 keep gallops only for songs slow enough to tap them (16ths
-  // 0.15 s or more: up to about 100 bpm); at the medley's Hard and Expert tempos and on Banana they drop out, and the
-  // eighths (0.21 s and up) stay.
+  // NO TWO CRATES UNDER 0.15 s (2026-12-08; the user: "not just too hard, they are impossible"): see gap above.
   const LV = () => LEVELS[G.level || 0];
-  const levelFor = () => pickedLevel();
   // (less a millisecond: a gallop's 16th could miss it by a rounding hair and drop the tune note after it)
   const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25) - 0.001;
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
@@ -426,9 +385,8 @@
   //  - Acorns fall from the canopy line down each lane and land on the log on their note. Tap that lane as one lands.
   //  - The hit bounces off the log and flies up its lane at the person nearest the tree there (or, if the lane is
   //    empty, the nearest one beside it), so where the tune goes still decides where you hit. By day, it plants there.
-  //  - You start with 3 logs and earn more (up to 5) by hitting 80% of a night's acorns: more logs, finer tune shape.
+  //  - Beginner has 3 pads, Expert 5.
   const LOG_TOP = () => WV - 56, LOG_BOT = () => WV - 8, LOG_V = () => WV - 32; // the logs; acorns land on LOG_V
-  const LOGS_MAX = 5, LOG_EARN = 0.8;
   const LANE_W = () => WU / G.logs;
   const laneU = (k) => (k + 0.5) * LANE_W();
   const laneAt = (u) => clamp(Math.floor(u / LANE_W()), 0, G.logs - 1);
@@ -443,7 +401,7 @@
       const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
       if (at < (G.holdEnd || 0) - 0.01) continue; // a hold crate's tail: nothing else lands while it's held
       if (M.melody(s)) {
-        if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0 && !n.hold && !n.swipe) addDouble(n); }
+        if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0 && !n.hold) addDouble(n); }
         else if (G.lastNote) G.lastNote.carry.push(s);
       } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) {
         // where the tune rests: the chord, climbing root, third, fifth, third across the logs (it used to sit on the
@@ -468,9 +426,7 @@
     // a tail up its lane; keep your finger down until the tail's end reaches the pad. It ends a 16th before the next
     // syllable, so there is time to lift.
     if (m && m.hold && kind === 'tune') { n.hold = true; n.endAt = M.stepTime(s + 2 * (m.hold + 1) - 1); G.holdEnd = n.endAt; }
-    // SWIPE CRATES: 7 a song (record.js picks them), an arrow on the crate pointing toward the middle; swipe that way
-    else if (m && m.swipe && kind === 'tune') { const mid = (G.logs - 1) / 2; n.swipe = n.lane < mid ? 1 : n.lane > mid ? -1 : (G.swipeN = (G.swipeN || 0) + 1) % 2 ? 1 : -1; }
-    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && !n.swipe && at - songZero() >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
+    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && at - songZero() >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
     return n;
   }
@@ -518,42 +474,6 @@
     word(p, kind === 'pine' ? 'TOWER!' : 'LOUDSPEAKER!', GREEN);
   }
 
-  // ---- drummers: permanent towers, earned by tapping well ----
-  // (the user: "at the end of the level the user should get to place permanent towers (not too many, just enough to make
-  // them feel like tapping well pays off)"). After each night, the share of that day's and night's circles you hit earns
-  // 0 to 3 drummers (65% / 85% / 95%); you place them with no clock running. A drummer is never chopped down. Placing one on a drummer
-  // you already have makes it louder (up to level 3: more throws, a little more reach). They play along: every third
-  // beat each one throws at the nearest people in reach (every other beat made night 5 a walk for the test bots).
-  const DRUM = { range: [0, 58, 66, 74], shots: [0, 1, 2, 3] };
-  const EARN = [[0.95, 3], [0.85, 2], [0.65, 1]]; // share of circles hit -> drummers
-  function endNight() {
-    // the forest clears between levels; only the drummers stay (the user: "I want the trees to clear between levels
-    // except the ones placed permanently")
-    for (const p of G.plants) G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
-    G.plants = [];
-    const total = G.lvHit + G.lvMiss, acc = total ? G.lvHit / total : 0, pct = Math.round(acc * 100);
-    const earn = (EARN.find(([a]) => acc >= a) || [0, 0])[1];
-    const log = acc >= LOG_EARN && G.logs < LOGS_MAX;
-    if (log) G.logs++;
-    G.notes = []; G.state = 'build'; G.toPlace = earn; G.buildT = earn ? 0 : 1.5;
-    // the results card: its rank, seeds and any record; drummers are placed once it is closed
-    const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
-    G.ranks.push(r.letter); G.seeds += r.seeds;
-    const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
-    $('res-h').textContent = `Night ${G.wave} cleared`;
-    $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
-    $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
-    const lv = G.lv;
-    $('res-p').innerHTML = statsHtml(lv, r.acc);
-    const news = [`<b>+${r.seeds} ${ACORN} seeds</b>`];
-    if (r.newRank) news.push(`best rank on ${r.newRank}!`);
-    if (r.newNight) news.push(`furthest night on this lesson!`);
-    if (log) news.push('a new drop zone!');
-    news.push(earn ? `${earn} drummer${earn > 1 ? 's' : ''} to place` : `${pct}% hit · 65% earns a drummer`);
-    $('res-news').innerHTML = news.join('<br>');
-    G.card = true; $('results').classList.remove('hidden');
-    promptUi();
-  }
   // the results' numbers as a row of four little boxes (2026-12-10; one long wrapped line before)
   function statsHtml(lv, acc) {
     const cell = (n, l, c) => `<span class="st${c ? ' ' + c : ''}"><b>${n}</b>${l}</span>`;
@@ -570,14 +490,14 @@
     G.state = 'over'; G.won = true;
     try { M.stop('external'); } catch (e) { /* no music */ }
     for (const e of G.loggers) if (!e.dead) { e.dead = true; e.deadT = 0; e.fall = Math.random() < 0.5 ? -1 : 1; } // they all give up
-    G.notes = []; promptUi(); ltSay('We did it! I mean, I did it. You helped.');
+    G.notes = []; ltSay('We did it! I mean, I did it. You helped.');
     const r = PG.finishNight(G.pick, G.level || 0, G.wave, G.lv);
     G.ranks.push(r.letter); G.seeds += r.seeds;
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
     let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
     $('res-h').innerHTML = `Song done!<small>${name}</small>`;
     const sr = PG.songDone(G.playId || G.pick, pickedLevel(), r.letter, Math.round(G.score), r.fc, r.ap);
-    G.stamp = { t0: performance.now(), txt: r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : 'SONG CLEAR', gold: r.fc, sub: sr.newBest && G.best0 ? 'new best score' : '' };
+    G.stamp = { t0: clock(), txt: r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : 'SONG CLEAR', gold: r.fc, sub: sr.newBest && G.best0 ? 'new best score' : '' };
     try { M.tick('tap'); } catch (e) { /* fine */ }
     $('res-rank').textContent = r.letter; $('res-rank').className = 'rank r' + r.letter;
     $('res-badge').textContent = badge; $('res-badge').classList.toggle('hidden', !badge);
@@ -589,6 +509,7 @@
     const run = G;
     setTimeout(() => lessonCheck(run, (line) => {
       if (G !== run || !G.won) return;
+      PG.songScore(run.playId || run.pick, Math.round(run.score)); // the check's points count too (v45)
       if (line) $('res-news').innerHTML = line + '<br>' + $('res-news').innerHTML;
       G.card = true; $('results').classList.remove('hidden'); countUp($('res-score'), G.score);
     }), 1600);
@@ -613,32 +534,7 @@
   }
   function closeResults() {
     if (!G || !G.card) return;
-    G.card = false; $('results').classList.add('hidden');
-    if (G.won) { showEnd('Song complete!'); return; }
-    try { document.activeElement.blur(); } catch (e) { /* fine */ }
-    promptUi();
-  }
-  function placeTower(w) {
-    if (w.v < YARD + 12 || w.v > LOG_TOP() - 8) return; // not on the logs
-    const o = ORIGIN(); if ((w.u - o.u) ** 2 + (w.v - o.v) ** 2 < 22 * 22) return; // not on the tree
-    const on = G.towers.find((t) => (t.u - w.u) ** 2 + (t.v - w.v) ** 2 < 16 * 16);
-    if (on) {
-      if (on.lvl >= 3) { word(on, 'FULL BAND', INK); return; }
-      on.lvl++; on.grow = 1; word(on, `LEVEL ${on.lvl}`, GOLD);
-    } else {
-      const t = { u: clamp(w.u, 10, WU - 10), v: w.v, lvl: 1, grow: 1, beats: 0 };
-      G.towers.push(t); word(t, 'DRUMMER!', GOLD);
-    }
-    const t = on || G.towers[G.towers.length - 1];
-    G.fx.push({ kind: 'ring', u: t.u, v: t.v, t: 0, life: 0.5, r: DRUM.range[t.lvl], col: GOLD });
-    try { if (!M.stab(Math.ceil(M.stepAt(M.now())), true)) window.MM.Audio.SFX.pickup(); } catch (e) { /* no audio */ }
-    G.toPlace--; if (G.toPlace <= 0) G.buildT = 0.8;
-    promptUi();
-  }
-  function promptUi() {
-    const el = $('prompt'), on = G && G.state === 'build' && G.toPlace > 0 && !G.card;
-    el.classList.toggle('hidden', !on);
-    if (on) el.innerHTML = `Tap the map to place a drummer <b>· ${G.toPlace} left</b><small>tap a drummer you have to make it louder</small>`;
+    G.card = false; $('results').classList.add('hidden'); showEnd('Song complete!');
   }
 
   // ---- taps ----
@@ -657,32 +553,19 @@
     syncOffset = clamp(syncOffset + sh, -0.25, 0.4);
     try { localStorage.setItem('sitin_sync', String(Math.round(syncOffset * 1000))); } catch (e) { /* fine */ }
   }
-  function tap(x, y, pid) {
-    if (!G || G.state === 'over' || G.card) return;
-    const w = toWorld(x, y);
-    if (G.state === 'build') { if (G.toPlace > 0) placeTower(w); return; }
-    hitLane(laneAt(w.u), pid == null ? 'p' : pid);
-  }
   // pid: the finger (pointer id, or 'k'+key) that pressed, so a hold crate knows which lift lets it go
+  const tap = (x, y, pid) => hitLane(laneAt((x - offA) / S), pid == null ? 'p' : pid);
   function hitLane(lane, pid) {
-    if (!G || G.state === 'over' || G.state === 'build' || lane < 0 || lane >= G.logs) return;
+    if (!G || G.state === 'over' || G.card || lane < 0 || lane >= G.logs) return;
     const rt = RT();
     G.kick[lane] = 1;
-    // the acorn coming down this log's lane (the one due soonest if two are up)
+    // the crate coming down this pad's lane (the one due soonest if two are up)
     let n = null;
     for (const q of G.notes) if (q.lane === lane && isLive(q, rt) && (!n || q.at < n.at)) n = q;
-    // a swipe crate waits for the swipe (a keyboard press counts as one). With nothing due on this pad, a press
-    // anywhere can start the swipe for a swipe crate that is live.
-    if (!n || n.swipe) {
-      const w = n || G.notes.find((q) => q.swipe && isLive(q, rt));
-      if (w && pid != null && !String(pid).startsWith('k')) { swipeFrom[pid] = { n: w, t: rt, u: null }; return; }
-      if (w && pid != null) { strike(w, w.lane, rt, true); return; }
-      if (!n) { try { M.tick('tap'); } catch (e) { /* fine */ } return; } // a dull knock on the log: nothing due
-    }
-    strike(n, lane, rt, false, pid);
+    if (!n) { try { M.tick('tap'); } catch (e) { /* fine */ } return; } // a dull knock: nothing due
+    strike(n, lane, rt, pid);
   }
-  const swipeFrom = {}; // pointer id -> the swipe crate it pressed for, when, and where (u)
-  function strike(n, lane, rt, swiped, pid) {
+  function strike(n, lane, rt, pid) {
     n.done = true; n.hit = true;
     if (n.hold) G.holds.push({ n, lane, pid, endAt: n.endAt, t0: rt });
     // any time the acorn is lit counts (the user: "click them immediately when they appear to reward speed").
@@ -696,13 +579,20 @@
     if (STREAK_MARKS.includes(G.streak) || (G.streak > 100 && G.streak % 50 === 0)) streakMark();
     G.lv[perfect ? 'p' : onBeat ? 'g' : 'q']++; G.lv.best = Math.max(G.lv.best, G.streak);
     // SCORE: 300 on the beat, 200 near it, 100 for a quick tap, times the streak's power (up to 3x)
-    G.score += ((perfect ? 300 : onBeat ? 200 : 100) + (swiped ? 300 : 0)) * COMBO();
-    streakUi();
+    G.score += (perfect ? 300 : onBeat ? 200 : 100) * COMBO();
+    scoreUi();
     // its note of the tune (or the band's chord), on its place in the song, and the quick notes that ride along with it
     let sounded = false;
     try {
       sounded = n.kind === 'tune' ? M.note(n.s, perfect, true) : M.stab(n.s, perfect, n.arp);
-      const late = M.now() - 0.03; for (const s of n.carry) if (M.stepTime(s) > late) M.note(s, perfect, false);
+      // the quick notes riding along, each on its own time. With late headphones (handOffset) that time may already be
+      // past on the audio clock by the time you tap, so those wait by the wall clock and keep their spacing.
+      const run = G, soon = M.now() - 0.03;
+      for (const s of n.carry) {
+        const at = M.stepTime(s), wait = at - rt;
+        if (at > soon) M.note(s, perfect, false);
+        else if (handOffset > 0 && wait > 0) setTimeout(() => { if (G === run && !paused) try { M.note(s, perfect, false); } catch (e) { /* no music */ } }, wait * 1000);
+      }
     } catch (e) { /* no music */ }
     if (!sounded) { try { window.MM.Audio.SFX[perfect ? 'pickup' : 'click'](); } catch (e) { /* no audio */ } }
     // where it flies: at night the person nearest the tree up this lane; by day (or nobody about) a garden row in it
@@ -732,7 +622,7 @@
     if (on) { if (on.kind === 'sap' && on.lvl < 3) { on.lvl = Math.min(3, Math.max(on.lvl + 1, lvl)); on.grow = 1; } on.hp = Math.min(on.hp + 3, maxHp(on)); }
     else { if (G.plants.length >= MAX_PLANTS) fell(G.plants.find((q) => q.kind === 'sap') || G.plants[0]); plant(tu, Math.min(tv + 4, ORIGIN().v - 20), 'sap', lvl); }
     burst(tu, tv, perfect, oak);
-    word(n, oak ? 'HESCO!' : swiped ? 'SWIPE!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak || swiped ? GOLD : GREEN, true);
+    word(n, oak ? 'HESCO!' : perfect ? 'PERFECT' : onBeat ? 'GOOD' : 'QUICK', perfect || oak ? GOLD : GREEN, true);
   }
   // ---- STAR DROPS (2026-12-10, v40; the user: "hitting special notes makes the character say something silly and
   // flashes a neat animation ... just once a song the notes come and the user has to hit them perfectly"): once a song,
@@ -767,7 +657,7 @@
   function goldFire() {
     const gd = G.gold; gd.fired = true;
     const who = G.lt ? G.lt.who : titleLT;
-    G.shout = { t0: performance.now(), id: who.id, txt: LT_SHOUT[who.id] || 'HOOAH, BABY!!' };
+    G.shout = { t0: clock(), id: who.id, txt: LT_SHOUT[who.id] || 'HOOAH, BABY!!' };
     if (G.lt) G.lt.sayT = 0;
     G.score += 3000 * COMBO(); scoreUi();
     G.tree.hp = Math.min(G.tree.max, G.tree.hp + G.tree.max * 0.25); // the LT is patched up
@@ -778,7 +668,7 @@
   function breakStreak() {
     if (!G.streak) return;
     if (G.streak >= 10) G.comboBreak = { n: G.streak, t: 0 };
-    G.streak = 0; streakUi();
+    G.streak = 0; scoreUi();
   }
   // THE STAGE REACTS (2026-12-10; the user picked it): a streak warms the whole stage (a gold glow rising from the
   // pads, sparks, the LT dancing on the beat), each milestone gets a big call-out, and a miss greys it out for a moment
@@ -792,18 +682,8 @@
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(G.kick[k] || 0, 1.2);
     if (big || Math.random() < 0.4) ltSay(MARK_LINES[Math.floor(Math.random() * MARK_LINES.length)]);
   }
-  // a finger moved: a swipe far enough the crate's way hits it (judged on when the finger went down)
-  function swipeMove(pid, x, y) {
-    const sw = swipeFrom[pid]; if (!sw) return;
-    const u = toWorld(x, y).u;
-    if (sw.u == null) { sw.u = u; return; }
-    if (sw.n.done) { delete swipeFrom[pid]; return; }
-    if ((u - sw.u) * sw.n.swipe > SWIPE_U) { delete swipeFrom[pid]; strike(sw.n, sw.n.lane, sw.t, true); }
-  }
-  const SWIPE_U = 16; // world units, about a third of a pad
   // a finger lifted: a hold crate let go before its end loses its tail (the singer drops out, the streak breaks)
   function release(pid) {
-    delete swipeFrom[pid];
     if (!G) return;
     for (const h of G.holds) if (h.pid === pid && !h.over) endHold(h, RT() >= h.endAt - HOLD_SLACK);
   }
@@ -824,11 +704,11 @@
     }
     G.holds = G.holds.filter((q) => q !== h);
   }
-  const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind] ? BRANCH[p.kind].hp : SHRUB_HP[p.lvl]);
+  const maxHp = (p) => (p.kind === 'sap' ? SAP.hp[p.lvl] : BRANCH[p.kind].hp);
   function plant(u, v, kind, lvl) {
     const p = { u, v, kind, lvl, hp: 0, born: G.t, grow: 1, beats: 0, sway: rand(0, TAU) };
     p.hp = maxHp(p);
-    G.plants.push(p); G.planted++;
+    G.plants.push(p);
   }
   // the seed lands hard: people right there go over, the rest get pushed back
   // COMBO POWER (the user: "I got 215 in a row on wave 8 and still lost"): a streak makes every hit stronger, up to 3x
@@ -856,7 +736,7 @@
   function hurt(e, dmg, nu, nv) {
     e.hp -= dmg;
     if (e.hp <= 0 && !e.dead) {
-      e.dead = true; e.deadT = 0; e.fall = nu >= 0 ? 1 : -1; G.kos++;
+      e.dead = true; e.deadT = 0; e.fall = nu >= 0 ? 1 : -1;
       if (e.type !== 'intern') G.fx.push({ kind: 'ring', u: e.u, v: e.v, t: 0, life: 0.4, r: e.type === 'harvester' ? 40 : 12, col: INK });
       if (e.type === 'harvester') banner('Machine stopped', 'someone has to fill in a form');
     }
@@ -876,12 +756,6 @@
       return n;
     };
     shoot(ORIGIN().u, ORIGIN().v - 10, 70, 1, 1); // the protester
-    let drummed = false;
-    for (const t of G.towers) {
-      t.beats++;
-      if (t.beats % 3 === 0 && shoot(t.u, t.v - 8, DRUM.range[t.lvl], DRUM.shots[t.lvl], 1)) { drummed = true; t.hitT = 1; }
-    }
-    if (drummed) { try { M.tick('thud'); } catch (e) { /* fine */ } }
     for (const p of G.plants) {
       p.beats++;
       if (p.kind === 'sap' && (p.beats % 3 === 0)) shoot(p.u, p.v, SAP.range[p.lvl], SAP.shots[p.lvl], 1); // every third beat (was every other: too easy)
@@ -922,11 +796,11 @@
     sparkStep(dt); soloStep(dt);
     if (G.state === 'over') { stepBodies(dt); return; }
     // the chart: keep it filled ahead, and notes that went by untapped are misses
-    if (G.state !== 'build') fillChart(rt);
+    fillChart(rt);
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
       if (n.shown) {
-        n.missed = true; G.lvMiss++; G.lv.m++; G.tree.hp = Math.max(0, G.tree.hp - LV().miss); G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
+        n.missed = true; G.lvMiss++; G.lv.m++; if (LV().miss) { G.tree.hp = Math.max(0, G.tree.hp - LV().miss); G.tree.hitT = 0.35; } G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
         G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         breakStreak();
@@ -934,13 +808,11 @@
       }
     }
     for (const h of G.holds.slice()) { if (rt >= h.endAt) endHold(h, true); else G.kick[h.lane] = Math.max(G.kick[h.lane] || 0, 0.8); }
-    if (G.state === 'build' && !G.card && G.toPlace <= 0 && (G.buildT -= dt) <= 0) startDay();
-    if (G.state === 'play' || G.state === 'day') { // the medley moved on: name the new song, queue the one after
+    if (!isRec()) { // the medley moved on: name the new song, queue the one after
       let song = ''; try { song = M.track(); } catch (e) { /* none */ }
       if (song && song !== G.song) { G.song = song; banner(`♪ ${song}`, 'next song'); queueNext(); }
     }
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(0, (G.kick[k] || 0) - dt * 7);
-    for (const t of G.towers) { t.grow = Math.max(0, t.grow - dt * 3); t.hitT = Math.max(0, (t.hitT || 0) - dt * 4); }
     // waves
     if (G.state === 'play') { G.waveT += dt; while (G.spawns.length && G.spawns[0].t <= G.waveT) spawn(G.spawns.shift()); }
     // ONE LONG LEVEL (2026-12-09; the user: "my goal would be one long level for each song"): no break between nights.
@@ -977,9 +849,8 @@
       e.u += (du / dist) * sp * dt; e.v += (dv / dist) * sp * dt; e.walk += dt * sp * 0.55;
       // a plant in the way
       for (const p of G.plants) {
-        const pr = p.kind === 'shrub' ? 7 + p.lvl : 5;
         const qu = p.u - e.u, qv = p.v - e.v;
-        if (qu * qu + qv * qv < pr * pr) {
+        if (qu * qu + qv * qv < 25) {
           if (e.type === 'harvester') { fell(p); continue; }
           e.state = 'chop'; e.target = p; e.flip = qu < 0 ? -1 : 1; break;
         }
@@ -1013,12 +884,16 @@
     G.fx.push({ kind: 'leaves', u: p.u, v: p.v, t: 0, life: 0.6 });
   }
   function gameOver() {
-    G.state = 'over'; G.tree.hp = 0; promptUi();
+    G.state = 'over'; G.tree.hp = 0;
     // the song fades out with your LT (the user: "the song keeps playing if i lose and lock my phone")
     try { M.stop('external'); } catch (e) { /* no music */ }
     const run = G;
-    G.stamp = { t0: performance.now(), txt: 'LT DOWN', gold: false, sub: G.best0 && G.score > G.best0 ? 'new best score' : '' };
-    setTimeout(() => lessonCheck(run, () => { if (G === run) showEnd('Your LT is down'); }), 1400);
+    G.stamp = { t0: clock(), txt: 'LT DOWN', gold: false, sub: G.best0 && G.score > G.best0 ? 'new best score' : '' };
+    setTimeout(() => lessonCheck(run, () => {
+      if (G !== run) return;
+      PG.songScore(run.playId || run.pick, Math.round(run.score)); // it said "new best score", so keep it (v45; a lost run's wasn't)
+      showEnd('Your LT is down');
+    }), 1400);
   }
   function showEnd(head) {
     const run = G, rec = PG.finishRun(run.pick, Math.round(run.score), run.best);
@@ -1052,7 +927,6 @@
     drawLanes();
     drawHeat(bp);
     drawPlants(bp);
-    drawTowers(bp);
     drawTree();
     drawLoggers();
     drawLogs(bp);
@@ -1082,7 +956,7 @@
   }
   // THE SHOW (star drops): each job's own 3.2 s of chaos over the field, then the catchphrase in a jagged shout bubble
   function drawShout() {
-    const sh = G.shout; if (!sh) return; const t = (performance.now() - sh.t0) / 1000; if (t > 3.4) { G.shout = null; return; }
+    const sh = G.shout; if (!sh) return; const t = (clock() - sh.t0) / 1000; if (t > 3.4) { G.shout = null; return; }
     const fade = t > 2.9 ? 1 - (t - 2.9) / 0.5 : 1;
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const o = ORIGIN(), lx = sx(o.u, o.v), ly = sy(o.u, o.v) - 50 * S;
@@ -1215,7 +1089,7 @@
     return sg.lyrics.map(([t, e, line, ws]) => ({ t, e: Math.min(e, (ws[ws.length - 1] || t) + 3), words: line.split(' ').map((w, i) => ({ w, at: ws[i] != null ? ws[i] : t })) }));
   }
   function drawLyrics() {
-    const L = G.lyrics; if (!L || G.state === 'over' || G.state === 'build') return;
+    const L = G.lyrics; if (!L || G.state === 'over') return;
     const rt = VT() - songZero();
     let i = -1; for (let k = 0; k < L.length; k++) { if (L[k].t <= rt + 0.12) i = k; else break; }
     let line = i >= 0 && rt < L[i].e + 0.5 ? L[i] : null, ahead = false;
@@ -1325,7 +1199,7 @@
   // ---- THE CLEAR STAMP (v39): the song's last note is in, a rubber stamp slams onto the field: SONG CLEAR, FULL COMBO or
   // ALL PERFECT, before the lesson check comes up
   function drawStamp() {
-    const st = G.stamp; if (!st) return; const t = (performance.now() - st.t0) / 1000; if (t > 2.4) return;
+    const st = G.stamp; if (!st) return; const t = (clock() - st.t0) / 1000; if (t > 2.4) return;
     const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.5);
     const sc = t < 0.13 ? 2.4 - 1.4 * (t / 0.13) : 1 + 0.03 * Math.max(0, 1 - (t - 0.13) * 6), a = t > 2 ? 1 - (t - 2) / 0.4 : clamp(t / 0.06, 0, 1);
     const col = st.gold ? '#2E7D5B' : '#C0392B', fs = Math.round(Math.min(fw * 0.12, 44));
@@ -1365,7 +1239,7 @@
     comboCache.key = key; comboCache.c = c; return c;
   }
   function drawCombo() {
-    if (G.state === 'over' || G.state === 'build') return;
+    if (G.state === 'over') return;
     const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36), h = G.heat || 0;
     cx.save(); cx.textAlign = 'center'; cx.textBaseline = 'middle';
     if (G.streak >= 5) {
@@ -1402,7 +1276,7 @@
   }
   // THE DEFENCES (2026-12-09; the user picked "barriers from the crates"): what the hits build is drawn as kit off
   // the crates, not trees. Same pieces and rules underneath: a sapling (sap) is sandbags at level 1, a jersey
-  // barrier at 2 (PERFECT), a HESCO wall at 3 (every 8 in a row); a hedge (shrub) is concertina wire; the pine is an
+  // barrier at 2 (PERFECT), a HESCO wall at 3 (every 8 in a row); the pine is an
   // overwatch tower (long shots); the willow a loudspeaker (blasts everyone back).
   const SAND = '#D8C79A', CONC = '#CFCCC2', MESH = '#BFA878';
   function drawPlants(bp) {
@@ -1433,13 +1307,6 @@
       for (let j = 1; j < 3; j++) { cx.moveTo(x - 7 * k, y - j * 3.7 * k); cx.lineTo(x + 7 * k, y - j * 3.7 * k); }
     }
     cx.stroke(); cx.strokeStyle = INK;
-    // concertina wire: a row of loops
-    cx.strokeStyle = '#6B6F7E'; cx.beginPath();
-    for (const p of G.plants) if (p.kind === 'shrub') {
-      const x = sx(p.u, p.v), y = sy(p.u, p.v), k = g(p), n = 2 + p.lvl, r = 2.6 * k;
-      for (let i = 0; i < n; i++) { const cxp = x + (i - (n - 1) / 2) * r * 1.3; cx.moveTo(cxp + r, y - r); cx.arc(cxp, y - r, r, 0, TAU); }
-    }
-    cx.stroke(); cx.strokeStyle = INK;
     // overwatch towers and loudspeakers
     for (const p of G.plants) {
       if (p.kind !== 'pine' && p.kind !== 'willow') continue;
@@ -1463,32 +1330,6 @@
     cx.stroke(); cx.strokeStyle = INK;
   }
 
-  // a drummer on a stump: a white figure with a gold drum, arms up on the beat; gold dots for its level. While you place
-  // them, each one shows its reach.
-  function drawTowers(bp) {
-    if (!G.towers.length) return;
-    const lw = Math.max(0.9, 0.8 * S);
-    if (G.state === 'build') {
-      cx.strokeStyle = 'rgba(224,162,30,0.45)'; cx.lineWidth = 1; cx.setLineDash([3, 4]); cx.beginPath();
-      for (const t of G.towers) { const x = sx(t.u, t.v), y = sy(t.u, t.v), r = DRUM.range[t.lvl] * S; cx.moveTo(x + r, y); cx.arc(x, y, r, 0, TAU); }
-      cx.stroke(); cx.setLineDash([]);
-    }
-    for (const t of G.towers) {
-      const x = sx(t.u, t.v), y = sy(t.u, t.v), k = S * (1.5 + t.lvl * 0.1) * (1 + t.grow * 0.3), hit = Math.max(t.hitT || 0, bp * 0.5);
-      cx.strokeStyle = INK; cx.lineWidth = lw; cx.lineCap = 'round';
-      cx.fillStyle = '#C9A27A'; cx.beginPath(); cx.ellipse(x, y, 7 * k, 2.6 * k, 0, 0, TAU); cx.fill(); cx.stroke(); // stump
-      cx.fillStyle = GOLD; cx.beginPath(); cx.rect(x + 1 * k, y - 6.5 * k, 5 * k, 4.5 * k); cx.fill(); cx.stroke(); // drum
-      cx.beginPath(); // the drummer
-      cx.moveTo(x - 2 * k, y - 1.5 * k); cx.lineTo(x - 2 * k, y - 8 * k);
-      cx.moveTo(x - 2 * k, y - 6.5 * k); cx.lineTo(x + 2.5 * k, y - (7.5 + hit * 3) * k);
-      cx.moveTo(x - 2 * k, y - 6.5 * k); cx.lineTo(x + 4.5 * k, y - (6.8 + hit * 2) * k);
-      cx.stroke();
-      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x - 2 * k, y - 10 * k, 2 * k, 0, TAU); cx.fill(); cx.stroke();
-      cx.fillStyle = GOLD; cx.beginPath();
-      for (let i = 0; i < t.lvl; i++) { const dx = x + (i - (t.lvl - 1) / 2) * 4 * S, dy = y + 6.5 * S; cx.moveTo(dx + 1.6 * S, dy); cx.arc(dx, dy, 1.6 * S, 0, TAU); }
-      cx.fill(); cx.lineWidth = 0.8; cx.stroke();
-    }
-  }
   // THE GIANT LT (2026-12-09; the user: "instead of a tree there are giant stick figures that represent an AFSC. The
   // stick figure would occasionally make a ridiculous comment only an LT would make", "randomly pick one of them").
   // Takes the tree's place and job: the crowd comes for it, its health is the bar at the top, it throws at whoever is
@@ -1702,14 +1543,14 @@
       cx.fillStyle = INK; cx.fillText(e.label, x, py + th / 2 + 0.5);
     }
   }
-  // the yard's sign: whose HQ the obstacles come from (it was TIMBER CO., painted on the paper)
+  // the sign: whose HQ the obstacles come from. (v45) top left, where it can be read; on a phone the score covered it at
+  // the right, and the left had only a leftover sign from the logging days
   function drawFoeSign() {
-    const u = WU - 92 + 26, v = 32 + 6.5, x = sx(u, v), y = sy(u, v);
     cx.font = `600 ${Math.max(7, 6 * S)}px 'Shantell Sans', sans-serif`;
-    const label = foes().sign, bw = Math.max(52 * S, cx.measureText(label).width + 10), bh = 13 * S;
+    const label = foes().sign, x = sx(14), y = sy(0, 38), bw = Math.max(52 * S, cx.measureText(label).width + 10), bh = 13 * S;
     cx.fillStyle = '#fff'; cx.strokeStyle = INK; cx.lineWidth = 1.2;
-    cx.beginPath(); cx.rect(Math.min(x - bw / 2, W - bw - 4), y - bh / 2, bw, bh); cx.fill(); cx.stroke();
-    cx.fillStyle = INK; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(label, Math.min(x, W - bw / 2 - 4), y);
+    cx.beginPath(); cx.rect(x, y - bh / 2, bw, bh); cx.fill(); cx.stroke();
+    cx.fillStyle = INK; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(label, x + bw / 2, y);
   }
   function drawHarvester(e) { // the lesson's giant one, with its health bar
     const x = sx(e.u, e.v), y = sy(e.u, e.v), r = 15 * S;
@@ -1770,7 +1611,7 @@
     cx.globalAlpha = 1;
   }
   // ---- the logs and the acorns ----
-  // a world rectangle on screen (the map runs down a phone and across a wide screen)
+  // a world rectangle on screen
   function wrect(u0, v0, u1, v1) {
     const xa = sx(u0, v0), xb = sx(u1, v1), ya = sy(u0, v0), yb = sy(u1, v1);
     return [Math.min(xa, xb), Math.min(ya, yb), Math.abs(xb - xa), Math.abs(yb - ya)];
@@ -1797,7 +1638,7 @@
   function drawDanger(bp) {
     const f = clamp(G.tree.hp / G.tree.max, 0, 1); if (f >= 0.5 || G.state === 'over') return;
     const k = (0.5 - f) / 0.5, a = 0.18 + k * 0.32 + (f < 0.25 ? bp * 0.2 : 0);
-    const g = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) / 2);
+    const g = cx.createRadialGradient(W / 2, seenH / 2, Math.min(W, seenH) * 0.35, W / 2, seenH / 2, Math.hypot(W, seenH) / 2);
     g.addColorStop(0, 'rgba(216,64,48,0)'); g.addColorStop(1, `rgba(216,64,48,${a.toFixed(3)})`);
     cx.fillStyle = g; cx.fillRect(0, 0, W, H);
   }
@@ -1808,7 +1649,7 @@
   }
   // BRIGHTER (2026-12-10; the user: "really refine the graphics and make them brighter"): each pad has its own bright
   // colour, like a rhythm game's lanes, and its lane is a faint stripe of it all the way up the field
-  const LANE_COLS = { 3: ['#5FC8B8', '#FFC24A', '#FF8F7A'], 4: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A'], 5: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A', '#7FCB6E'] };
+  const LANE_COLS = { 3: ['#5FC8B8', '#FFC24A', '#FF8F7A'], 5: ['#5FC8B8', '#9C95EE', '#FFC24A', '#FF8F7A', '#7FCB6E'] };
   // (v44) bought looks: the pads' colours, one per pad from the left
   const PAD_COLS = { ocean: ['#63C7D6', '#6C9ADB', '#A6E0D0', '#4FB0B6', '#8FB4EE'], desert: ['#E3B066', '#C8714A', '#EBD9A0', '#9BA567', '#D69A86'], berry: ['#CF86C0', '#9C8BDC', '#EBA6C0', '#BC6CA6', '#CDB0EA'] };
   const laneCol = (k) => (PAD_COLS[PG.look('pads')] || [])[k] || (LANE_COLS[G.logs] || LANE_COLS[5])[k] || '#D9D6CC';
@@ -1929,8 +1770,6 @@
     cx.strokeStyle = '#B07A00'; cx.lineWidth = 4 * S; cx.lineCap = 'round'; cx.globalAlpha = 0.7; cx.beginPath();
     for (const n of up) if (n.pair && n.pair.lane > n.lane && !n.pair.done) { const v = posV(n); cx.moveTo(sx(n.u, v), sy(n.u, v)); cx.lineTo(sx(n.pair.u, v), sy(n.pair.u, v)); }
     cx.stroke(); cx.globalAlpha = 1;
-    // which way is up on screen, so the cap sits on top
-    const ang = Math.atan2(sy(0, 0) - sy(0, 1), sx(0, 0) - sx(0, 1)) + Math.PI / 2;
     for (const n of up) {
       const left = n.at - rt, p = 1 - left / fall, k = left / lead; // k: 1 when it lights up, 0 on its beat
       const v = posV(n), x = sx(n.u, v), y = sy(n.u, v);
@@ -1941,7 +1780,7 @@
         cx.beginPath(); cx.arc(sx(n.u, land), sy(n.u, land), r + k * 22 * S, 0, TAU); cx.stroke();
       }
       cx.globalAlpha = live ? fade : clamp(0.75 + p * 0.25, 0.75, 1);
-      cx.save(); cx.translate(x, y); cx.rotate(ang);
+      cx.save(); cx.translate(x, y);
       // AIRDROPS (2026-12-09; the user picked them over coins, paperwork or falling words for the OTS theme): a supply
       // crate under a parachute instead of an acorn. Same size, same place, same timing; the crate is where you aim.
       // The canopy shrinks as it nears the pad (k from 1 to 0), so the crate reads first when it matters.
@@ -1966,14 +1805,9 @@
       cx.stroke();
       cx.beginPath(); cx.moveTo(-cr * 0.33 + sway, cy); cx.quadraticCurveTo(-cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78);
       cx.moveTo(cr * 0.33 + sway, cy); cx.quadraticCurveTo(cr * 0.2 + sway, cy - cr * 0.6, sway, cy - cr * 0.78); cx.stroke(); // its panels
-      cx.fillStyle = n.swipe ? (live ? VEST : '#D9A07A') : live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live (a swipe crate: orange)
+      cx.fillStyle = live ? GOLD : '#C9BF8E'; cx.lineWidth = 2; // the crate: gold once it's live
       rrect(-cw, -chh, cw * 2, chh * 2, 2.5 * S); cx.fill(); cx.stroke();
-      if (n.swipe) { // a swipe crate: a fat white arrow the way to swipe (local x is the lane's +u both ways up)
-        const d = n.swipe, a = cw * 0.8, b = chh * 0.75;
-        cx.fillStyle = '#FFFFFF'; cx.strokeStyle = INK; cx.lineWidth = 1.6; cx.lineJoin = 'round';
-        cx.beginPath(); cx.moveTo(d * a, 0); cx.lineTo(d * a * 0.05, -b); cx.lineTo(d * a * 0.05, -b * 0.42); cx.lineTo(-d * a, -b * 0.42);
-        cx.lineTo(-d * a, b * 0.42); cx.lineTo(d * a * 0.05, b * 0.42); cx.lineTo(d * a * 0.05, b); cx.closePath(); cx.fill(); cx.stroke();
-      } else if (n.gold) { // a star crate: a white five-point star on it, and a glint turning round it
+      if (n.gold) { // a star crate: a white five-point star on it, and a glint turning round it
         cx.fillStyle = '#FFFFFF'; cx.lineWidth = 1.4; starPath(0, 0, chh * 0.92, chh * 0.4); cx.fill(); cx.stroke();
         const a = rt * 4 + n.s; cx.fillStyle = '#FFFFFF'; starPath(Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.9 - r * 0.3, r * 0.28, r * 0.07, 4); cx.fill();
       } else { cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-cw, -chh); cx.lineTo(cw, chh); cx.moveTo(cw, -chh); cx.lineTo(-cw, chh); cx.stroke(); } // its cross-bracing
@@ -1981,14 +1815,14 @@
     }
     cx.globalAlpha = 1;
     const bp = G.beatPulse || 0;
-    if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, H - 6); }
+    if (bp > 0.01) { cx.strokeStyle = `rgba(63,122,58,${0.18 * bp})`; cx.lineWidth = 6; cx.strokeRect(3, 3, W - 6, seenH - 6); }
   }
 
   // THE C-130 (with the airdrops): a hand-drawn cargo plane crosses the top of the field every few bars, right to left,
   // as if it's the one dropping the crates. Scenery only: it doesn't time anything.
   function drawPlane() {
     if (!G || G.state === 'over') return;
-    const period = 16, t = ((performance.now() / 1000) % period) / period; // one pass every 16 s, half of it on screen
+    const period = 16, t = ((clock() / 1000) % period) / period; // one pass every 16 s, half of it on screen
     if (t > 0.5) return;
     const k = t / 0.5, x = W * (1.15 - 1.3 * k), y = sy(WU / 2, TOP_V()) + 34 + Math.sin(k * 6) * 2; // just under the HUD
     const s = Math.max(1, S * 1.25);
@@ -2014,17 +1848,16 @@
   }
 
   // ---- UI ----
-  let bannerTimer = 0;
-  let soloBannerUntil = 0;
+  let bannerEnd = 0, soloBannerUntil = 0; // on clock(), so a pause holds a banner up
   function banner(h, sub, solo) {
     // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
-    if (!solo && performance.now() < soloBannerUntil) return false;
-    if (!solo && G && G.intro && songT() < G.intro.first + 0.8) return false;
-    if (!solo && G && G.shout) return false; // a star-drop show owns the stage // the song's intro and count-in own the stage
-    if (solo) soloBannerUntil = performance.now() + 2500;
+    if (!solo && clock() < soloBannerUntil) return false;
+    if (!solo && G && G.intro && songT() < G.intro.first + 0.8) return false; // the song's intro and count-in own the stage
+    if (!solo && G && G.shout) return false; // a star-drop show owns the stage
+    if (solo) soloBannerUntil = clock() + 2500;
     const el = $('banner'); el.innerHTML = `${h}${sub ? `<small>${sub}</small>` : ''}`;
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    bannerEnd = clock() + 2200;
     return true;
   }
   function word(p, s, col, pop) { G.words.push({ u: p.u, v: p.v, s, col, t: 0, pop: !!pop }); }
@@ -2043,7 +1876,6 @@
       hapticEl.click();
     } catch (e) { /* no haptics */ }
   }
-  function streakUi() { const el = $('streak'); el.textContent = G.streak >= 3 ? `${G.streak} in a row · power ×${COMBO().toFixed(1)}` : ''; el.classList.toggle('on', G.streak >= 3); scoreUi(); }
   // the score rolls up to its new value (frame: rollScore), and bumps when a hit lands
   let shownScore = -1, rolled = 0;
   function scoreUi() {
@@ -2087,12 +1919,11 @@
   }
 
   // ---- loop and input ----
-  let last = performance.now();
+  let last = performance.now(), stale = false; // stale: the picture must be drawn again even though the game is paused
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!paused) { if (window.FOREST_BOT) bot(); update(dt); }
-    rollScore(dt); sidesUi();
-    render();
+    if (!paused) { if (window.FOREST_BOT) bot(); update(dt); rollScore(dt); sidesUi(); if (bannerEnd && clock() > bannerEnd) { bannerEnd = 0; $('banner').classList.add('hidden'); } }
+    if (!paused || stale) { stale = false; render(); } // paused: the picture stays as it is
     requestAnimationFrame(frame);
   }
   // PAUSE (2026-12-08; the user: "Need a pause button and... it keeps playing even when I switch out of the browser").
@@ -2100,12 +1931,11 @@
   // and keeps the phone-audio health check from waking it under the pause screen), so the acorns, the loggers and the
   // music wait together and carry on exactly where they were. Leaving the page or the window pauses too; coming back
   // waits for Resume (a tap, which phones need to start sound again).
-  let paused = false;
   const canPause = () => !!G && G.state !== 'over' && !paused && $('title').classList.contains('hidden');
   function pause(why) {
     if (!canPause()) return;
-    paused = true;
-    if (G && G.holds) for (const h of G.holds.slice()) endHold(h, true); // a finger lifts to pause: no penalty
+    for (const h of G.holds.slice()) endHold(h, true); // a finger lifts to pause: no penalty
+    pausedAt = performance.now(); paused = true; stale = true; soundButtons();
     try { M.hold(true); } catch (e) { /* no music */ }
     try { window.MM.Audio.hold(true); } catch (e) { /* no audio */ }
     $('paused-p').textContent = why || 'The airdrop, the crowd and the song all wait for you.';
@@ -2114,17 +1944,32 @@
   function letGo() {
     try { window.MM.Audio.hold(false); } catch (e) { /* no audio */ } // first: inside the tap, so phones allow it
     try { M.hold(false); } catch (e) { /* no music */ }
-    paused = false; last = performance.now();
+    pausedFor += performance.now() - pausedAt; paused = false; smo = null; last = performance.now();
     $('paused').classList.add('hidden');
     try { document.activeElement.blur(); } catch (e) { /* fine */ }
   }
   function resume() { if (paused) letGo(); }
+  // SOUND ON / OFF AND RESTART (v45), on the pause card; the title card shows the first one only while the sound is off
+  const soundOn = () => { try { return window.MM.Audio.isMusicEnabled(); } catch (e) { return true; } };
+  function soundButtons() {
+    const on = soundOn();
+    for (const b of document.querySelectorAll('.btn-sound')) { b.textContent = on ? 'Sound: on' : 'Sound: off'; b.classList.toggle('hidden', on && !!b.closest('#title')); }
+  }
+  for (const b of document.querySelectorAll('.btn-sound')) b.onclick = () => {
+    try { const A = window.MM.Audio, on = !soundOn(); if (A.isMusicEnabled() !== on) A.toggleMusic(); if (A.isSfxEnabled() !== on) A.toggleSfx(); } catch (e) { /* no audio */ }
+    soundButtons();
+  };
+  let restarted = 0;
+  $('btn-fixsound').onclick = () => { // a fresh audio engine, made inside the tap as phones require; still paused until Resume
+    try { window.MM.Audio.rebuild('button'); window.MM.Audio.hold(true); if (isRec() && G) REC.load(G.playId); } catch (e) { /* no audio */ }
+    const b = $('btn-fixsound'); b.textContent = 'Sound restarted'; clearTimeout(restarted); restarted = setTimeout(() => { b.textContent = 'Restart sound'; }, 1600);
+  };
   function quit() {
     if (paused) letGo();
     try { M.stop('external'); } catch (e) { /* fine */ }
     G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden'); sidesLayout();
-    $('score').innerHTML = ''; $('streak').classList.remove('on'); $('banner').classList.add('hidden'); promptUi();
-    startButtons(); songButtons(); groveButtons();
+    $('score').innerHTML = ''; $('banner').classList.add('hidden');
+    startButtons(); songButtons(); groveButtons(); soundButtons();
   }
   // THE SHOP (was the grove; v44, the user: upgrades are cosmetic only): seeds buy looks (forest/progress.js keeps them)
   function groveButtons() {
@@ -2146,8 +1991,12 @@
   // THE TIMING CARD (v44): tap along with a plain click track, ears only (nothing on screen moves with it), and the
   // middle of your taps says how late the sound reaches you. Nudge it by hand too. Moves handOffset, above.
   const TAPS = 12; let tapsIn = null;
+  // LATE HEADPHONES, NO TAP CLAP (v45): the clap answers your finger, so through headphones that are late it would land
+  // after every tap, off the beat. From 80 ms it goes quiet and the song itself is the sound of a hit.
+  const LATE = 0.08, clapsUi = () => { if (REC) REC.claps(handOffset < LATE); };
+  clapsUi();
   const keepTiming = (sec) => {
-    handOffset = clamp(Math.round(sec * 100) / 100, -0.2, 0.5); smo = null;
+    handOffset = clamp(Math.round(sec * 100) / 100, -0.2, 0.5); smo = null; clapsUi();
     syncOffset = 0; syncLog.length = 0; // what it had learned was about the old setting
     try { localStorage.setItem('forest_timing', String(Math.round(handOffset * 1000))); localStorage.removeItem('sitin_sync'); } catch (e) { /* fine */ }
     timingUi();
@@ -2171,13 +2020,15 @@
   }
   function timingTap(ev) {
     if (!tapsIn) return; ev.preventDefault();
-    const bl = MUSIC.beatLen(), t = MUSIC.now() - MUSIC.latency() - clamp((performance.now() - ev.timeStamp) / 1000, 0, 0.2);
+    // how long ago the finger went down; some browsers stamp taps on another clock, so anything odd counts as just now
+    let lag = (performance.now() - ev.timeStamp) / 1000; if (!(lag >= 0 && lag <= 0.1)) lag = 0;
+    const bl = MUSIC.beatLen(), t = MUSIC.now() - MUSIC.latency() - lag;
     let d = MUSIC.phaseAt(t) * bl; if (d > 0.45) d -= bl; // up to 0.45 s late reads as late (headphones); past that, an early tap
     tapsIn.push(d); const pad = $('tm-pad'); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit');
     if (tapsIn.length < TAPS) { timingUi(); return; }
     const use = tapsIn.slice(3).sort((a, b) => a - b); tapsIn = []; // the first three are for finding the beat
     if (use[use.length - 2] - use[1] > 0.16) { timingUi('Those were uneven. Try once more.'); return; }
-    keepTiming(use[Math.floor(use.length / 2)]); timingUi('Set. Play a song and see how it feels.');
+    keepTiming(use[Math.floor(use.length / 2)]); timingUi(handOffset < LATE ? 'Set. Play a song and see how it feels.' : 'Set. Tap claps are off, as they would sound late.');
   }
   $('tm-pad').addEventListener('pointerdown', timingTap);
   addEventListener('keydown', (ev) => { if (!tapsIn) return; if (ev.key === 'Escape') closeTiming(); else if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat && !(ev.target.closest && ev.target.closest('button:not(#tm-pad)'))) timingTap(ev); });
@@ -2216,18 +2067,17 @@
     try { document.activeElement.blur(); } catch (e) { /* fine */ } // so Space plays a log instead of pressing Start again
     lastTreeHp = -1; newGame();
   }
-  cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } tap(ev.clientX, ev.clientY, ev.pointerId); swipeMove(ev.pointerId, ev.clientX, ev.clientY); });
-  cv.addEventListener('pointermove', (ev) => swipeMove(ev.pointerId, ev.clientX, ev.clientY));
+  cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } tap(ev.clientX, ev.clientY, ev.pointerId); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (ev) => release(ev.pointerId));
   // iPhone Safari scrolls the page a hair when a tap drags, which slides the toolbar and the whole view about: nothing
   // outside the cards' own scrolling may move the page (2026-12-09, "still doing it")
+  cv.addEventListener('touchstart', (ev) => ev.preventDefault(), { passive: false }); // two quick taps must not zoom the page (v45)
   document.addEventListener('touchmove', (ev) => { if (!ev.target.closest || !ev.target.closest('.screen')) ev.preventDefault(); }, { passive: false });
-  // on a keyboard: A S D F G (or 1 to 5) are the logs from left to right
   // KEYS (the user asked how PC rhythm games do it, then picked this): two hands on the home row, as in osu!mania,
-  // with the middle log on Space when there is one; the arrow keys too (StepMania's order: left, down, up, right; with
-  // 5 logs they skip the middle one); 1 to 5 still work. Each log shows its key once a keyboard is in use.
-  const KEYMAP = { 3: ['f', ' ', 'j'], 4: ['d', 'f', 'j', 'k'], 5: ['d', 'f', ' ', 'j', 'k'] };
-  const ARROWS = { 3: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 1, ArrowRight: 2 }, 4: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 }, 5: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4 } };
+  // with the middle pad on Space; the arrow keys too (StepMania's order: left, down, up, right; with 5 pads they skip
+  // the middle one); 1 to 5 work as well. Each log shows its key once a keyboard is in use.
+  const KEYMAP = { 3: ['f', ' ', 'j'], 5: ['d', 'f', ' ', 'j', 'k'] };
+  const ARROWS = { 3: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 1, ArrowRight: 2 }, 5: { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 3, ArrowRight: 4 } };
   let keysShown = false; try { keysShown = matchMedia('(pointer: fine)').matches; } catch (e) { /* touch */ }
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' || ev.key === 'p' || ev.key === 'P' || (paused && (ev.key === ' ' || ev.key === 'Enter'))) {
@@ -2253,7 +2103,7 @@
     if (k < 0) k = '12345'.indexOf(ev.key);
     if (k >= 0) release('k' + k);
   });
-  startButtons(); songButtons(); groveButtons();
+  startButtons(); songButtons(); groveButtons(); soundButtons();
   $('btn-next').onclick = closeResults;
   if (isRec()) REC.preload(playId()); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
@@ -2273,7 +2123,6 @@
   function bot() {
     if (!G || G.state === 'over') return;
     if (G.card) { if (Math.random() < 0.02) closeResults(); return; }
-    if (G.state === 'build') { if (G.toPlace > 0 && window.FOREST_BOT_NODRUM) G.toPlace = 0; if (G.toPlace > 0 && Math.random() < 0.05) { const u = rand(30, WU - 30), v = rand(FRONT(), ORIGIN().v - 30); tap(sx(u, v), sy(u, v)); } return; }
     const rt = RT();
     for (const n of G.notes) {
       if (!isLive(n, rt)) continue;
@@ -2281,10 +2130,10 @@
       if (!botPlan.has(n)) botPlan.set(n, { d: window.FOREST_BOT_FAST ? rt + rand(0.18, 0.4) - n.at : (Math.random() - 0.5) * 2 * (window.FOREST_BOT_SLOP || 0.11) + (window.FOREST_BOT_LATE || 0), skip: Math.random() > (window.FOREST_BOT_SKILL || 0.85) });
       const b = botPlan.get(n);
       if (b.skip || rt < n.at + b.d) continue;
-      hitLane(n.lane, 'kb' + n.lane); // as a key: a swipe crate counts as swiped, a hold crate is held to its end
+      hitLane(n.lane, 'kb' + n.lane); // as a key, so a hold crate is held to its end
     }
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT, swipeMove, release };
+  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, spawn: (type, u) => spawn({ type, u }), start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER, ltSay, RT, VT, release };
 })();

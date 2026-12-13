@@ -1,26 +1,21 @@
 // The forest's RECORDING PLAYER (2026-12-08): plays one of the user's own songs (forest/songs/*.js, made on Suno) and
 // keeps the game on its beat. The user asked to add their song "as a beat to use", then picked it as a choice on the
-// title screen, with a wood knock on every tap.
+// title screen.
 //
 // It answers the same questions as the built-in song player (rig/music.js: now, stepTime, melody, note ...), so
 // forest.js plays either one without caring which. The differences:
 //  - Time comes from the recording's own beat map, not a fixed tempo: the song speeds up a little, and step s (a 16th)
 //    lands a quarter of the way between two measured beats. Nothing drifts, however long a night runs.
-//  - The song carries on from day to day (a night lasts under a minute, so restarting each day would only ever play
-//    the quiet intro) and goes round again from the start when it ends.
-//  - The tune can't be played note by note (it's already in the recording), so a tap knocks on its log: a short wooden
-//    note in the song's key, the log's pitch from the note sounding in the song there.
+//  - The tune can't be played note by note (it's already in the recording), so a tap claps and lets the singer sound.
 //  - STEMS (2026-12-09): a song with `vocals` comes as two files, the backing and the singing, played together on the
 //    same clock. The singing goes through a gate: it sounds while you hit the acorns, a miss shuts it, and your next
-//    hit opens it on that acorn's beat (the way Guitar Hero mutes your part). The taps' knocks go quiet, since the
-//    voice is the sound of a hit.
+//    hit opens it on that crate's beat (the way Guitar Hero mutes your part).
 (function () {
   'use strict';
   const SONGS = () => window.FOREST_SONGS || [];
   const BASE = document.currentScript ? document.currentScript.src : location.href; // song files sit beside this one
-  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-  let song = null, beats = [], deg = '', hit = '', buf = null, bufFor = null, loading = null;
+  let song = null, beats = [], deg = '', hit = '', buf = null, bufFor = null;
   let loopA = 0, loopB = 0, loopLen = 0, loopK = 0; // the song repeats from beat loopA to loopB (whole bars)
   let failT = -1e9; // when the recording last failed to start (pump waits a moment before trying again)
   let cdf = []; // per scale degree: the share of the song's notes below it (see pick)
@@ -32,6 +27,7 @@
   // already gated.) The backing must then leave that instrument out.
   let sbuf = null, ssrc = null;
   let gateOpen = true, shutT = 0;
+  let heldAt = 0; // when a pause began (hold), or 0
   // the singing came out of Flow Music about 4 dB under the backing (measured where someone is singing); brought up to
   // about level with it, and the backing down a touch, so you clearly hear the voice drop out on a miss
   const VOX = 1.5, BACK_STEMS = 0.8;
@@ -42,7 +38,7 @@
   const running = () => { const b = bus(); return !!(b && b.ctx.state === 'running'); };
   const audible = () => useCtx && running() && audio().isMusicEnabled() && audio().getMusicVolume() > 0.001;
   // the clock: the audio context's when the song is playing on it, otherwise wall time on the same timeline
-  function now() { return useCtx ? bus().ctx.currentTime : performance.now() / 1000 - perf0; }
+  function now() { return useCtx ? bus().ctx.currentTime : (heldAt || performance.now() / 1000) - perf0; } // (held: a pause)
   let seenCt = 0, seenPerf = 0; // the audio clock as last seen moving (pump), to carry on from if it is torn down
 
   function pick(id) {
@@ -57,21 +53,11 @@
     const cnt = Array(s.scale.length).fill(0); let tot = 0;
     for (let e = 0; e < deg.length; e++) if (hit[e] === '1') { cnt[+deg[e]]++; tot++; }
     let acc = 0; cdf = cnt.map((c) => { const mid = (acc + c / 2) / Math.max(1, tot); acc += c; return mid; });
-    // SWIPE CRATES (2026-12-09; the user: "keep the swipe notes relatively rare (5-9 per song)"): 7 a song, spread
-    // evenly through it, each on a sung syllable that starts a phrase (2 beats of rest before it) on a beat (so
-    // Beginner gets them too) and is not a held note
-    swipes = new Set();
-    const N = loopB * 2, cand = [];
+    const N = loopB * 2;
     // FEWER HOLDS (2026-12-10; the user: "too many long hold notes"): a hold crate only for a syllable sung 2 beats or
     // more, and at most one every 4 bars (was any 1.5-beat note: up to 39 a song, now 2-13)
     holds = new Set(); let lastH = -1e9;
     for (let e = 0; e < N; e += 2) if (hit[e] === '1' && heldFor(e) >= HOLD_MIN && e - lastH >= HOLD_GAP) { holds.add(e); lastH = e; }
-    for (let e = 4; e < N; e += 2) if (hit[e] === '1' && heldFor(e) < HOLD_MIN && !/1/.test(hit.slice(e - 4, e))) cand.push(e);
-    for (let i = 0; i < SWIPES && cand.length; i++) {
-      const want = ((i + 0.5) / SWIPES) * N;
-      let bi = 0; for (let j = 1; j < cand.length; j++) if (Math.abs(cand[j] - want) < Math.abs(cand[bi] - want)) bi = j;
-      swipes.add(cand.splice(bi, 1)[0]);
-    }
     return s;
   }
 
@@ -103,17 +89,14 @@
   }
 
   // HOLD CRATES (2026-12-09): the song file's hold string (songs/tools/holds.js) says how long each sung syllable lasts
-  // NO SWIPES (2026-12-10; the user: "i do not like the swipe"): SWIPES 0 (was 7); the swipe code stays in case
-  const HOLD_MIN = 4, HOLD_GAP = 32, SWIPES = 0;
-  let swipes = new Set(), holds = new Set();
+  const HOLD_MIN = 4, HOLD_GAP = 32;
+  let holds = new Set();
   const heldFor = (e) => (song && song.hold ? +song.hold[e] || 0 : 0);
   // ---- what the chart reads: a "tune" acorn on every eighth with a clear hit, its log from the note sounding there ----
   function melody(s) {
     if (s % 2) return null;
     const e = eighth(s); if (e < 0 || hit[e] !== '1') return null;
-    // hold: how many eighths the syllable keeps sounding after it starts (3 or more: a hold crate); swipe: a swipe crate
-    const h = heldFor(e);
-    return { l: +deg[e], hold: holds.has(e) ? h : 0, swipe: swipes.has(e), bar: Math.floor(s / 16) % 4 };
+    return { l: +deg[e], hold: holds.has(e) ? heldFor(e) : 0 }; // hold: how many eighths a held syllable keeps sounding (a hold crate)
   }
   const tuneRange = () => ({ lo: 0, hi: 6 });
   // which log a note goes on. The song keeps to a few notes (mostly F and C), so splitting the logs by pitch piled
@@ -143,9 +126,9 @@
     // the recording, and its vocal stem if it has one: bytes is a list, [backing] or [backing, vocals]
     const get = (u) => fetch(new URL(u, BASE).href).then((r) => { if (!r.ok) throw new Error('download failed (' + r.status + ')'); return r.arrayBuffer(); });
     const p = Promise.all([s.src].concat(s.vocals ? [s.vocals] : [], s.solo && s.solo.src ? [s.solo.src] : []).map(get))
-      .then((abs) => { bytes = abs; bytesFor = s; diary('downloaded ' + Math.round(abs.reduce((a, x) => a + x.byteLength, 0) / 1024) + ' KB'); return abs; })
-      .catch((e) => { fetching = null; throw e; });
-    fetching = { for: s, p };
+      .then((abs) => { if (fetching && fetching.for === s) { bytes = abs; bytesFor = s; } diary('downloaded ' + Math.round(abs.reduce((a, x) => a + x.byteLength, 0) / 1024) + ' KB'); return abs; })
+      .catch((e) => { if (fetching && fetching.for === s) fetching = null; throw e; });
+    fetching = { for: s, p }; // (an old download that finishes after another song was picked is let go, above)
     return p;
   }
   function preload(id) { const s = pick(id); if (s) download(s).catch((e) => { why = e.message; diary('failed: ' + why); }); }
@@ -322,7 +305,7 @@
   }
   // a PAUSE (2026-12-08): stop following the audio and let the clock stand (js/audio.js's hold suspends the audio
   // context, which stops its time and the recording with it; on wall time, the time held is taken off on release)
-  let heldAt = 0, releasedT = -1e9;
+  let releasedT = -1e9;
   function hold(on) {
     if (on) { if (heldAt) return; heldAt = performance.now() / 1000; if (timer) { clearInterval(timer); timer = null; } return; }
     if (!heldAt) return;
@@ -337,65 +320,12 @@
     try { audio().setMusicMode(mode || 'menu'); } catch (e) { /* fine */ }
   }
 
-  // ---- the wood knock ----
-  let noise = null;
-  function noiseBuf(c) {
-    if (noise && noise.sampleRate === c.sampleRate) return noise;
-    noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.05), c.sampleRate);
-    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    return noise;
-  }
-  // a short wooden note: a sine body that drops onto its pitch, a ringing partial four times up (how wood bars
-  // sound), and a little click of the stick. bright: the PERFECT sparkle.
-  function knock(t, midi, vol, bright) {
-    const b = bus(); if (!b) return;
-    const c = b.ctx, out = b.out, f = hz(midi);
-    const env = (g, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(f * 1.04, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.025);
-    env(g, vol, 0.22); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.25);
-    const o2 = c.createOscillator(), g2 = c.createGain();
-    o2.type = 'sine'; o2.frequency.value = f * 3.95;
-    env(g2, vol * (bright ? 0.35 : 0.18), bright ? 0.12 : 0.06); o2.connect(g2); g2.connect(out); o2.start(t); o2.stop(t + 0.15);
-    const n = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
-    n.buffer = noiseBuf(c); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.4;
-    env(gn, vol * 0.5, 0.02); n.connect(bp); bp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.03);
-  }
-  // a scale degree (any octave) of the song's key as a midi note, around the song's middle register
-  const degMidi = (d) => { const sc = song.scale, n = sc.length, o = Math.floor(d / n); return song.tonic + sc[((d % n) + n) % n] + 12 * o; };
+  // ---- the sound of a tap ----
   const at = (s) => Math.max(bus().ctx.currentTime + 0.004, stepTime(s));
-  // a tap on a tune acorn: its log's note, on its step (an early tap waits for the beat, a late one sounds at once)
-  // (with a vocal stem the hit opens the singer, and the knock is only a soft tick under the voice)
-  // NO DING ON LESSON SONGS (2026-12-09, the user picked "No ding, just the song"): with a vocal stem a hit only
-  // opens the singer; no wooden note, no knocks for drummers, throws or empty taps. A song with no vocal stem keeps them.
-  const quiet = () => !!(song && song.vocals);
-  const soft = () => (song && song.vocals ? 0.35 : 1);
-  // SOFT DRUM TAP (2026-12-09, the user picked it): on lesson songs a hit is a quiet rimshot/woodblock on the beat,
-  // no pitch so it never clashes with the singer. PERFECT is a little louder and crisper. Misses stay silent.
-  // DEEPER (v30; the user: "too clickey and not enough bass"): now a low tom/kick thump that drops from 170 to 70 Hz,
-  // with a quieter octave-up partial so a phone speaker (little below ~150 Hz) still carries the punch, and only a
-  // soft, dark tap of the stick. PERFECT hits a little harder.
-  function drumTap(t, perfect) {
-    const b = bus(); if (!b) return;
-    const c = b.ctx, out = b.out, v = perfect ? 0.55 : 0.42;
-    const env = (g, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dec); };
-    // the drum's body: a sine that drops in pitch, like a kick or a floor tom
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
-    env(g, v, 0.2); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.22);
-    // the same drop an octave up, quieter: what a phone speaker can play of it
-    const o2 = c.createOscillator(), g2 = c.createGain();
-    o2.type = 'sine'; o2.frequency.setValueAtTime(340, t); o2.frequency.exponentialRampToValueAtTime(140, t + 0.07);
-    env(g2, v * 0.35, 0.1); o2.connect(g2); g2.connect(out); o2.start(t); o2.stop(t + 0.12);
-    // the beater: a short, dark thud of noise (lowpassed, so no click)
-    const n = c.createBufferSource(), lp = c.createBiquadFilter(), gn = c.createGain();
-    n.buffer = noiseBuf(c); lp.type = 'lowpass'; lp.frequency.value = perfect ? 1400 : 900;
-    env(gn, v * 0.25, 0.025); n.connect(lp); lp.connect(gn); gn.connect(out); n.start(t); n.stop(t + 0.04);
-  }
   // A CLAP, AT THE TAP (2026-12-10; the user: the drum "still sounds off"). Two reasons it did: it waited for the
   // beat, so a tap up to 0.4 s early heard its sound late, and a low thump on the beat fought each song's own kick.
   // Now a hit is a hand clap (three tiny flams of filtered noise and a short room tail, mid-range, above the kick and
-  // below the hi-hats) played the moment you tap; the singer still comes in on the beat. drumTap is kept, unused.
+  // below the hi-hats) played the moment you tap; the singer still comes in on the beat.
   function clap(t, perfect) {
     const b = bus(); if (!b) return;
     const c = b.ctx, out = b.out, v = perfect ? 0.5 : 0.38;
@@ -414,38 +344,20 @@
     const d = clapNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return clapNoise;
   }
-  const nowT = () => bus().ctx.currentTime + 0.002;
-  // lead: the note you tapped (false: a quick note riding along with it). ONE CLAP A TAP (2026-12-10): the riders
-  // used to clap too, all at once, so a tap that carried quick notes sounded like a pile of claps
-  function note(s, perfect, lead) {
-    const m = melody(s); if (!audible() || !m) return false;
-    gate(true, at(s));
-    if (quiet()) { if (lead !== false) clap(nowT(), perfect); return true; }
-    knock(at(s), degMidi(m.l), (perfect ? 0.42 : 0.32) * soft(), perfect);
+  // claps(false): late headphones (the Timing card), where a clap would land well after the tap
+  let clapsOn = true;
+  const claps = (on) => { clapsOn = !!on; };
+  // a hit: the singer comes (back) in on the note's beat, and a clap answers the finger. lead: the note you tapped
+  // (false: a quick note riding along with it). ONE CLAP A TAP (2026-12-10): the riders used to clap too, all at once.
+  // With the sound off, the gate still opens, so the words light and the singer is there when the sound comes back.
+  function struck(s, perfect, lead) {
+    if (!audible()) { gate(true, 0); return false; }
+    gate(true, at(s)); if (lead !== false && clapsOn) clap(bus().ctx.currentTime + 0.002, perfect);
     return true;
   }
-  // a filler acorn: a note of the chord around the song's note there
-  function stab(s, perfect, arp) {
-    if (!audible() || !song) return false;
-    gate(true, at(s));
-    if (quiet()) { clap(nowT(), perfect); return true; }
-    knock(at(s), degMidi(chordAt(s) + (arp || 0)), (perfect ? 0.38 : 0.28) * soft(), perfect);
-    return true;
-  }
-  // the battle's own sounds, on the next 16th: drummers thud low, throwers knock high, an empty log gives a dull tap
-  const tickLast = {};
-  function tick(kind) {
-    if (!audible() || !song) return false;
-    if (quiet()) return true;
-    const k = Math.ceil(stepAt(now()) + 0.02);
-    if (tickLast[kind] === k) return true;
-    tickLast[kind] = k;
-    const t = Math.max(bus().ctx.currentTime + 0.002, stepTime(k)), root = chordAt(k);
-    if (kind === 'thud') knock(t, degMidi(root) - 12, 0.3, false);
-    else if (kind === 'pluck') knock(t, degMidi(root + [0, 2, 4, 7][k % 4]) + 12, 0.1, false);
-    else if (kind === 'tap') knock(t, degMidi(root) - 5, 0.12, false);
-    return true;
-  }
+  const note = (s, perfect, lead) => !!song && !!melody(s) && struck(s, perfect, lead);
+  const stab = (s, perfect) => !!song && struck(s, perfect, true); // a filler crate
+  const tick = () => true; // the battle's own little sounds belong to the warm-up tunes; a lesson song is left alone
   function latency() {
     if (!audible()) return 0;
     const c = bus().ctx;
@@ -453,7 +365,7 @@
   }
 
   const api = {
-    load, start, stop, hold, muffle, now, laneFor, latency, melody, note, stab, tick, stepTime, stepAt, tuneRange, chordAt, phaseAt, missed,
+    load, start, stop, hold, muffle, now, laneFor, latency, melody, note, stab, tick, claps, stepTime, stepAt, tuneRange, chordAt, phaseAt, missed,
     vocalsOn: () => !!(vsrc && gateOpen),
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,
@@ -463,10 +375,8 @@
     track: () => (started && song ? song.name : ''),
     ready: (id) => { const s = SONGS().find((q) => q.id === id); return !!(s && buf && bufFor === s && bufCtx && bufCtx === liveCtx()); },
     preload,
-    queue: () => -1, // no medley: one recording
     songSteps: () => loopK * 4,
     songs: () => SONGS().map((s) => ({ id: s.id, name: s.name, lesson: s.lesson, group: s.group, solo: s.solo })),
-    FOLK: [],
     onClockShift: null
   };
   window.ForestRec = api;

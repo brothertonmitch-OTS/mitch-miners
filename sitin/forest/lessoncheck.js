@@ -46,8 +46,8 @@
       { q: 'Wargaming is step…', a: 'Four', w: ['Two', 'Six', 'Seven'] },
       { q: 'Step six of the Joint Planning Process is…', a: 'COA Approval', w: ['COA Comparison', 'COA Analysis and Wargaming', 'Mission Analysis'] },
       { q: 'The last step produces…', a: 'An executable plan or order', w: ['A mission statement', 'A wargame', 'A problem statement'] },
-      { q: 'Which is NOT a COA attribute?', a: 'Affordable', w: ['Suitable', 'Feasible', 'Distinguishable'] },
-      { q: 'A good COA is suitable, feasible, acceptable, distinguishable and…', a: 'Complete', w: ['Cheap', 'Fast', 'Secret'] },
+      { q: 'Which is NOT a COA attribute?', a: 'Affordable', w: ['Adequate', 'Feasible', 'Distinguishable'] },
+      { q: 'A good COA is adequate, feasible, acceptable, distinguishable and…', a: 'Complete', w: ['Cheap', 'Fast', 'Secret'] },
       { q: 'Pairwise comparison happens in which step?', a: 'COA Comparison', w: ['COA Development', 'Mission Analysis', 'COA Approval'] },
       { q: 'Red teaming is a way to…', a: 'Wargame a COA', w: ['Write the mission statement', 'Approve a COA', 'Start planning'] },
       { q: 'In a five-paragraph order, paragraph 1 is…', a: 'Situation', w: ['Mission', 'Execution', 'Command and Signal'] },
@@ -87,7 +87,7 @@
       { q: 'The Space Force\'s version of AFFORGEN is…', a: 'SPAFORGEN', w: ['SPACEGEN', 'GUARDGEN', 'ORBITGEN'] },
       { q: 'Guardians are often employed…', a: 'In place, 24/7', w: ['Only overseas', 'Only in Commit', 'Once a year'] },
       { q: 'Senior leaders see the whole fight through…', a: 'Global Force Management', w: ['The unit deployment manager', 'AFPC', 'The wing exec'] },
-      { q: 'Readiness is…', a: 'The ability to fulfil the requirements of the mission', w: ['Being in the Commit phase', 'Having a passport', 'Passing a PT test'] },
+      { q: 'Readiness is…', a: 'The ability to fulfill the requirements of the mission', w: ['Being in the Commit phase', 'Having a passport', 'Passing a PT test'] },
       { q: 'Knowing your window lets you…', a: 'Know when you\'re eligible and plan your life', w: ['Skip deployments', 'Pick your base', 'Avoid training'] }
     ],
     teambuilding: [ // Team Building

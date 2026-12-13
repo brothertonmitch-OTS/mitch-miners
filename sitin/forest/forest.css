@@ -1,6 +1,6 @@
 /* position: fixed (v43): iPhone Safari can't slide the page about under the toolbar */
 body { position: fixed; inset: 0; width: 100%; }
-html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBFAF4; color: #23264D;
+html, body { touch-action: manipulation; margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBFAF4; color: #23264D;
   font-family: 'Shantell Sans', 'Comic Sans MS', sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .hidden { display: none !important; }
@@ -10,20 +10,18 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 #btn-pause { pointer-events: auto; cursor: pointer; font: 800 12px 'Shantell Sans', 'Comic Sans MS', sans-serif; color: #23264D; letter-spacing: -1px; padding: 2px 12px; }
 #paused .card { text-align: center; }
 #paused p { text-align: center; }
+.p-row { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.card .p-row button.ghost { margin: 0; padding: 7px 14px; font-size: 14px; white-space: nowrap; min-width: 118px; }
 #hud-tree { display: flex; align-items: center; gap: 6px; }
 #hud-tree i { display: block; width: 70px; height: 8px; border: 1.5px solid #23264D; border-radius: 5px; overflow: hidden; }
 #hud-tree b { display: block; height: 100%; width: 100%; background: #3F7A3A; transition: width 0.25s; }
 #hud-tree.low b { background: #D9483B; }
 
-#streak { position: fixed; left: 0; right: 0; top: calc(44px + env(safe-area-inset-top)); text-align: center; font-weight: 800; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
-#streak.on { opacity: 1; }
-#banner { position: fixed; left: 0; right: 0; top: 30%; text-align: center; font-weight: 800; font-size: 30px; pointer-events: none; animation: pop 0.45s ease-out; }
+/* the banner: ink lettering on a strip of paper tape, slightly askew */
+#banner { position: fixed; top: 30%; left: 50%; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 92vw; padding: 6px 18px 7px; text-align: center; font-weight: 800; font-size: 30px; pointer-events: none;
+  background: #FFF8E4; border: 2px solid #23264D; border-radius: 4px 14px 4px 14px; box-shadow: 3px 4px 0 rgba(35, 38, 77, 0.22); animation: tapeIn 0.42s cubic-bezier(.2,.9,.3,1.2); }
 #banner small { display: block; font-size: 15px; font-weight: 600; }
-#prompt { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
-  background: rgba(251, 250, 244, 0.94); border: 2px solid #23264D; border-radius: 14px 6px 14px 6px; padding: 6px 14px; text-align: center;
-  font-weight: 600; font-size: 15px; pointer-events: none; box-shadow: 2px 3px 0 rgba(35, 38, 77, 0.2); animation: pop 0.35s ease-out; }
-#prompt b { color: #B07A00; }
-#prompt small { display: block; font-size: 12px; opacity: 0.75; }
+@keyframes tapeIn { 0% { transform: translateX(-50%) rotate(-9deg) scale(1.5); opacity: 0; } 60% { transform: translateX(-50%) rotate(-1deg) scale(0.96); opacity: 1; } 100% { transform: translateX(-50%) rotate(-2deg) scale(1); } }
 @keyframes pop { from { transform: scale(1.35); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 .screen { position: fixed; inset: 0; display: grid; background: rgba(251, 250, 244, 0.82); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
@@ -35,15 +33,8 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .card p { font-size: 15px; line-height: 1.35; margin: 8px 0; text-align: left; }
 .card button { margin-top: 10px; font: 800 18px 'Shantell Sans', 'Comic Sans MS', sans-serif; color: #23264D; background: #FFC24A; border: 2px solid #23264D;
   border-radius: 14px 6px 14px 6px; padding: 8px 34px; cursor: pointer; }
-.starts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; margin-top: 10px; font-size: 13px; font-weight: 600; }
-.starts span { width: 100%; }
-.card .starts button { margin: 0; padding: 2px 0; width: 30px; font-size: 15px; background: #fff; border-width: 1.5px; border-radius: 9px 4px 9px 4px; }
-.card .starts button.on { background: #FFC24A; }
-.card .starts button.lvl { width: auto; padding: 4px 14px; font-weight: 600; }
-.card .starts button.lvl.on { font-weight: 800; }
 /* the song choice: one button per song, the chosen one gold */
-.songs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; font-size: 13px; font-weight: 600; }
-.songs span { width: 100%; }
+.songs { font-size: 13px; font-weight: 600; }
 .card .songs button { margin: 0; padding: 4px 12px; font-size: 14px; font-weight: 600; background: #fff; border-width: 1.5px; border-radius: 11px 5px 11px 5px; }
 .card .songs button.on { background: #FFC24A; font-weight: 800; }
 .card .back { display: block; margin-top: 12px; color: #23264D; font-size: 13px; }
@@ -70,12 +61,14 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .recs i.none b { opacity: 0.35; }
 .recs i em { font-style: normal; font-size: 9px; font-weight: 800; color: #B07A00; }
 /* the shop (v44): looks only */
-#grove .card { width: min(400px, 100%); box-sizing: border-box; }
+#grove .card { width: min(480px, 100%); max-width: none; box-sizing: border-box; }
 #grove .seeds { text-align: center; font-weight: 800; font-size: 18px; margin: 6px 0 4px; }
 #grove .refund { text-align: center; font-size: 14px; font-weight: 600; margin: 4px 0 8px; padding: 6px 10px; background: #FFF8E4; border: 1.5px dashed rgba(35, 38, 77, 0.35); border-radius: 10px 4px 10px 4px; }
 #grove h2 { font-size: 15px; margin: 12px 0 5px; text-align: left; }
 .wares { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .wares.n5 { grid-template-columns: repeat(5, 1fr); }
+.wares.n3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 479px) { .wares.n5 { grid-template-columns: repeat(3, 1fr); } .wares.n4 { grid-template-columns: repeat(2, 1fr); } }
 .card .wares button { margin: 0; padding: 6px 2px 5px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; background: #fff; border-width: 1.5px; box-shadow: none; font-size: 12px; line-height: 1.15; }
 .wares button > svg:first-child { width: 48px; height: 36px; display: block; }
 .wares button b { font-weight: 600; min-height: 28px; display: flex; align-items: center; justify-content: center; text-align: center; }
@@ -140,16 +133,10 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 #side-r span { font-weight: 800; font-size: 18px; opacity: 0.7; }
 #side-l span { font-weight: 600; font-size: clamp(16px, 1.6vw, 22px); margin-top: 10px; }
 #side-l em { font-style: normal; font-weight: 800; font-size: 13px; margin-top: 10px; padding: 2px 12px; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; background: #FFC24A; }
-body.wide #score, body.wide #streak { display: none; }
-/* the streak now shows big in the middle of the field (drawCombo), so the small line under the HUD is gone */
-#streak { display: none; }
+body.wide #score { display: none; }
 #over p#over-p { text-align: center; }
 .end-score { display: block; font-weight: 800; font-size: 28px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .end-line { display: block; font-size: 15px; }
-/* the picked lesson's songs: Surprise me, or one by name */
-.songs .sub2 { width: 100%; margin-top: 6px; }
-.songs .picks { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 6px; border: 1.5px dashed rgba(35, 38, 77, 0.3); border-radius: 12px 5px 12px 5px; background: #FFF8E4; }
-.card .songs .picks button { font-size: 13px; padding: 3px 10px; }
 /* ---- v38 polish (2026-12-10): hand-inked menu, no emoji ---- */
 .card ul.how li span { width: 30px; height: 30px; }
 .card ul.how li span svg { width: 30px; height: 30px; display: block; transform: rotate(-4deg); }
@@ -158,11 +145,6 @@ body.wide #score, body.wide #streak { display: none; }
 .card .songs button .stamp { display: inline-block; margin-left: 7px; padding: 0 5px; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #C0392B; border: 1.5px solid #C0392B; border-radius: 3px; transform: rotate(-5deg) translateY(-1px); line-height: 15px; }
 /* the score sits on its own paper tag, so the map's signs never show through it */
 #score { background: #fff; border: 1.5px solid #23264D; border-radius: 9px 4px 9px 4px; padding: 0 8px; line-height: 21px; text-shadow: none; box-shadow: 1px 2px 0 rgba(35, 38, 77, 0.18); }
-/* the solo / mark banner: ink lettering on a strip of paper tape, slightly askew */
-#banner { left: 50%; right: auto; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 92vw; padding: 6px 18px 7px; background: #FFF8E4; border: 2px solid #23264D; border-radius: 4px 14px 4px 14px; box-shadow: 3px 4px 0 rgba(35, 38, 77, 0.22); }
-#banner.hidden { display: none; }
-@keyframes tapeIn { 0% { transform: translateX(-50%) rotate(-9deg) scale(1.5); opacity: 0; } 60% { transform: translateX(-50%) rotate(-1deg) scale(0.96); opacity: 1; } 100% { transform: translateX(-50%) rotate(-2deg) scale(1); } }
-#banner { animation: tapeIn 0.42s cubic-bezier(.2,.9,.3,1.2); }
 svg.acorn { width: 0.95em; height: 1.05em; vertical-align: -0.16em; display: inline-block; }
 #res-h small { display: block; font-size: 15px; font-weight: 600; color: #3F7A3A; margin-top: 2px; }
 #res-p .res-lv { display: block; font-weight: 700; margin-bottom: 8px; }
@@ -183,7 +165,7 @@ svg.acorn { width: 0.95em; height: 1.05em; vertical-align: -0.16em; display: inl
 /* ---- v41 TITLE CARD (2026-12-11; the user: "nothing is in line, it looks cluttered and silly"): everything on one
    left edge; lessons as a list of rows (name, song count), the picked one opens to show all its songs; Level a
    two-part switch; Start held at the bottom on phones. On laptops: rules and Start on the left, the lessons on the right. */
-body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #score { visibility: hidden; }
+body:has(:is(#title, #grove, #timing):not(.hidden)) :is(#hud, #score, .side, #banner) { visibility: hidden; } /* (v45: the shop and timing cards too) */
 #score:empty { display: none; }
 .tcard { width: min(400px, 100%); max-width: 400px; text-align: left; display: flex; flex-direction: column; padding: 18px 18px 0; }
 .tcard .tc-head { text-align: center; padding-bottom: 10px; border-bottom: 1.5px dashed rgba(35,38,77,0.25); }
@@ -221,12 +203,12 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #score { visib
 .card .starts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 0; }
 .card .starts span { width: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #5A5D86; }
 .card .starts .seg { display: flex; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; overflow: hidden; flex: 1; max-width: 240px; }
-.card .starts .seg button.lvl { flex: 1; margin: 0; padding: 5px 0; border: 0; border-radius: 0; background: #fff; font-size: 15px; box-shadow: none; }
+.card .starts .seg button.lvl { flex: 1; margin: 0; padding: 5px 0; font-weight: 600; border: 0; border-radius: 0; background: #fff; font-size: 15px; box-shadow: none; }
 .card .starts .seg button.lvl + button.lvl { border-left: 1.5px solid #23264D; }
-.card .starts .seg button.lvl.on { background: #FFC24A; }
+.card .starts .seg button.lvl.on { background: #FFC24A; font-weight: 800; }
 .tcard #btn-go { width: 100%; margin-top: 10px; }
 .tcard .tc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.tcard .tc-row .btn-grove, .tcard .tc-row #btn-timing { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
+.tcard .tc-row button { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
 .tcard .tc-row .keys { margin: 0; font-size: 11px; text-align: right; }
 @media (hover: none) { .tcard .tc-row .keys { display: none; } .tcard .tc-row { justify-content: center; } }
 #over .card .songs, #over .card .starts { margin-top: 10px; }
@@ -240,4 +222,4 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #score { visib
 }
 .card .songs .lrow span, .card .songs .srow span { width: auto; }
 .tcard { box-sizing: border-box; }
-body:has(#title:not(.hidden)) canvas { opacity: 0.35; }
+body:has(:is(#title, #timing):not(.hidden)) canvas { opacity: 0.35; }

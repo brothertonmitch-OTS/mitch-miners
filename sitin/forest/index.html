@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@400;600;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="forest.css?v=44" />
+  <link rel="stylesheet" href="forest.css?v=45" />
 </head>
 <body>
   <canvas id="c"></canvas>
@@ -27,9 +27,7 @@
   <div id="score"></div>
   <div id="side-l" class="side hidden"><small>Lesson</small><b id="sl-lesson"></b><span id="sl-song"></span><em id="sl-level"></em></div>
   <div id="side-r" class="side hidden"><small>In a row</small><b id="sr-streak">0</b><span id="sr-mult"></span><small>Score</small><b id="sr-score" class="mid">0</b><small>Accuracy</small><b id="sr-acc" class="mid">100%</b><small>Best streak</small><b id="sr-best" class="mid">0</b></div>
-  <div id="streak"></div>
   <div id="banner" class="hidden"></div>
-  <div id="prompt" class="hidden"></div>
   <div id="title" class="screen">
     <div class="card tcard">
       <div class="tc-head"><h1>Tree's Company</h1>
@@ -43,7 +41,7 @@
       <div class="tc-foot">
         <div class="starts"></div>
         <button id="btn-go">Start</button>
-        <div class="tc-row"><button class="btn-grove ghost">Shop</button><button id="btn-timing" class="ghost">Timing</button><div class="keys">Keys: F · Space · J or arrows</div></div>
+        <div class="tc-row"><button class="btn-grove ghost">Shop</button><button id="btn-timing" class="ghost">Timing</button><button class="btn-sound ghost hidden">Sound: off</button><div class="keys">Keys: F · Space · J or arrows</div></div>
       </div>
     </div>
   </div>
@@ -52,12 +50,13 @@
       <h1>Paused</h1>
       <p id="paused-p"></p>
       <button id="btn-resume">Resume</button>
+      <div class="p-row"><button class="btn-sound ghost">Sound: on</button><button id="btn-fixsound" class="ghost">Restart sound</button></div>
       <a class="back" href="#" id="btn-quit">Quit to the title</a>
     </div>
   </div>
   <div id="results" class="screen hidden">
     <div class="card">
-      <h1 id="res-h">Night cleared</h1>
+      <h1 id="res-h">Song done!</h1>
       <div id="res-rank" class="rank">A</div>
       <div id="res-score" class="res-score"></div>
       <div id="res-badge" class="badge hidden"></div>
@@ -106,30 +105,30 @@
       <a class="back" href="#" id="btn-title">Title screen</a>
     </div>
   </div>
-  <script src="../js/audio.js?v=44"></script>
-  <script src="../rig/music.js?v=44"></script>
-  <script src="songs/teambuilding.js?v=44"></script>
-  <script src="songs/herrclausewitz.js?v=44"></script>
-  <script src="songs/instruments.js?v=44"></script>
-  <script src="songs/knowyourwindow.js?v=44"></script>
-  <script src="songs/phasebyphase.js?v=44"></script>
-  <script src="songs/threetruths.js?v=44"></script>
-  <script src="songs/dimedrop.js?v=44"></script>
-  <script src="songs/afforgenhustle.js?v=44"></script>
-  <script src="songs/clashofwills.js?v=44"></script>
-  <script src="songs/fivecore.js?v=44"></script>
-  <script src="songs/sevensteps.js?v=44"></script>
-  <script src="songs/dimesquad.js?v=44"></script>
-  <script src="songs/stompthecycle.js?v=44"></script>
-  <script src="songs/pickitup.js?v=44"></script>
-  <script src="songs/clausewitzrap.js?v=44"></script>
-  <script src="songs/globalreach.js?v=44"></script>
-  <script src="songs/duelingcoas.js?v=44"></script>
-  <script src="songs/dimeadozen.js?v=44"></script>
-  <script src="songs/slapthebass.js?v=44"></script>
-  <script src="record.js?v=44"></script>
-  <script src="progress.js?v=44"></script>
-  <script src="lessoncheck.js?v=44"></script>
-  <script src="forest.js?v=44"></script>
+  <script src="../js/audio.js?v=45"></script>
+  <script src="../rig/music.js?v=45"></script>
+  <script src="songs/teambuilding.js?v=45"></script>
+  <script src="songs/herrclausewitz.js?v=45"></script>
+  <script src="songs/instruments.js?v=45"></script>
+  <script src="songs/knowyourwindow.js?v=45"></script>
+  <script src="songs/phasebyphase.js?v=45"></script>
+  <script src="songs/threetruths.js?v=45"></script>
+  <script src="songs/dimedrop.js?v=45"></script>
+  <script src="songs/afforgenhustle.js?v=45"></script>
+  <script src="songs/clashofwills.js?v=45"></script>
+  <script src="songs/fivecore.js?v=45"></script>
+  <script src="songs/sevensteps.js?v=45"></script>
+  <script src="songs/dimesquad.js?v=45"></script>
+  <script src="songs/stompthecycle.js?v=45"></script>
+  <script src="songs/pickitup.js?v=45"></script>
+  <script src="songs/clausewitzrap.js?v=45"></script>
+  <script src="songs/globalreach.js?v=45"></script>
+  <script src="songs/duelingcoas.js?v=45"></script>
+  <script src="songs/dimeadozen.js?v=45"></script>
+  <script src="songs/slapthebass.js?v=45"></script>
+  <script src="record.js?v=45"></script>
+  <script src="progress.js?v=45"></script>
+  <script src="lessoncheck.js?v=45"></script>
+  <script src="forest.js?v=45"></script>
 </body>
 </html>
