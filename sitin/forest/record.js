@@ -287,6 +287,26 @@
     });
   } catch (e) { /* no mixer */ }
 
+  // v43: lesson songs count as "sound should be coming out" for the iPhone silent-audio check too (js/audio.js checkHealth;
+  // only the built-in player told it so, so a lesson song that went silent was never noticed)
+  // Not where the backing itself is silent: Herr Clausewitz opens on 6.7 s of talking alone, and with the singer shut off by
+  // a miss that is real silence, not broken audio. loud: one flag per quarter second of the backing, made when it decodes.
+  let loud = null, loudFor = null;
+  function loudNow() {
+    if (loudFor !== buf) {
+      loudFor = buf; loud = [];
+      const x = buf.getChannelData(0), n = Math.floor(buf.sampleRate / 4);
+      for (let i = 0; i < x.length; i += n) { let pk = 0; for (let j = i; j < i + n && j < x.length; j += 16) pk = Math.max(pk, Math.abs(x[j])); loud.push(pk > 0.002); }
+    }
+    let sec = now() - t0; if (sec < 0) return false;
+    if (sec >= beats[loopB]) sec = beats[loopA] + ((sec - beats[loopA]) % loopLen);
+    return !!loud[Math.floor(sec * 4)];
+  }
+  try {
+    const was = audio().expect;
+    audio().expect = () => (started && !heldAt && !!src && audible() && loudNow()) || !!(was && was());
+  } catch (e) { /* no mixer */ }
+
   // the game calls start each day: the first call begins the song (one beat from now), later ones leave it playing
   function start(kind, how) {
     pick(how && how.id);
@@ -437,6 +457,7 @@
     vocalsOn: () => !!(vsrc && gateOpen),
     beatLen, stepLen: () => beatLen() / 4,
     playing: () => started,
+    songStart: () => t0, // the clock time of the song's 0:00 (the clock itself never starts again between songs)
     status: () => ({ loaded: !!buf, vocals: !!vbuf, sounding: !!src, singing: !!vsrc, gate: gateOpen, clock: useCtx ? 'audio' : 'wall', why }),
     why: () => why,
     track: () => (started && song ? song.name : ''),

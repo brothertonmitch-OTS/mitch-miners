@@ -1,3 +1,5 @@
+/* position: fixed (v43): iPhone Safari can't slide the page about under the toolbar */
+body { position: fixed; inset: 0; width: 100%; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBFAF4; color: #23264D;
   font-family: 'Shantell Sans', 'Comic Sans MS', sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 canvas { position: fixed; inset: 0; display: block; touch-action: none; }
@@ -171,7 +173,8 @@ svg.acorn { width: 0.95em; height: 1.05em; vertical-align: -0.16em; display: inl
 /* ---- v41 TITLE CARD (2026-12-11; the user: "nothing is in line, it looks cluttered and silly"): everything on one
    left edge; lessons as a list of rows (name, song count), the picked one opens to show all its songs; Level a
    two-part switch; Start held at the bottom on phones. On laptops: rules and Start on the left, the lessons on the right. */
-body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #lyrics { visibility: hidden; }
+body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #score { visibility: hidden; }
+#score:empty { display: none; }
 .tcard { width: min(400px, 100%); max-width: 400px; text-align: left; display: flex; flex-direction: column; padding: 18px 18px 0; }
 .tcard .tc-head { text-align: center; padding-bottom: 10px; border-bottom: 1.5px dashed rgba(35,38,77,0.25); }
 .tcard .tc-head h1 { font-size: 30px; line-height: 1.1; }
@@ -203,7 +206,8 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #lyrics { visi
 .card .songs .picks button.srow.on::before { background: #23264D; box-shadow: inset 0 0 0 2.5px #fff; }
 .card .songs .picks button.srow.dice .nm { font-style: italic; }
 .card .songs .lesson .recs { padding: 6px 10px 8px; margin: 0; border-top: 1.5px dashed rgba(35,38,77,0.25); text-align: center; font-size: 12px; }
-.tcard .tc-foot { position: sticky; bottom: 0; background: #fff; margin: 8px -18px 0; padding: 8px 18px 14px; border-top: 1.5px dashed rgba(35,38,77,0.25); border-radius: 0 0 20px 6px; }
+/* (v43) stuck to the very bottom of the screen, past the page's padding, so no lesson shows under it */
+.tcard .tc-foot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); z-index: 1; background: #fff; margin: 8px -18px 0; padding: 8px 18px calc(14px + env(safe-area-inset-bottom)); border-top: 1.5px dashed rgba(35,38,77,0.25); border-radius: 0 0 20px 6px; }
 .card .starts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 0; }
 .card .starts span { width: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #5A5D86; }
 .card .starts .seg { display: flex; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; overflow: hidden; flex: 1; max-width: 240px; }
@@ -212,7 +216,7 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #lyrics { visi
 .card .starts .seg button.lvl.on { background: #FFC24A; }
 .tcard #btn-go { width: 100%; margin-top: 10px; }
 .tcard .tc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.tcard .tc-row .btn-grove { margin: 0; padding: 4px 14px; font-size: 14px; }
+.tcard .tc-row .btn-grove { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
 .tcard .tc-row .keys { margin: 0; font-size: 11px; text-align: right; }
 @media (hover: none) { .tcard .tc-row .keys { display: none; } .tcard .tc-row { justify-content: center; } }
 #over .card .songs, #over .card .starts { margin-top: 10px; }
@@ -222,7 +226,7 @@ body:has(#title:not(.hidden)) #hud, body:has(#title:not(.hidden)) #lyrics { visi
   .tcard .tc-head { grid-column: 1; grid-row: 1; }
   .tcard ul.how { grid-column: 1; grid-row: 2; }
   .tcard .tc-foot { grid-column: 1; grid-row: 3; position: static; margin: 6px 0 0; padding: 12px 0 0; align-self: end; border-radius: 0; }
-  .tcard .songs { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; max-height: min(560px, calc(100vh - 110px)); overflow-y: auto; padding: 2px 6px 6px 2px; }
+  .tcard .songs { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; max-height: min(560px, calc(100vh - 110px)); overflow-y: auto; overflow-x: hidden; padding: 2px 6px 6px 2px; }
 }
 .card .songs .lrow span, .card .songs .srow span { width: auto; }
 .tcard { box-sizing: border-box; }

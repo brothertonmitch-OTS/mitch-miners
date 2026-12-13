@@ -38,6 +38,10 @@
   // 60 ms, about 18 px, and up when you tap a bit late. Now the crates are drawn on the plain song clock and never
   // move for it; the learned offset only decides how a tap is judged.
   const VT = () => { try { return songClock(); } catch (e) { return performance.now() / 1000; } };
+  // SONG TIME (v43): seconds into THIS song. The audio clock runs on from song to song (and through the first download), so
+  // anything timed from the song's start (intro, lyrics, solos, the star drop) must be read against the song's own zero.
+  const songZero = () => { try { if (M.songStart) return M.songStart(); } catch (e) { /* fine */ } return (G && G.zero) || 0; };
+  const songT = () => RT() - songZero();
   const BL = () => { try { return M.beatLen(); } catch (e) { return 0.5; } };
   const PERFECT = 0.12, GOOD = 0.2; // seconds either side of the beat (a circle stays up until GOOD after its beat)
 
@@ -67,13 +71,24 @@
   const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const STANDALONE = navigator.standalone === true || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches);
   const safeBottom = () => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom);width:1px;visibility:hidden'; document.body.appendChild(d); const h = d.offsetHeight || 0; d.remove(); return Math.min(h, 40); };
+  // FIXED TO THE SMALLEST SCREEN (v43): Safari says up front how tall the page is with its toolbar showing (100svh) and
+  // hidden (100lvh). Neither moves as the toolbar comes and goes. The map is laid out for the first and the paper is
+  // painted for the second, so on a phone the toolbar can do what it likes: nothing is laid out or painted again.
+  // (Before, the first time the toolbar popped up in a song the height shrank and everything jumped up.)
+  const ruler = document.createElement('div'); ruler.style.cssText = 'position:fixed;left:0;top:0;width:1px;visibility:hidden;pointer-events:none'; document.body.appendChild(ruler);
+  const tall = (unit) => { ruler.style.height = '0'; ruler.style.height = '100' + unit; return ruler.offsetHeight || 0; };
+  let laid = '';
   function resize() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+    const small = TOUCH ? tall('svh') : 0, big = small ? tall('lvh') : 0;
+    if (small) H = Math.max(H, big);
     // v42 (2026-12-11; the user: "the glitch where the screen goes up and down"): on a phone the pads sat on the very
     // bottom edge, and a tap there makes iPhone Safari pop its toolbar out and back, shoving the whole page. Touch
     // screens keep a strip clear under the pads (bigger in Safari than full screen from the Home Screen).
     const gap = TOUCH ? (STANDALONE ? 10 : 30) : 0;
-    if (W !== layW || !layH) { layW = W; layH = H - safeBottom() - gap; } else layH = Math.min(layH, H - safeBottom() - gap);
+    if (small) { layW = W; layH = small - (STANDALONE ? safeBottom() : 0) - gap; } // the toolbar covers the home strip in Safari
+    else if (W !== layW || !layH) { layW = W; layH = H - safeBottom() - gap; } else layH = Math.min(layH, H - safeBottom() - gap);
+    const now = [W, H, layH, dpr].join('|'); if (now === laid) return; laid = now; // nothing changed: don't repaint
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
     // UPRIGHT EVERYWHERE (2026-12-07): on a wide screen the map used to turn sideways (tree on the left), which stacked
     // the logs down the left edge, so the keys ran top to bottom. Now it stands upright in the middle of the screen,
@@ -230,7 +245,7 @@
         '</div>';
       row.onclick = (ev) => {
         const lv = ev.target.dataset && ev.target.dataset.lv;
-        if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); return; }
+        if (lv) { levelPick = lv; try { localStorage.setItem('forest_level', lv); } catch (e) { /* fine */ } startButtons(); songButtons(); return; } // (the rank badges are per level)
         const n = +(ev.target.dataset && ev.target.dataset.n); if (!n) return;
         startAt = n; try { localStorage.setItem('forest_start', String(n)); } catch (e) { /* fine */ }
         startButtons();
@@ -262,6 +277,7 @@
   function startDay() {
     if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } } // keeps playing from yesterday
     else { try { M.start('forest', { solo: true, bpm: TEMPO(), id: nextSong() }); } catch (e) { /* no music */ } }
+    if (G.zero == null) G.zero = RT();
     try { G.song = M.track(); } catch (e) { G.song = ''; }
     if (!isRec()) queueNext();
     G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = levelFor(G.wave + 1);
@@ -460,7 +476,7 @@
     if (m && m.hold && kind === 'tune') { n.hold = true; n.endAt = M.stepTime(s + 2 * (m.hold + 1) - 1); G.holdEnd = n.endAt; }
     // SWIPE CRATES: 7 a song (record.js picks them), an arrow on the crate pointing toward the middle; swipe that way
     else if (m && m.swipe && kind === 'tune') { const mid = (G.logs - 1) / 2; n.swipe = n.lane < mid ? 1 : n.lane > mid ? -1 : (G.swipeN = (G.swipeN || 0) + 1) % 2 ? 1 : -1; }
-    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && !n.swipe && at >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
+    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && !n.swipe && at - songZero() >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
     G.notes.push(n); G.lastAt = at; G.lastNote = n;
     return n;
   }
@@ -488,7 +504,7 @@
     for (const e of G.loggers) if (!e.dead && e.v > YARD - 10 && Math.abs(e.u - lu) < reach && (!best || e.v > best.v)) best = e;
     return best && o.v - best.v > -40 ? best : null;
   }
-  const clockShift = (sh) => { if (!G) return; G.notes.forEach((n) => { n.at += sh; if (n.endAt) n.endAt += sh; }); G.holds.forEach((h) => { h.endAt += sh; }); if (G.lastAt != null) G.lastAt += sh; if (G.holdEnd) G.holdEnd += sh; };
+  const clockShift = (sh) => { if (!G) return; if (G.zero != null) G.zero += sh; G.notes.forEach((n) => { n.at += sh; if (n.endAt) n.endAt += sh; }); G.holds.forEach((h) => { h.endAt += sh; }); if (G.lastAt != null) G.lastAt += sh; if (G.holdEnd) G.holdEnd += sh; };
   for (const p of [MUSIC, REC]) if (p) p.onClockShift = clockShift;
 
   // ---- big trees: a fully grown sapling turns into a pine or a willow by itself (whichever there are fewer of) ----
@@ -915,7 +931,8 @@
     for (const n of G.notes) if (!n.done && rt > n.at + GOOD) {
       n.done = true;
       if (n.shown) {
-        n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
+        n.missed = true; G.lvMiss++; G.lv.m++; G.chill = G.streak >= 5 ? 1 : 0.45; // a broken streak greys more
+        G.fx.push({ kind: 'ring', u: n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
         try { if (M.missed) M.missed(n.s); } catch (e) { /* fine */ } // a song with a vocal stem: the singer drops out
         breakStreak();
         if (n.gold) goldFail(n);
@@ -1184,7 +1201,7 @@
   function soloStep(dt) {
     G.soloT = Math.max(0, (G.soloT || 0) + (G.soloOn ? dt : -dt) * 2.5); if (G.soloT > 1) G.soloT = 1;
     if (!G.soloParts || (G.state !== 'play' && G.state !== 'day')) { G.soloOn = null; return; }
-    const rt = RT(), on = G.soloParts.find(([a, b]) => rt >= a - 0.05 && rt < b) || null;
+    const rt = songT(), on = G.soloParts.find(([a, b]) => rt >= a - 0.05 && rt < b) || null;
     if (on && on !== G.soloOn) banner(SOLO_NAME[on[2]] || 'SOLO!', on[2] === 'rap' ? 'keep the bars coming' : on[2] === 'drums' ? 'hit every drum' : 'every hit plays the solo', true);
     if (!on && G.soloOn && G.state !== 'over') banner('Solo over!', 'back to the band', true);
     G.soloOn = on;
@@ -1215,7 +1232,7 @@
   }
   function drawLyrics() {
     const L = G.lyrics; if (!L || G.state === 'over' || G.state === 'build') return;
-    const rt = VT();
+    const rt = VT() - songZero();
     let i = -1; for (let k = 0; k < L.length; k++) { if (L[k].t <= rt + 0.12) i = k; else break; }
     let line = i >= 0 && rt < L[i].e + 0.5 ? L[i] : null, ahead = false;
     if (!line && i + 1 < L.length && L[i + 1].t - rt < 1.4) { line = L[i + 1]; ahead = true; } // coming up
@@ -1279,7 +1296,7 @@
     const beats = sg.beats.split(',').map(Number), e = sg.hit.indexOf('1'); if (e < 0) return;
     const first = e % 2 ? (beats[e >> 1] + beats[(e >> 1) + 1]) / 2 : beats[e >> 1];
     const kinds = { guitar: 'a guitar solo', bass: 'a bass solo', sax: 'a sax solo', banjo: 'a banjo vs fiddle duel', rap: 'a rap solo' };
-    G.intro = { name: sg.name, lesson: sg.lesson || '', lv: LV().name, first, beat: G.bl || (beats[1] - beats[0]) || 0.5, t0: RT(), solo: sg.solo ? kinds[sg.solo.parts[0][2]] || 'a solo' : '' };
+    G.intro = { name: sg.name, lesson: sg.lesson || '', lv: LV().name, first, beat: G.bl || (beats[1] - beats[0]) || 0.5, t0: songT(), solo: sg.solo ? kinds[sg.solo.parts[0][2]] || 'a solo' : '' };
     $('hud-wave').textContent = LV().name;
   }
   const easeOut = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
@@ -1292,8 +1309,8 @@
     const I = G.intro; if (!I) return;
     // the count lands GO on the first crate the game really drops (the band's notes can come before the first sung
     // word): taken from the first note as soon as it spawns, which is well over three beats before it lands
-    if (!I.fixed) { let m = Infinity; for (const q of G.notes) if (q.at < m) m = q.at; if (m < Infinity) { I.first = Math.min(I.first, m); I.fixed = true; } }
-    const rt = RT(), cStart = I.fixed ? I.first - 3 * I.beat : Infinity;
+    if (!I.fixed) { let m = Infinity; for (const q of G.notes) if (q.at < m) m = q.at; if (m < Infinity) { I.first = Math.min(I.first, m - songZero()); I.fixed = true; } }
+    const rt = songT(), cStart = I.fixed ? I.first - 3 * I.beat : Infinity;
     if (rt > I.first + I.beat) { G.intro = null; return; }
     const fw = sx(WU, 0) - sx(0, 0), x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.32);
     const inK = easeOut((rt - I.t0) / 0.4), outK = clamp((cStart - rt) / 0.3, 0, 1), a = Math.min(inK, outK);
@@ -1974,7 +1991,7 @@
   function banner(h, sub, solo) {
     // a solo's banner holds the stage for 2.5 s: other banners (obstacles) wait their turn (2026-12-10)
     if (!solo && performance.now() < soloBannerUntil) return false;
-    if (!solo && G && G.intro && RT() < G.intro.first + 0.8) return false;
+    if (!solo && G && G.intro && songT() < G.intro.first + 0.8) return false;
     if (!solo && G && G.shout) return false; // a star-drop show owns the stage // the song's intro and count-in own the stage
     if (solo) soloBannerUntil = performance.now() + 2500;
     const el = $('banner'); el.innerHTML = `${h}${sub ? `<small>${sub}</small>` : ''}`;
@@ -1992,7 +2009,7 @@
       if (!hapticEl) {
         const lab = document.createElement('label'), inp = document.createElement('input');
         inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1; lab.appendChild(inp);
-        lab.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+        lab.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
         lab.setAttribute('aria-hidden', 'true'); document.body.appendChild(lab); hapticEl = lab;
       }
       hapticEl.click();
@@ -2078,6 +2095,7 @@
     if (paused) letGo();
     try { M.stop('external'); } catch (e) { /* fine */ }
     G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden'); sidesLayout();
+    $('score').innerHTML = ''; $('streak').classList.remove('on'); $('banner').classList.add('hidden'); promptUi();
     startButtons(); songButtons(); groveButtons();
   }
   // THE GROVE: spend seeds on upgrades, pick the tree's look (forest/progress.js keeps them)
@@ -2108,7 +2126,8 @@
   addEventListener('pagehide', goneAway);
   let starting = false;
   function start(ev) {
-    try { window.MM.Audio.unlock(); } catch (e) { /* no audio */ } // inside the tap, so phones allow sound
+    // inside the tap, so phones allow sound ('external' first, or the old game's menu tune plays while a song downloads)
+    try { window.MM.Audio.setMusicMode('external'); window.MM.Audio.unlock(); } catch (e) { /* no audio */ }
     // the user's own song: wait for it to arrive (it is a few MB), saying so on the button
     if (isRec() && !REC.ready(playId())) {
       if (starting) return;
@@ -2117,6 +2136,7 @@
       if (btn) btn.textContent = 'Loading the song…';
       REC.load(playId()).then((ok) => {
         starting = false; if (btn) btn.textContent = label;
+        if ($('title').classList.contains('hidden') && $('over').classList.contains('hidden')) return; // off in the grove by now
         if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead, and say why
         start();
         if (!ok) setTimeout(() => banner("Your song didn't load", `${REC.why() || 'no connection?'} · playing the tunes you know`), 2400);
@@ -2174,6 +2194,7 @@
   $('btn-again').onclick = start;
   $('btn-title').onclick = (ev) => { ev.preventDefault(); quit(); };
   addEventListener('resize', resize);
+  addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }); // the page itself never scrolls (v43)
   resize();
   requestAnimationFrame(frame);
 

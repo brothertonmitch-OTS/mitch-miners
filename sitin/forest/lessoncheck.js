@@ -159,7 +159,7 @@
     show();
     // on a keyboard: 1, 2, 3 (or A, B, C) answer
     const key = (ev) => {
-      if (el.classList.contains('hidden')) { removeEventListener('keydown', key); return; }
+      if (el.classList.contains('hidden')) { removeEventListener('keydown', key, true); return; }
       const k = '123'.indexOf(ev.key) >= 0 ? '123'.indexOf(ev.key) : 'abc'.indexOf(ev.key.toLowerCase());
       const b = k >= 0 && oEl.querySelectorAll('button')[k];
       if (b) { ev.preventDefault(); ev.stopImmediatePropagation(); b.click(); }
