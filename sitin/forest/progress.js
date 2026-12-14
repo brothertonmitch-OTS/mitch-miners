@@ -1,4 +1,4 @@
-// Tree's Company: what carries over between runs (2026-12-08; the user picked "ranks and records" and "seeds and
+// Butter Bars (Tree's Company until 2026-12-14): what carries over between runs (2026-12-08; the user picked "ranks and records" and "seeds and
 // upgrades" from a list of ways to add progression, skill and replayability). Everything is kept on this device
 // (localStorage 'forest_progress'); there are no accounts.
 //
@@ -68,8 +68,12 @@
     if (st) return st;
     try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; }
     if (!st || typeof st !== 'object') st = {};
-    st.seeds = +st.seeds || 0; st.rec = st.rec || {}; st.songs = st.songs || {};
-    st.own = st.own || {}; st.wear = st.wear || {};
+    // whatever is in the saved data, only plain numbers, known ranks and known looks come out of here (v51): some of it is
+    // written into the page, and damaged data must never stop the game from starting
+    const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {}), num = (n) => { n = Math.round(+n); return n > 0 && n < 1e12 ? n : 0; };
+    const recs = (all) => { const out = {}; for (const [id, r0] of Object.entries(obj(all))) { const r = obj(r0), ranks = {}, fc = {}; for (const lv in LEVEL_NAMES) { if (typeof obj(r.ranks)[lv] === 'string' && /^[SABCD]$/.test(r.ranks[lv])) ranks[lv] = r.ranks[lv]; if (obj(r.fc)[lv] === 'FC' || obj(r.fc)[lv] === 'AP') fc[lv] = r.fc[lv]; } if (/^[a-z]+$/.test(id)) out[id] = { score: num(r.score), streak: num(r.streak), ranks, fc }; } return out; };
+    st = obj(st); st.seeds = num(st.seeds); st.refund = num(st.refund); st.rec = recs(st.rec); st.songs = recs(st.songs);
+    st.own = obj(st.own); st.wear = obj(st.wear); st.told = obj(st.told);
     if (st.up) { // upgrades bought before v44: hand every seed back, once
       let back = 0; for (const id in OLD_UPGRADES) for (let i = 0; i < (st.up[id] || 0); i++) back += OLD_UPGRADES[id][i] || 0;
       st.seeds += back; if (back) st.refund = back; delete st.up; delete st.looks; delete st.look; save();

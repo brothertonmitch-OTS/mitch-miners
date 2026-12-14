@@ -1,4 +1,4 @@
-// Tree's Company: what stands behind the LT (v47, 2026-12-13). One still pencil drawing per lesson, faint enough for the
+// Butter Bars (Tree's Company until 2026-12-14): what stands behind the LT (v47, 2026-12-13). One still pencil drawing per lesson, faint enough for the
 // crates to read over it; nothing in it moves or needs reading. forest.js draws it once per lesson and screen size.
 // Map units: 0..360 across, V the map's height; scenes stand on the floor line and are measured up from it.
 // v48 (the user: "switching the background up randomly or as an unlock with perks"): two things change it. A SKY is

@@ -21,11 +21,14 @@ window.MM = window.MM || {};
   let meter = null; // an analyser after the limiter, for the health check
   // a small sound diary kept on the phone (last 12 events), shown by ?audio=1, so a dropout can be traced afterwards
   let audioLog = [];
+  /* @test */
   try { audioLog = JSON.parse(localStorage.getItem('sitin_audiolog') || '[]'); } catch (e) { audioLog = []; }
+  if (!Array.isArray(audioLog)) audioLog = [];
+  /* @end */
   function alog(msg) {
     const d = new Date(); const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
     audioLog.push(t + ' ' + msg); if (audioLog.length > 12) audioLog.splice(0, audioLog.length - 12);
-    try { localStorage.setItem('sitin_audiolog', JSON.stringify(audioLog)); } catch (e) { /* fine */ }
+    /* @test */ try { localStorage.setItem('sitin_audiolog', JSON.stringify(audioLog)); } catch (e) { /* fine */ } /* @end */
   }
 
   // Load saved mixer settings
@@ -816,6 +819,7 @@ window.MM = window.MM || {};
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => { alog(document.hidden ? 'page hidden' : 'page shown'); if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
 
+  /* @test */
   // ?audio=diary shows a small readout of the audio's health (for checking on a phone), for that visit only. It used to be
   // ?audio=1 and remembered, so it stayed on the user's phone for days ("get rid of the timestamp"): never save it again.
   // While playing it is one faint word in the corner ("♪ ok", or what went wrong) so it doesn't cover the game;
@@ -841,4 +845,5 @@ window.MM = window.MM || {};
       el.textContent = `audio: ${ctx.state} · clock ${health.moving ? 'moving' : 'STOPPED'} · level ${lv}${health.broken ? ' · BROKEN: ' + health.broken : ''}\nfixes ${health.rebuilds}${health.last ? ' (last: ' + health.last + ')' : ''} · ${ctx.sampleRate} Hz\n${audioLog.slice(-5).join('\n')}`;
     }, 500);
   }
+  /* @end */
 })();

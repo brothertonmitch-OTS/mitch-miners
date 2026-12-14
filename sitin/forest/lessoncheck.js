@@ -115,6 +115,7 @@
   function pick(lesson, n) {
     const bank = BANK[lesson] || []; let recent = [];
     try { recent = JSON.parse(localStorage.getItem('forest_asked_' + lesson) || '[]'); } catch (e) { /* none */ }
+    if (!Array.isArray(recent)) recent = [];
     let pool = bank.map((x, i) => i).filter((i) => !recent.includes(i));
     if (pool.length < n) pool = bank.map((x, i) => i);
     const got = shuffle(pool).slice(0, n);

@@ -1,4 +1,4 @@
-// Tree's Company: the LT (v47, 2026-12-13; the user: the obstacles are gone, the LT is the show). A big inked stick
+// Butter Bars (Tree's Company until 2026-12-14): the LT (v47, 2026-12-13; the user: the obstacles are gone, the LT is the show). A big inked stick
 // figure who dances to your taps: every hit is the next step of a dance, a new dance comes every couple of bars, and a
 // longer streak brings out the bigger ones. Misses rattle the LT (a flinch, sweat, papers on the floor); out of
 // composure, the LT walks off. forest.js calls hit, miss, step, end and draw; nothing in here changes the score.

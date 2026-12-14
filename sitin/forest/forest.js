@@ -1,4 +1,4 @@
-// Tree's Company (2026-12-04, an OTS teaching game since 2026-12-09). Crates drop down the lanes in time with a lesson's
+// Butter Bars (Tree's Company until 2026-12-14) (2026-12-04, an OTS teaching game since 2026-12-09). Crates drop down the lanes in time with a lesson's
 // song; tap a pad as its crate lands. Every hit is the next step of the LT's dance (forest/lt.js), and misses wear down
 // the LT's composure until they walk off. The lesson songs play through forest/record.js; rig/music.js (the main
 // game's player) only clicks for the Timing card. (The warm-up, tunes you know, went in v49.) Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
@@ -22,7 +22,7 @@
   const PG = window.ForestProgress; // ranks, records, seeds and the looks they buy (forest/progress.js)
   const M = REC;
   let syncOffset = 0;
-  try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
+  try { syncOffset = clamp((+localStorage.getItem('sitin_sync') || 0) / 1000, -0.5, 0.5); } catch (e) { /* none */ }
   // A SMOOTH CLOCK (2026-12-09; the user: What is War "is still jumping" on the iPhone). Safari moves the audio clock
   // in steps (one audio buffer at a time) and keeps changing its idea of the output latency, so the crates, which are
   // placed by that clock, stuttered and jumped. Now the game runs on the frame clock (performance.now) tied to the
@@ -975,7 +975,7 @@
   // EVERYONE GETS A TURN (v49; the user: "I always get either finance or intel"): the jobs come out of a shuffled bag, kept
   // on this device, so all of them show up before any comes back. (Going back to the title also used to keep the same one.)
   function pickLT() {
-    let bag = [], last = ''; try { const k = JSON.parse(localStorage.getItem('forest_lts') || '{}'); bag = k.bag || []; last = k.last || ''; } catch (e) { /* a fresh bag */ }
+    let bag = [], last = ''; try { const k = JSON.parse(localStorage.getItem('forest_lts') || '{}'); bag = Array.isArray(k.bag) ? k.bag : []; last = k.last || ''; } catch (e) { /* a fresh bag */ }
     bag = bag.filter((id) => LT.ROSTER.some((q) => q.id === id));
     if (!bag.length) {
       bag = LT.ROSTER.map((q) => q.id); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
@@ -1621,6 +1621,7 @@
   resize();
   requestAnimationFrame(frame);
 
+  /* @test: everything from here to @end is for testing, and is left out of the website's copy (songs/tools/release.js) */
   // a test player (?bot=1 in the link, or FOREST_BOT = true): taps each circle on its beat (a little loose), or soon
   // after it shows up with FOREST_BOT_FAST, and skips some
   const botPlan = new Map();
@@ -1640,4 +1641,5 @@
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
   window.FOREST = { scene, get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER: LT.ROSTER, ltSay, RT, VT, release };
+  /* @end */
 })();

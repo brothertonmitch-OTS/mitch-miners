@@ -1,3 +1,5 @@
+/* the handwriting font, kept with the game (SIL Open Font License, fonts/OFL-LICENSE.txt): nothing is fetched from Google (v51) */
+@font-face { font-family: 'Shantell Sans'; src: url('fonts/shantell-sans-latin.woff2') format('woff2'); font-weight: 300 800; font-style: normal; font-display: swap; }
 /* position: fixed (v43): iPhone Safari can't slide the page about under the toolbar */
 body { position: fixed; inset: 0; width: 100%; }
 html, body { touch-action: manipulation; margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBFAF4; color: #23264D;
