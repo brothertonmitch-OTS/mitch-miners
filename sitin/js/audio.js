@@ -816,11 +816,12 @@ window.MM = window.MM || {};
   ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => { alog(document.hidden ? 'page hidden' : 'page shown'); if (!document.hidden) { health.lastCt = -1; wake({ type: 'visibilitychange' }); } });
 
-  // ?audio=1 shows a small readout of the audio's health (for checking on a phone); ?audio=0 hides it again.
+  // ?audio=diary shows a small readout of the audio's health (for checking on a phone), for that visit only. It used to be
+  // ?audio=1 and remembered, so it stayed on the user's phone for days ("get rid of the timestamp"): never save it again.
   // While playing it is one faint word in the corner ("♪ ok", or what went wrong) so it doesn't cover the game;
   // the full readout (state, level, fixes, the last 5 diary lines) shows on the pause, title and game-over screens.
   let showHealth = false;
-  try { const q = new URLSearchParams(location.search).get('audio'); if (q === '0' || q === '1') localStorage.setItem('sitin_audiodbg', q); showHealth = localStorage.getItem('sitin_audiodbg') === '1'; } catch (e) { /* fine */ }
+  try { localStorage.removeItem('sitin_audiodbg'); showHealth = new URLSearchParams(location.search).get('audio') === 'diary'; } catch (e) { /* fine */ }
   if (showHealth) {
     const el = document.createElement('div');
     const base = 'position:fixed;left:4px;bottom:4px;z-index:99999;font:11px/1.3 monospace;color:#1d2a44;border-radius:4px;pointer-events:none;white-space:pre;';

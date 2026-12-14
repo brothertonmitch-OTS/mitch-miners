@@ -215,15 +215,17 @@ body:has(:is(#title, #grove, #timing):not(.hidden)) :is(#hud, #score, .side, #ba
 #over .card .songs, #over .card .starts { margin-top: 10px; }
 #over .card .starts { justify-content: center; }
 @media (min-width: 820px) {
-  .tcard { max-width: 860px; width: min(860px, 94vw); display: grid; grid-template-columns: 330px 1fr; grid-template-rows: auto auto 1fr; column-gap: 28px; padding: 22px 24px; }
+  .tcard { max-width: 860px; width: min(860px, 94vw); display: grid; grid-template-columns: 330px 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 28px; padding: 22px 24px; }
   .tcard .tc-head { grid-column: 1; grid-row: 1; }
   .tcard ul.how { grid-column: 1; grid-row: 2; }
-  .tcard .tc-foot { grid-column: 1; grid-row: 3; position: static; margin: 6px 0 0; padding: 12px 0 0; align-self: end; border-radius: 0; }
-  .tcard .songs { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; max-height: min(560px, calc(100vh - 110px)); overflow-y: auto; overflow-x: hidden; padding: 2px 6px 6px 2px; }
+  .tcard #tc-lt { display: block; position: static; grid-column: 1; grid-row: 3; width: 100%; height: calc(100% - 12px); min-height: 0; margin: 12px 0 0; box-sizing: border-box; border: 1.5px solid #23264D; border-radius: 14px 5px 14px 5px; background: #FBFAF4; opacity: 1; }
+  .tcard .tc-foot { grid-column: 1; grid-row: 4; position: static; margin: 0; padding: 14px 0 0; border-top: 0; align-self: end; border-radius: 0; }
+  .tcard .songs { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; max-height: min(560px, calc(100vh - 110px)); overflow-y: auto; overflow-x: hidden; padding: 2px 6px 6px 2px; }
 }
 .card .songs .lrow span, .card .songs .srow span { width: auto; }
 .tcard { box-sizing: border-box; }
-body:has(:is(#title, #timing):not(.hidden)) canvas { opacity: 0.35; }
+body:has(:is(#title, #timing):not(.hidden)) #c { opacity: 0.35; }
+#tc-lt { display: none; } /* (v50) the LT on the title card: laptops only, above */
 /* (v49) a backdrop just earned, on the end card: a gold paper tag */
 .end-new { display: table; margin: 8px auto 2px; padding: 4px 12px; background: #FFF1CC; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; transform: rotate(-1deg); text-wrap: balance; }
 /* (v49) with Sound: off showing: all three buttons on one line on a phone, the keys on their own line on a laptop */

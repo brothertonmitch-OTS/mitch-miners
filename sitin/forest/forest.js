@@ -621,7 +621,7 @@
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.drawImage(paper, 0, 0, W, H);
     drawScene();
-    if (!G) { drawLT(0); return; }
+    if (!G) { if (!tv.clientWidth) drawLT(0); return; } // (on a laptop they're on the title card, titleStage)
     const bp = G.beatPulse || 0;
     drawLanes();
     drawHeat(bp);
@@ -994,8 +994,8 @@
   }
   // (v44) the hat the player bought. On top of a job's own hat (the beret, the hard hat) it just sits higher.
   const hatPaths = {};
-  function drawHat(k, job) {
-    const hat = PG.look('hat'); if (hat === 'none') return;
+  function drawHat(k, job, on) {
+    const hat = PG.look('hat'); if (hat === 'none') return; const cx = on || cv.getContext('2d');
     cx.save(); cx.translate(0, (job === 'ce' ? -14 : job === 'sf' ? -12 : -7.8) * k); cx.scale(k * 1.11, k * 1.11); cx.lineWidth = 1.3; cx.strokeStyle = INK;
     const shape = (fill, d) => { const q = hatPaths[d] || (hatPaths[d] = new Path2D(d)); cx.fillStyle = fill; cx.fill(q); cx.stroke(q); };
     if (hat === 'patrol') {
@@ -1036,6 +1036,21 @@
       g.setTransform(dpr * S, 0, 0, dpr * S, dpr * offA, dpr * offL); window.ForestScenes.draw(g, lesson, WV, sky); scene.c = c; scene.key = key;
     }
     cx.drawImage(scene.c, 0, 0, W, H);
+  }
+  // THE LT ON THE TITLE (v50; laptops only, the phone card has no room): whoever you get next, dancing in front of the
+  // picked lesson's backdrop (or the one worn), in the gap between the rules and the Level switch.
+  const tv = $('tc-lt'), tb = document.createElement('canvas'); let tvKey = '', tvNext = 0, tvN = 0;
+  function titleStage(now) {
+    const w = tv.clientWidth, h = tv.clientHeight; if (!w || h < 110) return; // hidden, or a very short window
+    const worn = PG.look('scene'), id = worn === 'lesson' || worn === 'mix' ? songPick : worn, key = [id, w, h, dpr, fontsIn].join('|');
+    if (tvKey !== key) { // the backdrop, drawn once
+      tvKey = key; for (const c of [tv, tb]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      const g = tb.getContext('2d'), k = w / 360; g.setTransform(dpr * k, 0, 0, dpr * k, 0, dpr * (h - 30 - 490 * k)); window.ForestScenes.draw(g, id, 640, 'clear');
+    }
+    if (now > tvNext) { tvNext = now + 480; const n = tvN++; LT.hit([-1, 1, 0][n % 3], n % 40, n); } // a step every half second, warming up to the big dances
+    const g = tv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); g.drawImage(tb, 0, 0, w, h);
+    LT.draw(g, w / 2, h - 19, Math.min(1.45, (h - 34) / 112), 0, (k) => drawHat(k, titleLT.id, g));
+    g.fillStyle = 'rgba(35,38,77,0.6)'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = "700 11px 'Shantell Sans', sans-serif"; g.fillText(`Lt · ${titleLT.job} · ${titleLT.afsc}`, w / 2, h - 5);
   }
   let fontsIn = false; try { document.fonts.ready.then(() => { fontsIn = true; stale = true; }); } catch (e) { /* drawn in whatever font there is */ }
   // a speech bubble above the LT's head, kept on screen, wrapped to a few words a line
@@ -1410,7 +1425,7 @@
   let last = performance.now(), stale = false; // stale: the picture must be drawn again even though the game is paused
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!paused) { if (window.FOREST_BOT) bot(); if (G) update(dt); else LT.step(dt, false, Math.floor(now / 600)); rollScore(dt); sidesUi(); if (bannerEnd && clock() > bannerEnd) { bannerEnd = 0; $('banner').classList.add('hidden'); } }
+    if (!paused) { if (window.FOREST_BOT) bot(); if (G) update(dt); else { LT.step(dt, false, Math.floor(now / 600)); titleStage(now); } rollScore(dt); sidesUi(); if (bannerEnd && clock() > bannerEnd) { bannerEnd = 0; $('banner').classList.add('hidden'); } }
     if (!paused || stale) { stale = false; render(); } // paused: the picture stays as it is
     requestAnimationFrame(frame);
   }
