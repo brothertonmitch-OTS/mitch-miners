@@ -203,7 +203,7 @@
       score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: isRec() ? playId() : ''
     };
     if (isRec()) played(songPick, G.playId);
-    LT.reset(G.lt.who, G.playId);
+    LT.reset(G.lt.who, G.playId); rollScene();
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
     { const sr = isRec() ? PG.songRec(G.playId) : null; G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
@@ -635,7 +635,8 @@
       $('over-p').innerHTML = `<span class="end-score">${PG.fmt(run.score)} points</span>` +
         `<span class="end-line">Best streak <b>${run.best}</b>${rec.streak && run.best ? ' · a record!' : ''}${run.ranks.length ? ` · rank <b>${run.ranks[run.ranks.length - 1]}</b>` : ''}</span>` +
         (run.check && run.check.of ? `<span class="end-line">Lesson check <b>${run.check.right}/${run.check.of}</b></span>` : '') +
-        (run.seeds ? `<span class="end-line">+${run.seeds} ${ACORN} seeds</span>` : '');
+        (run.seeds ? `<span class="end-line">+${run.seeds} ${ACORN} seeds</span>` : '') +
+        PG.newlyEarned().map((n) => `<span class="end-line end-new">New backdrop: <b>${n}</b>, in the Shop</span>`).join('');
       songButtons(); groveButtons();
       try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
@@ -1031,13 +1032,18 @@
     if (!(G.lt.sayT > 0) || G.shout || (G.state === 'over' && !G.won)) return;
     const o = FEET(); drawBubble(G.lt.say, sx(o.u, o.v), sy(o.u, o.v) - (PG.look('hat') !== 'none' ? 212 : G.lt.who.head ? 200 : 190) * S, G.lt.sayT);
   }
-  // the lesson's backdrop (forest/scenes.js), drawn once per lesson and screen size onto its own canvas
-  const scene = { key: '', c: null };
+  // what's behind the LT (forest/scenes.js), drawn once per play and screen size onto its own canvas. Every play rolls a
+  // sky, never the last one again; the place is the lesson's own, or the one put on in the shop (v48)
+  const scene = { key: '', c: null, sky: 'clear', at: '' };
+  function rollScene() {
+    const l = window.ForestScenes.SKIES.filter((q) => q !== scene.sky); scene.sky = window.FOREST_SKY || l[Math.floor(Math.random() * l.length)];
+    scene.at = window.FOREST_SCENE || PG.backdrop(G.pick, scene.at);
+  }
   function drawScene() {
-    const lesson = G ? G.pick : songPick, key = [lesson, cv.width, cv.height, S.toFixed(3), offL, fontsIn].join('|');
+    const lesson = G ? scene.at : songPick, sky = G ? scene.sky : 'clear', key = [lesson, sky, cv.width, cv.height, S.toFixed(3), offL, fontsIn].join('|');
     if (scene.key !== key) {
       const c = scene.c || document.createElement('canvas'), g = c.getContext('2d'); c.width = cv.width; c.height = cv.height;
-      g.setTransform(dpr * S, 0, 0, dpr * S, dpr * offA, dpr * offL); window.ForestScenes.draw(g, lesson, WV); scene.c = c; scene.key = key;
+      g.setTransform(dpr * S, 0, 0, dpr * S, dpr * offA, dpr * offL); window.ForestScenes.draw(g, lesson, WV, sky); scene.c = c; scene.key = key;
     }
     cx.drawImage(scene.c, 0, 0, W, H);
   }
@@ -1627,5 +1633,5 @@
     if (botPlan.size > 200) botPlan.clear();
   }
   if (/[?&]bot=1/.test(location.search)) window.FOREST_BOT = true;
-  window.FOREST = { get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER: LT.ROSTER, ltSay, RT, VT, release };
+  window.FOREST = { scene, get G() { return G; }, pause, closeResults, resume, get paused() { return paused; }, start, update, render, tap, hitLane, sx, sy, get S() { return S; }, LT_ROSTER: LT.ROSTER, ltSay, RT, VT, release };
 })();

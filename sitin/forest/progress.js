@@ -27,6 +27,7 @@
   const padSvg = (cols) => svg(cols.map((c, i) => `<rect x="${2 + i * 14}" y="8" width="12" height="14" rx="2.5" fill="${c}"/>`).join(''));
   const hatSvg = (d) => svg(`<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="-3" cy="7" r="0.9" fill="${INK}"/><circle cx="3" cy="7" r="0.9" fill="${INK}"/><path d="M-2.6 10.6 Q0 12.8 2.6 10.6"/>${d}`, '-22 -15 44 33');
   const planeSvg = (body, d) => svg(`<path d="M-34 2 Q-36 -6 -26 -7 H22 L34 -20 H40 L38 -4 Q36 5 24 5 L-28 6 Q-34 6 -34 2 Z" fill="${body}"/>${d}<path d="M-8 -3 H14 L10 12 H-4 Z" fill="${body}"/>`, '-40 -24 84 40');
+  const sceneSvg = (d) => svg(`<rect x="1.5" y="1" width="41" height="26" rx="3" fill="#FBFAF4" stroke="none"/>${d}<rect x="1.5" y="1" width="41" height="26" rx="3"/>`);
   const SHOP = [
     { kind: 'hat', name: "Your LT's hat", items: [
       { id: 'none', name: 'No hat', cost: 0, pic: hatSvg('') },
@@ -47,8 +48,19 @@
     { kind: 'plane', name: 'The C-130', items: [
       { id: 'grey', name: 'Grey', cost: 0, pic: planeSvg('#B9BDB0', '') },
       { id: 'vip', name: 'Blue and white', cost: 12, pic: planeSvg('#fff', '<path d="M-34 2 L37 1 Q34 5 24 5 L-28 6 Q-34 6 -34 2 Z M26 -11.5 L34 -20 H40 L39 -11.5 Z" fill="#6FA3DA"/>') },
-      { id: 'shark', name: 'Shark nose', cost: 25, pic: planeSvg('#B9BDB0', '<path d="M-35 1 Q-26 2 -19 -1 Q-21 6 -29 6 Q-34 6 -35 1 Z" fill="#D9483B"/><circle cx="-28" cy="-3.4" r="1.9" fill="#fff"/>') }] }
+      { id: 'shark', name: 'Shark nose', cost: 25, pic: planeSvg('#B9BDB0', '<path d="M-35 1 Q-26 2 -19 -1 Q-21 6 -29 6 Q-34 6 -35 1 Z" fill="#D9483B"/><circle cx="-28" cy="-3.4" r="1.9" fill="#fff"/>') }] },
+    // (v48) what stands behind the LT. free: always yours. need: earned by playing, never for sale
+    { kind: 'scene', name: 'Backdrops', items: [
+      { id: 'lesson', name: "The lesson's own", cost: 0, pic: sceneSvg('<path d="M9 22 V12 M15 22 V12 M29 22 V12 M35 22 V12 M6 23 H38 M6 11 H38 L22 3 Z"/>') },
+      { id: 'mix', name: 'Mix it up', cost: 0, pic: sceneSvg('<path d="M9 9 H15 L28 20 H35 M9 20 H15 L28 9 H35 M31 5.5 L35 9 L31 12.5 M31 16.5 L35 20 L31 23.5"/>') },
+      { id: 'beach', name: 'Beach', cost: 10, pic: sceneSvg('<path d="M2 17 H42 V26 H2 Z" fill="#F0E2BC"/><path d="M2 12 H42 V17 Q32 19 22 17 T2 17 Z" fill="#BFE0EE"/><path d="M12 22 Q15 14 13 8 M13 8 Q8 4 5 9 M13 8 Q18 3 22 8 M13 8 Q12 3 17 3"/><circle cx="34" cy="7" r="3.2" fill="#FFC24A"/>') },
+      { id: 'wedding', name: 'Wedding', cost: 15, pic: sceneSvg('<path d="M13 25 V18 H31 V25 Z M16 18 V12.5 H28 V18 Z M19 12.5 V8 H25 V12.5 Z" fill="#fff"/><path d="M2 5 Q12 11 22 5 Q32 11 42 5"/><circle cx="22" cy="5.8" r="1.6" fill="#FF8F7A"/>') },
+      { id: 'rooftop', name: 'Rooftop', cost: 20, pic: sceneSvg('<path d="M4 26 V13 H11 V26 M11 26 V6 H19 V26 M19 26 V15 H27 V26 M27 26 V4 H34 V26 M34 26 V12 H40 V26" fill="#D9E6F2"/><path d="M14 10 V12 M14 16 V18 M30 8 V10 M30 14 V16 M23 18 V20" stroke="#E29A1E" stroke-width="2.4"/>') },
+      { id: 'moon', name: 'The Moon', need: (s) => Object.values(s.songs).some((q) => q.ranks && q.ranks[4]), how: 'Finish a song on Expert', pic: sceneSvg('<path d="M2 21 Q14 13 26 19 Q34 22 42 17 V26 H2 Z" fill="#EDEBE0"/><circle cx="33" cy="8" r="4.6" fill="#8FB9E3"/><path d="M14 16.5 V7 L21 8.6 L14 11.4" fill="#FF8F7A"/><path d="M6 6 v2.4 M4.8 7.2 h2.4 M24 4 v2.4 M22.8 5.2 h2.4"/>') },
+      { id: 'stadium', name: 'Stadium', need: (s) => Object.values(s.rec).some((q) => q.streak >= 100), how: 'Hit 100 in a row', pic: sceneSvg('<path d="M2 15 Q22 21 42 15 V26 H2 Z" fill="#DDE0CB"/><path d="M8 16 V6 M36 16 V6"/><rect x="4" y="3" width="8" height="5" rx="1" fill="#FFC24A"/><rect x="32" y="3" width="8" height="5" rx="1" fill="#FFC24A"/><path d="M8 20.5 h1 M14 21.5 h1 M20 22 h1 M26 22 h1 M32 21.5 h1" stroke-width="2.6"/>') }] }
   ];
+  // is this one yours? bought, free, or earned
+  const has = (kind, it) => !!st.own[`${kind}:${it.id}`] || it.cost === 0 || !!(it.need && it.need(st));
   const item = (key) => { const [kind, id] = key.split(':'), g = SHOP.find((q) => q.kind === kind), it = g && g.items.find((q) => q.id === id); return it && { kind, id, ...it }; };
 
   let st = null;
@@ -109,13 +121,25 @@
   // a score on its own: the lesson check's points added on, or a run that was lost (v45)
   function songScore(id, score) { load(); const r = (st.songs[id] = st.songs[id] || { ranks: {}, fc: {}, score: 0 }); if (score > r.score) { r.score = score; save(); } }
   // what the player has on, by kind; worn again from the first item if it was never bought
-  const look = (kind) => { const id = load().wear[kind]; return id && st.own[`${kind}:${id}`] ? id : SHOP.find((g) => g.kind === kind).items[0].id; };
+  const look = (kind) => { const id = load().wear[kind], l = SHOP.find((g) => g.kind === kind).items, it = l.find((q) => q.id === id); return it && has(kind, it) ? id : l[0].id; };
+  // the backdrop for this play: the one worn, or with Mix it up any you have, the lesson's own among them
+  function backdrop(lesson, last) {
+    const w = look('scene'); if (w === 'lesson') return lesson; if (w !== 'mix') return w;
+    const l = SHOP.find((g) => g.kind === 'scene').items.filter((q) => q.id !== 'mix' && has('scene', q)).map((q) => (q.id === 'lesson' ? lesson : q.id)), fresh = l.filter((q) => q !== last);
+    return (fresh.length ? fresh : l)[Math.floor(Math.random() * (fresh.length || l.length))];
+  }
+  // looks earned since the last time anyone asked: told once, on the end card
+  function newlyEarned() {
+    load(); const out = []; st.told = st.told || {};
+    for (const g of SHOP) for (const it of g.items) if (it.need && it.need(st) && !st.told[`${g.kind}:${it.id}`]) { st.told[`${g.kind}:${it.id}`] = 1; out.push(it.name); }
+    if (out.length) save(); return out;
+  }
   function buy(key) { // buying it puts it on
     const it = item(key); load();
-    if (!it || st.own[key] || st.seeds < it.cost) return false;
+    if (!it || it.need || st.own[key] || st.seeds < it.cost) return false;
     st.seeds -= it.cost; st.own[key] = 1; st.wear[it.kind] = it.id; save(); return true;
   }
-  function wear(key) { const it = item(key); load(); if (it && (!it.cost || st.own[key])) { st.wear[it.kind] = it.id; save(); } }
+  function wear(key) { const it = item(key); load(); if (it && has(it.kind, it)) { st.wear[it.kind] = it.id; save(); } }
   function refundSeen() { if (load().refund) { delete st.refund; save(); } }
 
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -133,12 +157,12 @@
   function groveHtml() {
     load();
     const rows = SHOP.map((g) => `<h2>${g.name}</h2><div class="wares n${g.items.length}">` + g.items.map((it) => {
-      const key = `${g.kind}:${it.id}`, have = !it.cost || st.own[key], on = look(g.kind) === it.id;
-      return `<button ${have ? 'data-wear' : 'data-buy'}="${key}" class="${on ? 'on' : have ? 'have' : ''}" ${!have && st.seeds < it.cost ? 'disabled' : ''} aria-pressed="${on}">${it.pic}<b>${it.name}</b><small>${on ? 'On' : have ? 'Yours' : `${it.cost} ${ACORN}`}</small></button>`;
+      const key = `${g.kind}:${it.id}`, have = has(g.kind, it), on = look(g.kind) === it.id;
+      return `<button ${have ? 'data-wear' : 'data-buy'}="${key}" class="${on ? 'on' : have ? 'have' : ''}" ${!have && (it.need || st.seeds < it.cost) ? 'disabled' : ''} aria-pressed="${on}">${it.pic}<b>${it.name}</b><small>${on ? 'On' : have ? 'Yours' : it.need ? it.how : `${it.cost} ${ACORN}`}</small></button>`;
     }).join('') + '</div>').join('');
     return `<p class="seeds">${fmt(st.seeds)} ${ACORN} seeds</p>` + (st.refund ? `<p class="refund">Upgrades are gone, so here are your ${st.refund} seeds back.</p>` : '') + rows;
   }
 
   function addSeeds(n) { load(); st.seeds += n; save(); }
-  window.ForestProgress = { songRec, songDone, songScore, addSeeds, load, rank, finishPlay, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
+  window.ForestProgress = { backdrop, newlyEarned, songRec, songDone, songScore, addSeeds, load, rank, finishPlay, finishRun, look, buy, wear, refundSeen, recordsHtml, groveHtml, seeds: () => load().seeds, fmt, LEVEL_NAMES };
 })();

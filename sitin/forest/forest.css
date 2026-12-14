@@ -68,11 +68,12 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 .wares { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .wares.n5 { grid-template-columns: repeat(5, 1fr); }
 .wares.n3 { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 479px) { .wares.n5 { grid-template-columns: repeat(3, 1fr); } .wares.n4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 479px) { .wares.n5 { grid-template-columns: repeat(3, 1fr); } .wares.n4 { grid-template-columns: repeat(2, 1fr); } .wares.n7 { grid-template-columns: repeat(3, 1fr); } }
 .card .wares button { margin: 0; padding: 6px 2px 5px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; background: #fff; border-width: 1.5px; box-shadow: none; font-size: 12px; line-height: 1.15; }
 .wares button > svg:first-child { width: 48px; height: 36px; display: block; }
 .wares button b { font-weight: 600; min-height: 28px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .wares button small { font-size: 12px; font-weight: 800; margin-top: auto; }
+.card .wares.n7 button:disabled small { padding: 0 3px; text-align: center; text-wrap: balance; }
 .card .wares button.have small { color: #3F7A3A; }
 .card .wares button.on { background: #FFC24A; }
 .card .wares button:disabled { opacity: 1; cursor: default; color: rgba(35, 38, 77, 0.6); background: #F6F4EA; border-style: dashed; }
