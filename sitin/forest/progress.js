@@ -85,7 +85,8 @@
     const n = s.p + s.g + s.q + s.m;
     const acc = n ? (s.p * WORTH.p + s.g * WORTH.g + s.q * WORTH.q) / n : 0;
     const letter = (CUT.find(([a]) => acc >= a) || [0, 'D'])[1];
-    return { letter, acc, fc: n > 0 && s.m === 0, ap: n > 0 && s.p === n };
+    const clean = n > 0 && s.m === 0 && !s.drop; // (a hold let go early breaks the streak, so it's no Full Combo either, v49)
+    return { letter, acc, fc: clean, ap: clean && s.p === n };
   }
   // a song was finished: rank it, pay its seeds, keep any record. Returns what to show.
   function finishPlay(song, level, s) {

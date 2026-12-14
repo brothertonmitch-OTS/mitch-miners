@@ -18,9 +18,10 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 #hud-lt.low b { background: #D9483B; }
 
 /* the banner: ink lettering on a strip of paper tape, slightly askew */
-#banner { position: fixed; top: 30%; left: 50%; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 92vw; padding: 6px 18px 7px; text-align: center; font-weight: 800; font-size: 30px; pointer-events: none;
-  background: #FFF8E4; border: 2px solid #23264D; border-radius: 4px 14px 4px 14px; box-shadow: 3px 4px 0 rgba(35, 38, 77, 0.22); animation: tapeIn 0.42s cubic-bezier(.2,.9,.3,1.2); }
-#banner small { display: block; font-size: 15px; font-weight: 600; }
+/* (v49) near the top, where crates have only just appeared: in the middle it hid the ones about to land */
+#banner { position: fixed; top: calc(76px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 92vw; padding: 3px 16px 5px; text-align: center; font-weight: 800; font-size: 23px; line-height: 1.15; pointer-events: none;
+  background: rgba(255, 248, 228, 0.9); border: 2px solid #23264D; border-radius: 4px 14px 4px 14px; box-shadow: 3px 4px 0 rgba(35, 38, 77, 0.22); animation: tapeIn 0.42s cubic-bezier(.2,.9,.3,1.2); }
+#banner small { display: block; font-size: 13px; font-weight: 600; }
 @keyframes tapeIn { 0% { transform: translateX(-50%) rotate(-9deg) scale(1.5); opacity: 0; } 60% { transform: translateX(-50%) rotate(-1deg) scale(0.96); opacity: 1; } 100% { transform: translateX(-50%) rotate(-2deg) scale(1); } }
 @keyframes pop { from { transform: scale(1.35); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
@@ -179,7 +180,6 @@ body:has(:is(#title, #grove, #timing):not(.hidden)) :is(#hud, #score, .side, #ba
 .card .songs .lessons { display: flex; flex-direction: column; gap: 6px; }
 .card .songs .lesson { border: 1.5px solid #23264D; border-radius: 12px 5px 12px 5px; background: #fff; overflow: hidden; }
 .card .songs .lesson.on { box-shadow: 2px 3px 0 rgba(35,38,77,0.2); }
-.card .songs .lesson.warm { border-style: dashed; }
 .card .songs button.lrow { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 9px 12px; border: 0; border-radius: 0; background: transparent; text-align: left; font-size: 15px; font-weight: 700; box-shadow: none; }
 .card .songs button.lrow .nm { flex: 1; }
 .card .songs button.lrow small { font-size: 12px; font-weight: 600; color: #5A5D86; white-space: nowrap; }
@@ -208,8 +208,8 @@ body:has(:is(#title, #grove, #timing):not(.hidden)) :is(#hud, #score, .side, #ba
 .card .starts .seg button.lvl + button.lvl { border-left: 1.5px solid #23264D; }
 .card .starts .seg button.lvl.on { background: #FFC24A; font-weight: 800; }
 .tcard #btn-go { width: 100%; margin-top: 10px; }
-.tcard .tc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.tcard .tc-row button { margin: 0; padding: 4px 14px; font-size: 14px; white-space: nowrap; }
+.tcard .tc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.tcard .tc-row button { margin: 0; padding: 4px 11px; font-size: 14px; white-space: nowrap; }
 .tcard .tc-row .keys { margin: 0; font-size: 11px; text-align: right; }
 @media (hover: none) { .tcard .tc-row .keys { display: none; } .tcard .tc-row { justify-content: center; } }
 #over .card .songs, #over .card .starts { margin-top: 10px; }
@@ -224,3 +224,8 @@ body:has(:is(#title, #grove, #timing):not(.hidden)) :is(#hud, #score, .side, #ba
 .card .songs .lrow span, .card .songs .srow span { width: auto; }
 .tcard { box-sizing: border-box; }
 body:has(:is(#title, #timing):not(.hidden)) canvas { opacity: 0.35; }
+/* (v49) a backdrop just earned, on the end card: a gold paper tag */
+.end-new { display: table; margin: 8px auto 2px; padding: 4px 12px; background: #FFF1CC; border: 1.5px solid #23264D; border-radius: 10px 4px 10px 4px; transform: rotate(-1deg); text-wrap: balance; }
+/* (v49) with Sound: off showing: all three buttons on one line on a phone, the keys on their own line on a laptop */
+.tcard .tc-row .btn-sound:not(.hidden) ~ .keys { flex-basis: 100%; text-align: center; }
+@media (max-width: 479px) { .tcard .tc-row { gap: 6px; } .tcard .tc-row button { padding: 4px 8px; } }

@@ -1,7 +1,7 @@
 // Tree's Company (2026-12-04, an OTS teaching game since 2026-12-09). Crates drop down the lanes in time with a lesson's
 // song; tap a pad as its crate lands. Every hit is the next step of the LT's dance (forest/lt.js), and misses wear down
-// the LT's composure until they walk off. The lesson songs play through forest/record.js, the warm-up tunes through
-// rig/music.js (the main game's player). Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
+// the LT's composure until they walk off. The lesson songs play through forest/record.js; rig/music.js (the main
+// game's player) only clicks for the Timing card. (The warm-up, tunes you know, went in v49.) Words in older notes: a log is a pad, an acorn is a crate, the tree is the LT.
 // (Until v46 lesson obstacles came at the LT and the crates built defences. The user, 2026-12-13: scrap that, the LT is
 // the show. It's in git at 5039dd8.)
 //
@@ -16,12 +16,11 @@
   const $ = (id) => document.getElementById(id);
 
   // ---- rhythm: the main game's clock (what the player hears now) ----
-  // M is whichever player the song choice uses: the main game's (the medley of tunes) or the recording player
-  // (forest/record.js: the user's own songs). Both answer the same questions, so the rest of the game doesn't care.
+  // M is the recording player (forest/record.js: the lesson songs). MUSIC, the main game's, is the Timing card's click.
   const MUSIC = window.RigMusic, REC = window.ForestRec;
   const LT = window.ForestLT; // the LT: who they are, how they dance (forest/lt.js)
   const PG = window.ForestProgress; // ranks, records, seeds and the looks they buy (forest/progress.js)
-  let M = MUSIC;
+  const M = REC;
   let syncOffset = 0;
   try { syncOffset = (+localStorage.getItem('sitin_sync') || 0) / 1000; } catch (e) { /* none */ }
   // A SMOOTH CLOCK (2026-12-09; the user: What is War "is still jumping" on the iPhone). Safari moves the audio clock
@@ -127,9 +126,8 @@
   let G = null;
   const FEET = () => ({ u: WU / 2, v: WV - 122 }); // where the LT stands, above the row of pads
   // (the night picker is gone: one long level per song, just Beginner or Expert; the user, 2026-12-09)
-  // THE SONG (2026-12-08): the medley of tunes you know, or one of the user's own recordings (forest/songs), picked on
-  // the title and game-over cards. A recording plays through from night to night at its own tempo.
-  let songPick = 'medley';
+  // THE SONG (2026-12-08): one of the user's own recordings (forest/songs), picked on the title and game-over cards.
+  let songPick = 'teambuilding';
   try { songPick = localStorage.getItem('forest_song') || 'teambuilding'; } catch (e) { songPick = 'teambuilding'; }
   const ownSongs = () => { try { return REC ? REC.songs() : []; } catch (e) { return []; } };
   // SEVERAL SONGS PER LESSON (2026-12-09; the user: "multiple songs for each choice so the user never knows what they
@@ -138,8 +136,7 @@
   // last time. Records, ranks and the backdrop go by the lesson.
   const groupOf = (q) => q.group || q.id;
   const lessons = () => { const out = []; for (const q of ownSongs()) if (!out.some((l) => l.id === groupOf(q))) out.push({ id: groupOf(q), name: q.lesson || q.name }); return out; };
-  if (songPick !== 'medley' && !lessons().some((q) => q.id === songPick)) songPick = (lessons()[0] || { id: 'medley' }).id; // a song that's gone
-  const isRec = () => songPick !== 'medley';
+  if (!lessons().some((q) => q.id === songPick)) songPick = lessons()[0].id; // a song that's gone (or the old warm-up)
   const chosen = {}; // lesson -> the song picked for its next game (picked early so it can download while you read)
   function playId() {
     const g = songPick; if (chosen[g]) return chosen[g];
@@ -162,20 +159,20 @@
   function songChoice(g) { try { return localStorage.getItem('forest_songpick_' + g) || 'random'; } catch (e) { return 'random'; } }
   // THE PICKER (v41, 2026-12-11; the user: "nothing is in line, it looks cluttered and silly, you can only pick a few
   // songs"): one tidy list of lessons, each with how many songs it has; the picked one opens to list all its songs
-  // (Surprise me first), each with its solo tag and best rank. The warm-up medley sits last. The game-over card uses it too.
+  // (Surprise me first), each with its solo tag and best rank. The game-over card uses it too.
   const SOLO_TAG = { guitar: 'guitar solo', bass: 'bass solo', sax: 'sax solo', banjo: 'banjo duel', rap: 'rap solo' };
   function songButtons() {
     const all = ownSongs(), pickNow = songChoice(songPick);
-    const list = lessons().map((l) => ({ ...l, songs: all.filter((q) => groupOf(q) === l.id) })).concat([{ id: 'medley', name: 'Warm-up: tunes you know', songs: [], warm: true }]);
+    const list = lessons().map((l) => ({ ...l, songs: all.filter((q) => groupOf(q) === l.id) }));
     const songRow = (q) => `<button data-song="${q.id}" class="srow${q.id === pickNow ? ' on' : ''}"><span class="nm">${q.name}</span>` +
       `<span class="tags">${q.solo ? `<i class="stamp">${SOLO_TAG[q.solo.parts[0][2]] || 'solo'}</i>` : ''}${songBadge(q.id)}</span></button>`;
     const html = '<span class="lbl">Pick a lesson</span><div class="lessons">' + list.map((l) => {
       const on = l.id === songPick, n = l.songs.length;
       let body = '';
       if (on && n > 1) body = `<div class="picks"><button data-song="random" class="srow dice${pickNow === 'random' ? ' on' : ''}"><span class="nm">Surprise me</span><span class="tags"><small>any of the ${n}</small></span></button>` + l.songs.map(songRow).join('') + '</div>';
-      if (on && l.id !== 'medley') body += PG.recordsHtml(songPick);
-      return `<div class="lesson${on ? ' on' : ''}${l.warm ? ' warm' : ''}"><button data-id="${l.id}" class="lrow${on ? ' on' : ''}"><span class="nm">${l.name}</span>` +
-        `<small>${l.warm ? 'no lesson' : n === 1 ? '1 song' : n + ' songs'}</small></button>${body}</div>`;
+      if (on) body += PG.recordsHtml(songPick);
+      return `<div class="lesson${on ? ' on' : ''}"><button data-id="${l.id}" class="lrow${on ? ' on' : ''}"><span class="nm">${l.name}</span>` +
+        `<small>${n === 1 ? '1 song' : n + ' songs'}</small></button>${body}</div>`;
     }).join('') + '</div>';
     for (const row of document.querySelectorAll('.songs')) {
       row.innerHTML = html;
@@ -185,36 +182,35 @@
         if (sid) { try { localStorage.setItem('forest_songpick_' + songPick, sid); } catch (e) { /* fine */ } delete chosen[songPick]; REC.preload(playId()); songButtons(); return; }
         const id = b.dataset.id; if (!id) return;
         songPick = id; try { localStorage.setItem('forest_song', id); } catch (e) { /* fine */ }
-        if (isRec()) REC.preload(playId()); // start downloading its song now, so Start waits less
+        REC.preload(playId()); // start downloading its song now, so Start waits less
         songButtons();
         const open = row.querySelector('.lesson.on'); if (open && open.scrollIntoView) open.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
     }
   }
   function newGame() {
-    // switch players: stop the other one, and start a recording from the top
-    try { (isRec() ? MUSIC : REC).stop('external'); } catch (e) { /* fine */ }
-    try { if (isRec()) REC.stop('external'); } catch (e) { /* fine */ }
-    M = isRec() ? REC : MUSIC; smo = null;
+    try { MUSIC.stop('external'); } catch (e) { /* fine */ } // the Timing card's clicks
+    try { REC.stop('external'); } catch (e) { /* fine */ } // from the top
+    smo = null;
     G = {
       state: 'play', t: 0, hp: 100, lt: { who: (titleLT = G ? pickLT() : titleLT), say: '', sayT: 0, next: rand(10, 16), hurtSaid: false },
       fx: [], words: [], lastPh: null, beatN: 0, notes: [], chartStep: null, streak: 0, best: 0,
       lvHit: 0, lvMiss: 0, logs: LEVELS[pickedLevel()].logs, kick: [], holds: [],
-      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: isRec() ? playId() : ''
+      score: 0, seeds: 0, ranks: [], lv: newStats(), pick: songPick, card: false, playId: playId()
     };
-    if (isRec()) played(songPick, G.playId);
+    played(songPick, G.playId);
     LT.reset(G.lt.who, G.playId); rollScene();
     rolled = 0; shownScore = -1; sideKey = ''; sidesLayout();
     G.lyrics = lyricsFor(G.playId); G.lyrLit = [];
-    { const sr = isRec() ? PG.songRec(G.playId) : null; G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
-    G.bl = isRec() ? medianBeat(G.playId) : 0;
+    { const sr = PG.songRec(G.playId); G.best0 = (sr && sr.score) || 0; G.bestSaid = false; G.stamp = null; G.intro = null; }
+    G.bl = medianBeat(G.playId);
     G.soloParts = soloFor(G.playId); G.soloOn = null; G.soloT = 0;
     G.gold = goldPlan(); G.shout = null;
     scoreUi();
     startSong();
   }
   // one song's crates, for its rank: perfect, good, quick, missed, and its longest streak
-  const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0 });
+  const newStats = () => ({ p: 0, g: 0, q: 0, m: 0, best: 0, drop: 0 }); // (drop: holds let go early; no Full Combo with one, v49)
   function startButtons() {
     for (const row of document.querySelectorAll('.starts')) {
       row.innerHTML = '<span>Level</span><div class="seg">' + LEVEL_PICKS.map((q) => `<button class="lvl${q.id === levelPick ? ' on' : ''}" data-lv="${q.id}">${LEVELS[q.i].name}</button>`).join('') +
@@ -225,28 +221,11 @@
       };
     }
   }
-  // YOU ARE THE BAND (the user: "the user is actually tapping and making the song"): only the drums play by themselves;
-  // every crate is a note of the tune. The old tunes everyone knows (Korobeiniki, Mountain King, The Entertainer) come
-  // first each game in a random order, then any song, ours or theirs
-  // A MEDLEY (the user: "the beat gets so repetitive"): a song used to play all day and night, its 4-8 bars round and
-  // round. Now each song plays about 16 bars and the next takes over on the same beat (M.queue), with its name shown.
-  function nextSong() {
-    if (!G.folk || !G.folk.length) { G.folk = []; try { G.folk = M.FOLK.map((t) => t.id).filter((id) => id !== G.lastSong).sort(() => Math.random() - 0.5); } catch (e) { /* none */ } }
-    return (G.lastSong = G.folk.shift());
-  }
-  function queueNext() {
-    try { M.queue(nextSong(), Math.max(1, Math.round(256 / M.songSteps()))); } catch (e) { /* no music */ }
-  }
   function startSong() {
-    if (isRec()) { try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ } }
-    else { try { M.start('forest', { solo: true, bpm: 76, id: nextSong() }); } catch (e) { /* no music */ } }
+    try { M.start('forest', { id: G.playId }); } catch (e) { /* no music */ }
     if (G.zero == null) G.zero = RT();
-    try { G.song = M.track(); } catch (e) { G.song = ''; }
-    if (!isRec()) queueNext();
     G.notes = []; G.holds = []; G.holdEnd = 0; G.chartStep = null; G.lastPh = null; G.lvHit = 0; G.lvMiss = 0; G.lv = newStats(); G.level = pickedLevel();
-    if (isRec()) { startIntro(); return; }
-    banner('Get ready', `${G.song ? `♪ ${G.song} · ` : ''}tap a pad as its crate lands: you play the song`);
-    $('hud-level').textContent = LV().name;
+    startIntro();
   }
   // ---- the chart: the song's own tune, as acorns falling onto the logs (they were circles on the map) ----
   // Every note of the tune is a circle that lands on that note's place in the song, so tapping them plays the melody in
@@ -285,9 +264,11 @@
   // NO TWO CRATES UNDER 0.15 s (2026-12-08; the user: "not just too hard, they are impossible"): see gap above.
   const LV = () => LEVELS[G.level || 0];
   // (less a millisecond: a gallop's 16th could miss it by a rounding hair and drop the tune note after it)
-  const MIN_GAP = () => Math.max(LV().gap, BL() * 0.25) - 0.001;
+  const MIN_GAP = () => Math.max(LV().gap, SBL() * 0.25) - 0.001;
   // the filler pulse, in 16ths: never finer than the level's grid, and a beat once half a beat is closer than its gap
-  const PULSE = () => Math.max(LV().grid, LV().fill || 2, BL() * 0.5 >= LV().gap ? 2 : 4);
+  // STEADY (v49): both go by the song's usual beat, not the one being played. At 150 bpm half a beat is right on the gap, so
+  // a beat 2 ms short used to drop its crate and flip the pulse back and forth.
+  const PULSE = () => Math.max(LV().grid, LV().fill || 2, SBL() * 0.5 >= LV().gap - 0.001 ? 2 : 4);
   // an acorn turns live this long before its note and goes GOOD after it: tapping as soon as it lights up lands about on
   // the beat (the user: "people want to tap as soon as they see a yellow circle"). An early tap still plays its note on time.
   // STEADY FALL (2026-12-10; the user: crates "would fall fast, then slow down, then fall fast again"): how fast a
@@ -315,14 +296,14 @@
   const FALL = () => clamp(SBL() * 4, 1.6, 2.2);
   function fillChart(rt) {
     const bl = BL();
-    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastNote = null; G.range = M.tuneRange(); }
+    if (G.chartStep == null) { G.chartStep = Math.max(0, Math.ceil(M.stepAt(rt + FALL()))); G.lastAt = -9; G.lastS = -99; G.lastNote = null; G.range = M.tuneRange(); }
     while (M.stepTime(G.chartStep) < rt + FALL() + bl * 2) {
-      const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt, onGrid = s % LV().grid === 0;
+      const s = G.chartStep++, at = M.stepTime(s), gap = at - G.lastAt < 0.14 ? 0 : (s - G.lastS) * SBL() / 4, onGrid = s % LV().grid === 0;
       if (at < (G.holdEnd || 0) - 0.01) continue; // a hold crate's tail: nothing else lands while it's held
       if (M.melody(s)) {
         if (onGrid && gap >= MIN_GAP()) { const n = addNote(s, at, 'tune', gap); if (LV().dbl && s % LV().dbl === 0 && !n.hold) addDouble(n); }
         else if (G.lastNote) G.lastNote.carry.push(s);
-      } else if (s % PULSE() === 0 && gap >= PULSE() * M.stepLen() * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) {
+      } else if (s % PULSE() === 0 && gap >= PULSE() * SBL() / 4 * 0.99 && (LV().grid > 1 || !M.melody(s + 1))) {
         // where the tune rests: the chord, climbing root, third, fifth, third across the logs (it used to sit on the
         // root's log, the same tap over and over)
         addNote(s, at, 'chord', gap, [0, 2, 4, 2][Math.floor(s / PULSE()) % 4]);
@@ -339,14 +320,14 @@
   }
   function addNote(s, at, kind, gap, arp) {
     const m = M.melody(s);
-    const n = { s, at, kind, l: m ? m.l : null, arp, carry: [], half: gap < BL() * 0.75, done: false, shown: false };
+    const n = { s, at, kind, l: m ? m.l : null, arp, carry: [], half: gap < SBL() * 0.75, done: false, shown: false };
     n.lane = laneOf(n); n.u = laneU(n.lane); n.v = LOG_V();
     // HOLD CRATES (2026-12-09, the user picked hold and swipe notes): a sung note that lasts 2 beats or more comes with
     // a tail up its lane; keep your finger down until the tail's end reaches the pad. It ends a 16th before the next
     // syllable, so there is time to lift.
     if (m && m.hold && kind === 'tune') { n.hold = true; n.endAt = M.stepTime(s + 2 * (m.hold + 1) - 1); G.holdEnd = n.endAt; }
-    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && at - songZero() >= gd.at && gap >= BL() * 0.45) { n.gold = true; gd.left--; }
-    G.notes.push(n); G.lastAt = at; G.lastNote = n;
+    const gd = G.gold; if (gd && gd.left > 0 && !gd.failed && kind === 'tune' && !n.hold && at - songZero() >= gd.at && gap >= SBL() * 0.45) { n.gold = true; gd.left--; }
+    G.notes.push(n); G.lastAt = at; G.lastS = s; G.lastNote = n;
     return n;
   }
   // a second acorn with a tune note: the band's chord and bass, on the log farthest from it
@@ -366,20 +347,16 @@
     return clamp(Math.round(k * (G.logs - 1)), 0, G.logs - 1);
   }
   const clockShift = (sh) => { if (!G) return; if (G.zero != null) G.zero += sh; G.notes.forEach((n) => { n.at += sh; if (n.endAt) n.endAt += sh; }); G.holds.forEach((h) => { h.endAt += sh; }); if (G.lastAt != null) G.lastAt += sh; if (G.holdEnd) G.holdEnd += sh; };
-  for (const p of [MUSIC, REC]) if (p) p.onClockShift = clockShift;
+  REC.onClockShift = clockShift;
 
   // the results' numbers as a row of four little boxes (2026-12-10; one long wrapped line before)
   function statsHtml(lv, acc) {
     const cell = (n, l, c) => `<span class="st${c ? ' ' + c : ''}"><b>${n}</b>${l}</span>`;
-    return `<span class="res-lv">${LV().name} · ${Math.round(acc * 100)}% accuracy</span><span class="stats">` +
+    return `<span class="res-lv">${LV().name} · ${Math.round(acc * 100)}% accuracy${lv.drop ? ` · ${lv.drop} hold${lv.drop > 1 ? 's' : ''} let go` : ''}</span><span class="stats">` +
       cell(lv.p, 'perfect', 'p') + cell(lv.g + lv.q, 'good') + cell(lv.m, 'missed', lv.m ? 'm' : '') + cell(lv.best, 'in a row', 'r') + '</span>';
   }
-  // THE SONG IS OVER: a lesson song ends when it reaches its end (it no longer loops); Tunes you know after 3 minutes
-  const MEDLEY_LEN = 180;
-  function songOver() {
-    if (isRec()) { try { return M.stepAt(RT()) >= M.songSteps() - 1; } catch (e) { return false; } }
-    return G.t >= MEDLEY_LEN + 8;
-  }
+  // THE SONG IS OVER when it reaches its end (it no longer loops)
+  const songOver = () => { try { return M.stepAt(RT()) >= M.songSteps() - 1; } catch (e) { return false; } };
   function finishSong() {
     G.state = 'over'; G.won = true;
     try { M.stop('external'); } catch (e) { /* no music */ }
@@ -387,7 +364,7 @@
     const r = PG.finishPlay(G.pick, G.level || 0, G.lv);
     G.ranks.push(r.letter); G.seeds += r.seeds;
     const badge = r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : '';
-    let name = 'Tunes you know'; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
+    let name = ''; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === (G.playId || G.pick)); if (sg) name = sg.name; } catch (e) { /* fine */ }
     $('res-h').innerHTML = `Song done!<small>${name}</small>`;
     const sr = PG.songDone(G.playId || G.pick, pickedLevel(), r.letter, Math.round(G.score), r.fc, r.ap);
     G.stamp = { t0: clock(), txt: r.ap ? 'ALL PERFECT' : r.fc ? 'FULL COMBO' : 'SONG CLEAR', gold: r.fc, sub: sr.newBest && G.best0 ? 'new best score' : '' };
@@ -411,7 +388,7 @@
   // the lesson; each right answer is +1000 points and a seed. done(line) gets a line for the results card.
   function lessonCheck(run, done) {
     const CK = window.ForestCheck;
-    if (!CK || !run.pick || run.pick === 'medley' || !CK.has(run.pick) || run.checked) { done(''); return; }
+    if (!CK || !run.pick || !CK.has(run.pick) || run.checked) { done(''); return; }
     run.checked = true;
     CK.run(run.pick, (r) => {
       run.check = r;
@@ -507,7 +484,7 @@
   // that's late or missed, and it's gone for this song: no decisions, just play them clean.
   function goldPlan() {
     let at = 26, len = 0;
-    const sg = isRec() && (window.FOREST_SONGS || []).find((q) => q.id === G.playId);
+    const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.playId);
     if (sg) { const b = sg.beats.split(','); len = +b[b.length - 1]; at = len * 0.42; }
     for (const [a, b] of G.soloParts || []) if (at > a - 4 && at < b + 2) at = b + 3; // never in a solo
     if (len && at > len - 15) at = len * 0.28;
@@ -549,7 +526,7 @@
     G.mark = { n: G.streak, t: 0 };
     G.fx.push({ kind: 'ring', u: o.u, v: o.v - 90, t: 0, life: 0.7, r: big ? 90 : 60, col: GOLD });
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(G.kick[k] || 0, 1.2);
-    if (big || Math.random() < 0.4) ltSay(MARK_LINES[Math.floor(Math.random() * MARK_LINES.length)]);
+    if (big || Math.random() < 0.4) G.sayNext = MARK_LINES[Math.floor(Math.random() * MARK_LINES.length)]; // once the call-out has gone (v49)
   }
   // a finger lifted: a hold crate let go before its end loses its tail (the singer drops out, the streak breaks)
   function release(pid) {
@@ -569,7 +546,7 @@
       G.fx.push({ kind: 'ring', u: h.n.u, v: LOG_V(), t: 0, life: 0.3, r: 12, col: RED });
       word({ u: h.n.u, v: LOG_V() - 30 }, 'LET GO', RED, false);
       try { if (M.missed) M.missed(h.n.s); } catch (e) { /* fine */ }
-      LT.miss(); breakStreak();
+      G.lv.drop++; LT.miss(); breakStreak();
     }
     G.holds = G.holds.filter((q) => q !== h);
   }
@@ -585,7 +562,7 @@
     const hot = G.state === 'over' ? 0 : clamp(G.streak / 40, 0, 1);
     G.heat = (G.heat || 0) + (hot - (G.heat || 0)) * Math.min(1, dt * (hot > (G.heat || 0) ? 1.5 : 6));
     G.chill = Math.max(0, (G.chill || 0) - dt * 2.2);
-    if (G.mark && (G.mark.t += dt) > 1.6) G.mark = null;
+    if (G.mark && (G.mark.t += dt) > 1.6) { G.mark = null; if (G.sayNext && G.state === 'play') ltSay(G.sayNext); G.sayNext = ''; }
     G.comboPop = Math.max(0, (G.comboPop || 0) - dt * 7);
     if (G.comboBreak && (G.comboBreak.t += dt) > 0.8) G.comboBreak = null;
     sparkStep(dt); soloStep(dt); LT.step(dt, G.holds.length > 0, G.beatN);
@@ -603,10 +580,6 @@
       }
     }
     for (const h of G.holds.slice()) { if (rt >= h.endAt) endHold(h, true); else G.kick[h.lane] = Math.max(G.kick[h.lane] || 0, 0.8); }
-    if (!isRec()) { // the medley moved on: name the new song, queue the one after
-      let song = ''; try { song = M.track(); } catch (e) { /* none */ }
-      if (song && song !== G.song) { G.song = song; banner(`♪ ${song}`, 'next song'); queueNext(); }
-    }
     for (let k = 0; k < G.logs; k++) G.kick[k] = Math.max(0, (G.kick[k] || 0) - dt * 7);
     if (songOver()) { finishSong(); return; }
     G.fx = G.fx.filter((f) => (f.t += dt) < f.life);
@@ -638,7 +611,7 @@
         (run.seeds ? `<span class="end-line">+${run.seeds} ${ACORN} seeds</span>` : '') +
         PG.newlyEarned().map((n) => `<span class="end-line end-new">New backdrop: <b>${n}</b>, in the Shop</span>`).join('');
       songButtons(); groveButtons();
-      try { if (isRec()) REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
+      try { REC.preload(playId()); } catch (e) { /* fine */ } // the next game's song
       $('over').classList.remove('hidden');
     }
   }
@@ -955,9 +928,14 @@
     g.fillStyle = fill; g.fillText(txt, w / 2, c.height / 2);
     comboCache.key = key; comboCache.c = c; return c;
   }
+  // where the streak number and its call-outs go: a third of the way down, but always clear of the LT's hat (v49: on
+  // short screens the two touched), and above the speech bubble if one is up
+  const HEAD = () => (PG.look('hat') !== 'none' ? 212 : G.lt.who.head ? 200 : 190); // over the LT's head, hat and all
+  const COMBO_V = () => Math.min(YARD + (LOG_TOP() - YARD) * 0.36, FEET().v - HEAD() - 42);
+  let sayTop = 0; // the top of the bubble on screen, px (drawBubble)
   function drawCombo() {
     if (G.state === 'over') return;
-    const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36), h = G.heat || 0;
+    const x = sx(WU / 2, 0), y = sy(0, COMBO_V()), h = G.heat || 0;
     cx.save(); cx.textAlign = 'center'; cx.textBaseline = 'middle';
     if (G.streak >= 5 && !G.mark && !(WV < 650 && G.lt.sayT > 0)) { // (on a short screen the speech bubble needs its place)
       const fs = Math.round((46 + 14 * h) * S * (1 + 0.16 * G.comboPop));
@@ -982,7 +960,7 @@
   // a streak milestone: "25 IN A ROW!" stamps in where the number was and fades
   function drawMark() {
     const m = G.mark; if (!m) return;
-    const x = sx(WU / 2, 0), y = sy(0, YARD + (LOG_TOP() - YARD) * 0.36);
+    const x = sx(WU / 2, 0), y = Math.min(sy(0, COMBO_V()), G.lt.sayT > 0 ? sayTop - 24 * S : 1e9);
     const pop = m.t < 0.18 ? 1.6 - (m.t / 0.18) * 0.6 : 1, a = m.t > 1.2 ? 1 - (m.t - 1.2) / 0.4 : 1;
     const fs = Math.round(Math.max(22, 20 * S) * pop);
     cx.save(); cx.globalAlpha = clamp(a, 0, 1); cx.translate(x, y); cx.rotate(-0.06);
@@ -994,7 +972,18 @@
   // ---- the LT ----
   // things any LT says when it gets rough (composure under a third), whatever the job
   const LT_HURT = ['I would like to file a complaint.', 'This was not in the OPORD.', 'Should I call someone? Who do I call?', 'Totally fine. Thriving, actually.', 'Is now a good time to mention I have leave?'];
-  const pickLT = () => LT.ROSTER[Math.floor(Math.random() * LT.ROSTER.length)];
+  // EVERYONE GETS A TURN (v49; the user: "I always get either finance or intel"): the jobs come out of a shuffled bag, kept
+  // on this device, so all of them show up before any comes back. (Going back to the title also used to keep the same one.)
+  function pickLT() {
+    let bag = [], last = ''; try { const k = JSON.parse(localStorage.getItem('forest_lts') || '{}'); bag = k.bag || []; last = k.last || ''; } catch (e) { /* a fresh bag */ }
+    bag = bag.filter((id) => LT.ROSTER.some((q) => q.id === id));
+    if (!bag.length) {
+      bag = LT.ROSTER.map((q) => q.id); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); // never the same one twice running
+    }
+    const id = bag.pop(); try { localStorage.setItem('forest_lts', JSON.stringify({ bag, last: id })); } catch (e) { /* this visit only */ }
+    return LT.ROSTER.find((q) => q.id === id);
+  }
   let titleLT = pickLT(); LT.reset(titleLT);
   function ltSay(line) { if (!G || !G.lt) return; G.lt.say = line || G.lt.who.lines[Math.floor(Math.random() * G.lt.who.lines.length)]; G.lt.sayT = 4.2; }
   function ltStep(dt) { // a line every 18-30 s in play; a hurt line once when it drops under a third
@@ -1004,10 +993,11 @@
     if (!L.hurtSaid && G.hp < 100 / 3) { L.hurtSaid = true; ltSay(LT_HURT[Math.floor(Math.random() * LT_HURT.length)]); }
   }
   // (v44) the hat the player bought. On top of a job's own hat (the beret, the hard hat) it just sits higher.
+  const hatPaths = {};
   function drawHat(k, job) {
     const hat = PG.look('hat'); if (hat === 'none') return;
     cx.save(); cx.translate(0, (job === 'ce' ? -14 : job === 'sf' ? -12 : -7.8) * k); cx.scale(k * 1.11, k * 1.11); cx.lineWidth = 1.3; cx.strokeStyle = INK;
-    const shape = (fill, d) => { const q = new Path2D(d); cx.fillStyle = fill; cx.fill(q); cx.stroke(q); };
+    const shape = (fill, d) => { const q = hatPaths[d] || (hatPaths[d] = new Path2D(d)); cx.fillStyle = fill; cx.fill(q); cx.stroke(q); };
     if (hat === 'patrol') {
       shape('#A9AE86', 'M-9 1 L-8.5 -7 Q0 -9.5 8.5 -7 L9 1 Q0 -1.5 -9 1 Z'); shape('#8C9269', 'M-9 1 Q0 -1.5 9 1 Q10 4 8 4.5 Q0 1.5 -8 4.5 Q-10 4 -9 1 Z');
       cx.fillStyle = '#7A6A4C'; for (const [a, b, c] of [[-5, -5, 2], [1, -3.4, 2.4], [5.5, -5.4, 1.5]]) { cx.beginPath(); cx.ellipse(a, b, c, c * 0.55, 0.3, 0, TAU); cx.fill(); }
@@ -1030,7 +1020,7 @@
   }
   function drawSay() { // what they're saying, clear of any hat; a star-drop shout drowns it out
     if (!(G.lt.sayT > 0) || G.shout || (G.state === 'over' && !G.won)) return;
-    const o = FEET(); drawBubble(G.lt.say, sx(o.u, o.v), sy(o.u, o.v) - (PG.look('hat') !== 'none' ? 212 : G.lt.who.head ? 200 : 190) * S, G.lt.sayT);
+    const o = FEET(); drawBubble(G.lt.say, sx(o.u, o.v), sy(o.u, o.v) - HEAD() * S, G.lt.sayT);
   }
   // what's behind the LT (forest/scenes.js), drawn once per play and screen size onto its own canvas. Every play rolls a
   // sky, never the last one again; the place is the lesson's own, or the one put on in the shop (v48)
@@ -1040,7 +1030,7 @@
     scene.at = window.FOREST_SCENE || PG.backdrop(G.pick, scene.at);
   }
   function drawScene() {
-    const lesson = G ? scene.at : songPick, sky = G ? scene.sky : 'clear', key = [lesson, sky, cv.width, cv.height, S.toFixed(3), offL, fontsIn].join('|');
+    const worn = PG.look('scene'), lesson = G ? scene.at : worn === 'lesson' || worn === 'mix' ? songPick : worn, sky = G ? scene.sky : 'clear', key = [lesson, sky, cv.width, cv.height, S.toFixed(3), offL, fontsIn].join('|');
     if (scene.key !== key) {
       const c = scene.c || document.createElement('canvas'), g = c.getContext('2d'); c.width = cv.width; c.height = cv.height;
       g.setTransform(dpr * S, 0, 0, dpr * S, dpr * offA, dpr * offL); window.ForestScenes.draw(g, lesson, WV, sky); scene.c = c; scene.key = key;
@@ -1055,7 +1045,7 @@
     for (const w of words) { const tryL = cur ? cur + ' ' + w : w; if (cx.measureText(tryL).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tryL; }
     if (cur) lines.push(cur);
     const lh = fs * 1.2, pad = 8, bw = Math.max(...lines.map((l) => cx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 2;
-    const bx = clamp(hx - bw * 0.35, 6, W - bw - 6), by = hy - bh;
+    const bx = clamp(hx - bw * 0.35, 6, W - bw - 6), by = hy - bh; sayTop = by;
     cx.globalAlpha = clamp(t / 0.3, 0, 1);
     cx.fillStyle = '#fff'; cx.strokeStyle = INK; cx.lineWidth = 2;
     rrect(bx, by, bw, bh, 10); cx.fill(); cx.stroke();
@@ -1405,8 +1395,8 @@
     const tot = G.lvHit + G.lvMiss, acc = tot ? Math.round((G.lvHit / tot) * 100) : 100;
     const key = `${G.streak}|${acc}|${G.best}|${G.playId}|${G.pick}|${G.level}`;
     if (key === sideKey) return; sideKey = key;
-    let song = 'Tunes you know', lesson = ''; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.playId); if (sg) { song = sg.name; lesson = sg.lesson || ''; } } catch (e) { /* fine */ }
-    $('sl-lesson').textContent = lesson || 'Warm-up'; $('sl-song').textContent = '♪ ' + (G.song && !isRec() ? G.song : song); $('sl-level').textContent = LV().name;
+    let song = '', lesson = ''; try { const sg = (window.FOREST_SONGS || []).find((q) => q.id === G.playId); if (sg) { song = sg.name; lesson = sg.lesson || ''; } } catch (e) { /* fine */ }
+    $('sl-lesson').textContent = lesson; $('sl-song').textContent = '♪ ' + song; $('sl-level').textContent = LV().name;
     $('sr-streak').textContent = G.streak; $('sr-mult').textContent = '×' + COMBO().toFixed(1); $('sr-acc').textContent = acc + '%'; $('sr-best').textContent = G.best;
     $('side-r').classList.toggle('hot', (G.heat || 0) > 0.6);
   }
@@ -1459,13 +1449,13 @@
   };
   let restarted = 0;
   $('btn-fixsound').onclick = () => { // a fresh audio engine, made inside the tap as phones require; still paused until Resume
-    try { window.MM.Audio.rebuild('button'); window.MM.Audio.hold(true); if (isRec() && G) REC.load(G.playId); } catch (e) { /* no audio */ }
+    try { window.MM.Audio.rebuild('button'); window.MM.Audio.hold(true); if (G) REC.load(G.playId); } catch (e) { /* no audio */ }
     const b = $('btn-fixsound'); b.textContent = 'Sound restarted'; clearTimeout(restarted); restarted = setTimeout(() => { b.textContent = 'Restart sound'; }, 1600);
   };
   function quit() {
     if (paused) letGo();
     try { M.stop('external'); } catch (e) { /* fine */ }
-    G = null; $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden'); sidesLayout();
+    G = null; titleLT = pickLT(); LT.reset(titleLT); $('over').classList.add('hidden'); $('results').classList.add('hidden'); $('title').classList.remove('hidden'); sidesLayout();
     $('score').innerHTML = ''; $('banner').classList.add('hidden');
     startButtons(); songButtons(); groveButtons(); soundButtons();
   }
@@ -1542,22 +1532,22 @@
   addEventListener('pageshow', cameBack); addEventListener('focus', cameBack);
   addEventListener('blur', () => pause('Paused while you were away.'));
   addEventListener('pagehide', goneAway);
-  let starting = false;
+  let starting = null; // the card Start was pressed on, while its song downloads
   function start(ev) {
     // inside the tap, so phones allow sound ('external' first, or the old game's menu tune plays while a song downloads)
     try { window.MM.Audio.setMusicMode('external'); window.MM.Audio.unlock(); } catch (e) { /* no audio */ }
     // the user's own song: wait for it to arrive (it is a few MB), saying so on the button
-    if (isRec() && !REC.ready(playId())) {
-      if (starting) return;
-      starting = true;
-      const btn = ev && ev.target, label = btn && btn.textContent;
+    if (!REC.ready(playId())) {
+      const btn = ev && ev.target, from = btn && btn.closest('.screen'), label = btn && (btn.dataset.label = btn.dataset.label || btn.textContent);
+      if (starting && starting === from) return;
+      starting = from;
       if (btn) btn.textContent = 'Loading the song…';
       REC.load(playId()).then((ok) => {
-        starting = false; if (btn) btn.textContent = label;
-        if ($('title').classList.contains('hidden') && $('over').classList.contains('hidden')) return; // off in the shop by now
-        if (!ok) { songPick = 'medley'; songButtons(); } // couldn't load it: play the medley instead, and say why
-        start();
-        if (!ok) setTimeout(() => banner("Your song didn't load", `${REC.why() || 'no connection?'} · playing the tunes you know`), 2400);
+        if (btn) btn.textContent = ok ? label : "Didn't load. Try again"; // (v49: the warm-up tunes used to fill in)
+        if (starting !== from) return; // Start was pressed again on another card
+        starting = null;
+        if (from && from.classList.contains('hidden')) return; // they left that card: in the shop, or back at the title (v49)
+        if (ok) start();
       });
       return;
     }
@@ -1601,9 +1591,10 @@
     if (k < 0) k = '12345'.indexOf(ev.key);
     if (k >= 0) release('k' + k);
   });
+  try { window.MM.Audio.setMusicMode('external'); } catch (e) { /* no audio */ } // never the old game's menu tune (v49: turning the sound back on here played it)
   startButtons(); songButtons(); groveButtons(); soundButtons();
   $('btn-next').onclick = closeResults;
-  if (isRec()) REC.preload(playId()); // download only: decoding needs the sound, which only a tap may start
+  REC.preload(playId()); // download only: decoding needs the sound, which only a tap may start
   $('btn-go').onclick = start;
   $('btn-pause').onclick = () => pause();
   $('btn-resume').onclick = resume;

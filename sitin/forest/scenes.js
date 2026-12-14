@@ -70,12 +70,6 @@
       shape([[38, 0], [46, 168], [78, 168], [86, 0]], WHITE, 2); for (const h of [44, 88, 132]) rect(56, h, 12, 14, BLUE, 1); shape([[28, 172], [20, 208], [104, 208], [96, 172]], BLUE, 2); for (const a of [42, 62, 82]) ln([[a, 172], [a, 208]], 1.1); rect(26, 208, 72, 8, WHITE, 1.5); ln([[62, 216], [62, 256]], 1.6); ln([[52, 240], [72, 240]], 1.2); ring(62, 259, 3, 1.2, RED);
       const sy = Math.min(F - 96, 356); rect(286, sy, 22, 22, WHITE, 1.5); for (const a of [248, 314]) { rect(a, sy + 5, 32, 12, BLUE, 1.2); ln([[a + 11, sy + 5], [a + 11, sy + 17]], 0.8); ln([[a + 21, sy + 5], [a + 21, sy + 17]], 0.8); } for (const r of [10, 17, 24]) ln(curve((t) => [297 + Math.sin(-0.6 + t * 1.2) * r, sy - 4 - Math.cos(-0.6 + t * 1.2) * r], 6), 1);
     },
-    // the warm-up tunes: a little stage, with speakers
-    medley() {
-      const top = F - 60; for (const s of [0, 1]) { const X = (a) => (s ? 360 - a : a); fill([[-6, top - 30], [58, top - 30], [44, top * 0.62], [26, top * 0.45], [30, 0], [-6, 0]].map(([a, h]) => [X(a), h]), RED); ln([[58, top], [44, top * 0.62], [26, top * 0.45], [30, 0]].map(([a, h]) => [X(a), h]), 1.8); for (const a of [10, 22]) ln([[a + 10, top], [a, top * 0.5], [a, 0]].map(([q, h]) => [X(q), h]), 0.9); }
-      const hem = curve((t) => [t * 360, top - 22 - Math.abs(Math.sin(t * Math.PI * 6)) * 14], 48); fill([[0, top + 10], ...hem, [360, top + 10]], RED); ln(hem, 1.8);
-      for (const x of [48, 254]) { rect(x, 0, 58, 108, GREY, 2); ring(x + 29, 34, 21, 1.6, WHITE); ring(x + 29, 34, 8, 1.2); ring(x + 29, 80, 13, 1.5, WHITE); ring(x + 29, 80, 4, 1.1); }
-    },
 
     // ---- the shop's backdrops: any of these can stand in for a lesson's own ----
     // the beach: a palm that has seen some weather, a sandcastle with a flag, one boat
@@ -143,7 +137,7 @@
   const lamps = (c) => [[30, 120, 0], [330, 240, 1], [110, 250, 1], [250, 110, 0]].forEach(([a, b, i]) => fill([[a - 8, F], [a + 8, F], [b + 46, 0], [b - 46, 0]], `rgba(${c[i]},0.13)`));
   // ctx is already scaled to map units. id: a lesson or a shop backdrop. sky: one of SKIES (left out: clear)
   function draw(ctx, id, V, sky) {
-    if (!SCENES[id]) id = 'medley'; if (!SKIES[sky]) sky = 'clear';
+    if (!SCENES[id]) id = 'teambuilding'; if (!SKIES[sky]) sky = 'clear';
     g = ctx; let seed = 5; rnd = (a) => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * a; }; F = V - 150;
     g.save(); g.beginPath(); g.rect(0, 0, 360, V); g.clip(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = INK;
     if (OUT[id] === 'tent') { const top = F - 74, eave = Math.min(top - 120, 330); g.save(); g.beginPath(); [[-10, F + 10], [370, F + 10], [370, eave], [180, top], [-10, eave]].forEach(([a, h], i) => (i ? g.lineTo(a, at(h)) : g.moveTo(a, at(h)))); g.closePath(); g.clip(); SKIES[sky](); g.restore(); } else if (OUT[id]) SKIES[sky](); else if (id !== 'moon' && LAMPS[sky]) lamps(LAMPS[sky]);

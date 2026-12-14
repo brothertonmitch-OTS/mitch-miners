@@ -357,7 +357,7 @@
   }
   const note = (s, perfect, lead) => !!song && !!melody(s) && struck(s, perfect, lead);
   const stab = (s, perfect) => !!song && struck(s, perfect, true); // a filler crate
-  const tick = () => true; // the battle's own little sounds belong to the warm-up tunes; a lesson song is left alone
+  const tick = () => true; // no extra sounds over a lesson song
   function latency() {
     if (!audible()) return 0;
     const c = bus().ctx;
